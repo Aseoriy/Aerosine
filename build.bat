@@ -36,6 +36,7 @@ endlocal & set "VCVARS=%VCVARS%"
 :no_vswhere
 if not defined VCVARS for %%E in (Community Professional Enterprise BuildTools) do (
   if exist "%ProgramFiles%\Microsoft Visual Studio\2022\%%E\VC\Auxiliary\Build\vcvars64.bat" set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\%%E\VC\Auxiliary\Build\vcvars64.bat"
+  for %%V in (18 2026) do for %%P in ("%ProgramFiles%" "%ProgramFiles(x86)%") do if exist "%%~P\Microsoft Visual Studio\%%V\%%E\VC\Auxiliary\Build\vcvars64.bat" set "VCVARS=%%~P\Microsoft Visual Studio\%%V\%%E\VC\Auxiliary\Build\vcvars64.bat"
 )
 if not defined VCVARS (
   echo Visual Studio's C++ compiler was not found.

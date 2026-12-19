@@ -1,20 +1,23 @@
-// Aerosine - Request My Car: the car you drove last is brought to a road near you, out of sight when a place is, and
-// marked on the map. Free. Ported from Saltline's mycar.rs (Rust); Saltline's Paid option is left out (it never charged
-// correctly).
+// Aerosine - Request My Car (2026-12-19: a list of your cars): pick one of your cars from a dropdown and it's brought to a
+// road near you, out of sight when a place is, and marked on the map. Free. Ported from Saltline's mycar.rs (Rust).
 //
-// Which car: only the game's own personal vehicle, the car with the game's "Personal Vehicle" blip (blip_style_personal_vehicle,
-// the teal car on the map: the one Scooter Bro's delivers). Every second the car you're in, the game's last driven vehicle,
-// the player's last vehicle and (every 4 s) the cars within 400 m are asked GET_BLIP_FROM_ENTITY(car, that style); the one
-// that has it is yours, kept with its parts. No other car ever counts (Saltline's "a car driven for a minute" brought back
-// cars you only borrowed). Nothing is charged, and the game's ownership is never changed for a car it doesn't call yours.
+// Your cars: the game has no native that lists the cars you own, so Aerosine keeps its own list (up to 40, in
+// Aerosine\my_cars.ini with each car's model and parts). A car gets on it two ways:
+//   - the game's own personal vehicle (the car with the "Personal Vehicle" blip, blip_style_personal_vehicle, the teal car on
+//     the map that Scooter Bro's delivers) is added by itself when it's near you: every second the car you're in, the game's
+//     last driven vehicle and the player's last vehicle, and every 4 s the cars within 400 m, are asked
+//     GET_BLIP_FROM_ENTITY(car, that style);
+//   - "Add the Car I'm In" adds the car you sit in, any car. No car is ever added only for being driven (Saltline's "a car
+//     driven for a minute" brought back cars you only borrowed).
+// A car's parts are read again whenever you get out of it. Nothing is charged, and the game's ownership is never changed for
+// a car that's still the game's own (only a copy made again is told it's yours).
 //
 // A car still in the world is moved: to a road node 35-180 m away (340 m when nothing nearer is found), one out of sight
 // before one in sight, nearest 70 m; on dry ground, its engine off, on its wheels. One within 50 m is only marked. One the
-// game has let go is made again: the same model and, unlike Saltline (1.0.2.1 has no natives that read paint), its parts
-// 1:1 through Kerosene's own mod-part code, as Saved Vehicles does (kit / preset, every slot's part, loose parts). Model
-// and parts are kept in Kerosene\my_car.ini, read again next start. Marking: the game is told the car is the player's
-// (only a car made again, as the game's garage scripts do: SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER and tracked-for-player);
-// when it has no blip of the game's own, a waypoint goes on it, taken off again once you're in the car (if it's still that waypoint).
+// game has let go is made again: the same model and its parts 1:1 through Kerosene's own mod-part code, as Saved Vehicles
+// does (kit / preset, every slot's part, loose parts). Marking: a car made again is told it's the player's, as the game's
+// garage scripts do (SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER and tracked-for-player); when it has no blip of the game's own, a
+// waypoint goes on it, taken off again once you're in the car (if it's still that waypoint).
 //
 // Never during a story mission or activity (weatherfix::missionNow, build 1.0.2.1), never a car a mission holds (its
 // population type is the mission's, as World > Clear Area tells them), never one someone else is driving.
@@ -48,8 +51,9 @@ constexpr uint64_t kTracked = 0x965BAB901B3D392Eull;      // SET_VEHICLE_TRACKED
 constexpr uint64_t kNewWaypoint = 0x43D5F41AED047FF0ull;  // SET_NEW_WAYPOINT_AT_COORD (x, y, z, int)
 
 constexpr const char* kHeader =
-    "# Aerosine: Request My Car (Vehicle > Request My Car). Your personal vehicle (the game's, with its teal blip): its model key, name, mod kit,\n"
-    "# preset, every slot's part (slot:part, 0 empty) and every part fitted, in hex. Delete this file to forget it.\n";
+    "# Aerosine: Request My Car (Vehicle > Request My Car). Your cars: carN_ model key, name, whether it's the game's personal\n"
+    "# vehicle, mod kit, preset, every slot's part (slot:part, 0 empty) and every part fitted, in hex. Delete this file to forget them.\n";
+constexpr int kMaxCars = 40;
 
 // The game's "Personal Vehicle" blip style (visuals.cpp's list): a car with a blip of this style is the game's own personal
 // vehicle. Checked against another style: if both give the same blip, the lookup ignores the style on this build and
@@ -57,7 +61,8 @@ constexpr const char* kHeader =
 uint32_t pvStyle() { static const uint32_t h = util::joaat("blip_style_personal_vehicle"); return h; }
 uint32_t otherStyle() { static const uint32_t h = util::joaat("blip_style_temporary_vehicle"); return h; }
 
-std::wstring path() { return util::dataDir() + L"my_car.ini"; }
+std::wstring path() { return util::dataDir() + L"my_cars.ini"; }
+std::wstring oldPath() { return util::dataDir() + L"my_car.ini"; }  // one car, before the list
 
 // What is kept of the car: as Saved Vehicles keeps a slot (vehsaved.cpp).
 struct Parts {
@@ -73,21 +78,41 @@ struct Spot {
     bool seen = false;
 };
 
+// One of your cars.
+struct Car {
+    uint32_t id = 0;     // this session's (the remake job finds its car by it)
+    uint64_t model = 0;
+    Parts parts;         // as last seen
+    bool game = false;   // the game's personal vehicle (found by its blip), not one you added
+    Vehicle live;        // the car itself, this session
+};
+
 // ---- state (UI fiber; the remake job reads and writes it from the worker fiber, the same thread) ----
 bool g_read = false;
-uint64_t g_model = 0;           // the car's model (0: none yet)
-Parts g_parts;                  // and its parts, as last seen
-Vehicle g_last;                 // the car itself, this session
+std::vector<Car> g_cars;
+uint32_t g_nextId = 1;
+int g_pick = 0;                 // the dropdown's car
+int g_page = -1;
 double g_nextScan = 0;          // the next look at the cars around you
-bool g_styleBroken = false;     // GET_BLIP_FROM_ENTITY ignores the style here: nothing can be told apart
-Vehicle g_wasIn;                // the car was being driven at the last look (its parts are read again when you get out)
+bool g_styleBroken = false;     // GET_BLIP_FROM_ENTITY ignores the style here: the game's car can't be told apart
+Vehicle g_wasIn;                // a car of the list was being driven at the last look (its parts are read again when you get out)
 double g_nextLook = 0;
 bool g_making = false;          // a remake job is queued or running
 Vehicle g_marked;               // the car marked for you; the waypoint is ours (and where it was set)
 bool g_markOurs = false;
 Vector3 g_markAt;
-std::string g_nameCache;        // the row's value
-uint64_t g_nameKey = ~0ull;
+
+Car* byId(uint32_t id) {
+    for (Car& c : g_cars)
+        if (c.id == id) return &c;
+    return nullptr;
+}
+Car* byLive(const Vehicle& v) {
+    if (!v.valid()) return nullptr;
+    for (Car& c : g_cars)
+        if (c.live.valid() && c.live == v) return &c;
+    return nullptr;
+}
 
 float flat(Vector3 a, Vector3 b) { return std::hypot(a.x - b.x, a.y - b.y); }
 
@@ -197,54 +222,99 @@ void restore(const Vehicle& v, uint64_t key, const Parts& s, const std::string& 
               kitNow, s.kit, s.slots.size(), loose);
 }
 
-// ---- my_car.ini ----
-void load() {
-    g_read = true;
-    util::Ini ini;
-    if (!ini.load(path())) return;
-    if (ini.get("source") != "personal_vehicle") {
-        util::log("my car: my_car.ini is from before the personal-vehicle rule: ignored");
-        return;
-    }
-    g_model = strtoull(ini.get("model").c_str(), nullptr, 16);
-    g_parts = Parts{};
-    g_parts.kit = uint32_t(strtoul(ini.get("kit").c_str(), nullptr, 16));
-    g_parts.preset = uint32_t(strtoul(ini.get("preset").c_str(), nullptr, 16));
-    for (const std::string& kv : util::split(ini.get("slots"), ',')) {
+std::string label(size_t i);
+
+// ---- my_cars.ini ----
+void readParts(const util::Ini& ini, const std::string& p, Parts* out) {
+    *out = Parts{};
+    out->kit = uint32_t(strtoul(ini.get(p + "kit").c_str(), nullptr, 16));
+    out->preset = uint32_t(strtoul(ini.get(p + "preset").c_str(), nullptr, 16));
+    for (const std::string& kv : util::split(ini.get(p + "slots"), ',')) {
         const size_t c = kv.find(':');
         if (c == std::string::npos) continue;
         const uint32_t slot = uint32_t(strtoul(kv.substr(0, c).c_str(), nullptr, 16));
-        if (slot) g_parts.slots.emplace_back(slot, uint32_t(strtoul(kv.substr(c + 1).c_str(), nullptr, 16)));
+        if (slot) out->slots.emplace_back(slot, uint32_t(strtoul(kv.substr(c + 1).c_str(), nullptr, 16)));
     }
-    for (const std::string& h : util::split(ini.get("parts"), ','))
-        if (const uint32_t p = uint32_t(strtoul(h.c_str(), nullptr, 16))) g_parts.parts.push_back(p);
-    if (g_model) util::log("my car: %s (0x%016llX) from the last time, %zu slots and %zu parts", nameOf(g_model).c_str(),
-                           (unsigned long long)g_model, g_parts.slots.size(), g_parts.parts.size());
+    for (const std::string& h : util::split(ini.get(p + "parts"), ','))
+        if (const uint32_t q = uint32_t(strtoul(h.c_str(), nullptr, 16))) out->parts.push_back(q);
 }
 
 void save() {
     util::Ini ini;
-    ini.load(path());
-    std::string sl, pa;
-    for (const auto& kv : g_parts.slots) sl += util::fmt(sl.empty() ? "%X:%X" : ",%X:%X", kv.first, kv.second);
-    for (uint32_t p : g_parts.parts) pa += util::fmt(pa.empty() ? "%X" : ",%X", p);
-    ini.set("source", "personal_vehicle");
-    ini.set("model", util::fmt("%016llX", (unsigned long long)g_model));
-    ini.set("name", nameOf(g_model));
-    ini.set("kit", util::fmt("%08X", g_parts.kit));
-    ini.set("preset", util::fmt("%08X", g_parts.preset));
-    ini.set("slots", sl);
-    ini.set("parts", pa);
+    ini.seti("count", int(g_cars.size()));
+    for (size_t i = 0; i < g_cars.size(); ++i) {
+        const Car& c = g_cars[i];
+        const std::string p = util::fmt("car%zu_", i + 1);
+        std::string sl, pa;
+        for (const auto& kv : c.parts.slots) sl += util::fmt(sl.empty() ? "%X:%X" : ",%X:%X", kv.first, kv.second);
+        for (uint32_t q : c.parts.parts) pa += util::fmt(pa.empty() ? "%X" : ",%X", q);
+        ini.set(p + "model", util::fmt("%016llX", (unsigned long long)c.model));
+        ini.set(p + "name", nameOf(c.model));
+        ini.set(p + "game", c.game ? "1" : "0");
+        ini.set(p + "kit", util::fmt("%08X", c.parts.kit));
+        ini.set(p + "preset", util::fmt("%08X", c.parts.preset));
+        ini.set(p + "slots", sl);
+        ini.set(p + "parts", pa);
+    }
     ini.saveSoon(path(), kHeader);
 }
 
+void load() {
+    g_read = true;
+    util::Ini ini;
+    if (ini.load(path())) {
+        const int n = std::min(kMaxCars, ini.geti("count", 0));
+        for (int i = 1; i <= n; ++i) {
+            const std::string p = util::fmt("car%d_", i);
+            Car c;
+            c.model = strtoull(ini.get(p + "model").c_str(), nullptr, 16);
+            if (!c.model) continue;
+            c.game = ini.get(p + "game") == "1";
+            readParts(ini, p, &c.parts);
+            c.id = g_nextId++;
+            g_cars.push_back(c);
+        }
+        util::log("my car: %zu car(s) in my_cars.ini", g_cars.size());
+        return;
+    }
+    // my_car.ini (one car, before the list): its car is the first of the list.
+    util::Ini old;
+    if (old.load(oldPath()) && old.get("source") == "personal_vehicle") {
+        Car c;
+        c.model = strtoull(old.get("model").c_str(), nullptr, 16);
+        if (c.model) {
+            c.game = true;
+            readParts(old, "", &c.parts);
+            c.id = g_nextId++;
+            g_cars.push_back(c);
+            save();
+            util::log("my car: %s from my_car.ini is the first of the list", nameOf(c.model).c_str());
+        }
+    }
+}
+
 // The car's parts read again and kept (it became yours, or you got out of it).
-void keep(const Vehicle& v, const char* why) {
-    if (!game::exists(v)) return;
-    capture(v, &g_parts);
+void keep(Car& c, const char* why) {
+    if (!game::exists(c.live)) return;
+    capture(c.live, &c.parts);
     save();
-    util::log("my car: %s (0x%016llX) kept (%s): kit %08X, preset %08X, %zu slots, %zu parts", nameOf(g_model).c_str(),
-              (unsigned long long)g_model, why, g_parts.kit, g_parts.preset, g_parts.slots.size(), g_parts.parts.size());
+    util::log("my car: %s (0x%016llX) kept (%s): kit %08X, preset %08X, %zu slots, %zu parts", nameOf(c.model).c_str(),
+              (unsigned long long)c.model, why, c.parts.kit, c.parts.preset, c.parts.slots.size(), c.parts.parts.size());
+}
+
+// The dropdown's names: the car's name, a number when two have the same, "(personal)" for the game's.
+std::string label(size_t i) {
+    const Car& c = g_cars[i];
+    std::string n = nameOf(c.model);
+    int same = 0, nth = 0;
+    for (size_t j = 0; j < g_cars.size(); ++j)
+        if (g_cars[j].model == c.model) {
+            ++same;
+            if (j <= i) ++nth;
+        }
+    if (same > 1) n += util::fmt(" %d", nth);
+    if (c.game) n += " " + i18n::tr("(personal)");
+    return n;
 }
 
 // ---- places for the car ----
@@ -328,7 +398,7 @@ bool isPersonal(const Vehicle& v) {
 
 // The game's personal vehicle among the cars it may be, or none.
 Vehicle findPersonal(bool wide) {
-    std::vector<Vehicle> c{g_last, game::vehicle(), Vehicle(vh::invoke<Entity>(kLastDriven)), PLAYER::GET_PLAYERS_LAST_VEHICLE()};
+    std::vector<Vehicle> c{game::vehicle(), Vehicle(vh::invoke<Entity>(kLastDriven)), PLAYER::GET_PLAYERS_LAST_VEHICLE()};
     if (wide)
         for (const Vehicle& v : game::nearbyVehicles(kScanRadius, kScanMax)) c.push_back(v);
     for (const Vehicle& v : c)
@@ -336,7 +406,8 @@ Vehicle findPersonal(bool wide) {
     return Vehicle{};
 }
 
-// Every look: the waypoint off once you're in the car it was set for (when it's still ours), the personal vehicle found.
+// Every look: the waypoint off once you're in the car it was set for (when it's still ours), the game's personal vehicle
+// found and put on the list.
 void look(double now) {
     const Vehicle veh = game::vehicle();
     if (g_marked.valid() && (veh == g_marked || !game::exists(g_marked))) {
@@ -346,26 +417,38 @@ void look(double now) {
         g_marked = Vehicle{};
         g_markOurs = false;
     }
-    // Got out of your car: its parts are read again (a mod shop visit, a new paint job), while it's still there.
-    const bool inMine = g_last.valid() && veh == g_last;
-    if (g_wasIn.valid() && !inMine) keep(g_wasIn, "you got out");
-    g_wasIn = inMine && game::driverSeat() ? g_last : Vehicle{};
+    // Got out of one of your cars: its parts are read again (a mod shop visit, a new paint job), while it's still there.
+    if (g_wasIn.valid() && g_wasIn != veh)
+        if (Car* c = byLive(g_wasIn)) keep(*c, "you got out");
+    g_wasIn = byLive(veh) && game::driverSeat() ? veh : Vehicle{};
     const bool wide = now >= g_nextScan;
     if (wide) g_nextScan = now + kScanEvery;
     const Vehicle pv = findPersonal(wide);
-    if (!pv.valid() || pv == g_last) return;
+    if (!pv.valid() || byLive(pv)) return;
     const uint64_t model = game::modelOf(pv);
     if (!model) return;
-    util::log("my car: the game's personal vehicle is %s (0x%016llX)%s", nameOf(model).c_str(), (unsigned long long)model,
-              g_last.valid() ? " (a new one)" : "");
-    g_last = pv;
-    g_model = model;
+    // The game's personal vehicle: the entry it had before (the game's, the same model, not in the world), else a new one.
+    Car* c = nullptr;
+    for (Car& x : g_cars)
+        if (x.game && x.model == model && !game::exists(x.live)) { c = &x; break; }
+    if (!c) {
+        if (int(g_cars.size()) >= kMaxCars) return;
+        g_cars.push_back(Car{});
+        c = &g_cars.back();
+        c->id = g_nextId++;
+        c->model = model;
+        c->game = true;
+        util::log("my car: the game's personal vehicle %s (0x%016llX) added to your cars", nameOf(model).c_str(), (unsigned long long)model);
+        util::notify("%s (your personal vehicle) added to Request My Car", nameOf(model).c_str());
+    }
+    c->live = pv;
     if (veh == pv && game::driverSeat()) g_wasIn = pv;
-    keep(pv, "the game's personal vehicle");
+    keep(*c, "the game's personal vehicle");
+    if (g_page >= 0 && ui::isOpen() && ui::currentMenu() == g_page) ui::refresh();
 }
 
 // ---- remaking a gone car (worker fiber) ----
-void remake(uint64_t key, Parts parts, Spot s, std::string name) {
+void remake(uint32_t id, uint64_t key, Parts parts, Spot s, std::string name) {
     const bool loaded = game::loadModel(key, 5000);
     Vehicle v;
     bool ok = game::createVehicle(key, s.at, s.heading, &v);
@@ -392,7 +475,7 @@ void remake(uint64_t key, Parts parts, Spot s, std::string name) {
         return util::notify("Couldn't bring %s (ViceHook.log has the reason)", name.c_str());
     }
     VEHICLE::SET_VEHICLE_ENGINE_ON(v, FALSE, TRUE, FALSE);
-    g_last = v;
+    if (Car* c = byId(id)) c->live = v;
     mark(v, true);
     g_making = false;
     const Vector3 at = game::coords(v);
@@ -402,9 +485,11 @@ void remake(uint64_t key, Parts parts, Spot s, std::string name) {
 }
 }  // namespace
 
-void request() {
+void request(uint32_t id) {
     if (!g_read) load();
     if (g_making) return util::notify("Your car is already on its way");
+    Car* entry = byId(id);
+    if (!entry) return util::notify("No car picked: add the car you're in, or get in your personal car once (the teal car on the map)");
     const int mission = weatherfix::missionNow();
     if (mission == 1) return util::notify("Request My Car can't be used during a mission");
     const Ped me = game::me();
@@ -413,26 +498,22 @@ void request() {
     const Vehicle in = game::vehicle();
     const int interior = INTERIOR::GET_INTERIOR_FROM_ENTITY(me);
     const bool water = ENTITY::IS_ENTITY_IN_WATER(me) || PED::IS_PED_SWIMMING(me);
-    util::log("my car: asked at (%.1f, %.1f, %.1f) (interior 0x%X, water %d, mission %d); ours %d, model 0x%016llX", at.x, at.y, at.z,
-              unsigned(interior), water, mission, game::exists(g_last), (unsigned long long)g_model);
+    const uint64_t model = entry->model;
+    const std::string name = nameOf(model);
+    util::log("my car: asked for %s (0x%016llX) at (%.1f, %.1f, %.1f) (interior 0x%X, water %d, mission %d); in the world %d", name.c_str(),
+              (unsigned long long)model, at.x, at.y, at.z, unsigned(interior), water, mission, game::exists(entry->live));
     if (interior != 0 && !in.valid()) return util::notify("Go outside first: no car can come in here");
     if (water && !in.valid()) return util::notify("Get out of the water first");
 
-    // Only the game's personal vehicle: the one known, else one found now among the cars around you.
-    Vehicle car = game::exists(g_last) && !ENTITY::IS_ENTITY_DEAD(g_last) ? g_last : findPersonal(true);
-    if (car.valid() && car != g_last) {
-        g_last = car;
-        g_model = game::modelOf(car);
-        keep(car, "the game's personal vehicle");
+    Vehicle car = game::exists(entry->live) && !ENTITY::IS_ENTITY_DEAD(entry->live) ? entry->live : Vehicle{};
+    if (!car.valid() && entry->game) {  // the game's car may be about without us having seen it yet
+        const Vehicle pv = findPersonal(true);
+        if (pv.valid() && game::modelOf(pv) == model && !byLive(pv)) {
+            entry->live = car = pv;
+            keep(*entry, "the game's personal vehicle");
+        }
     }
-    if (car.valid() && heldByMission(car)) return util::notify("Your car is part of a mission right now");
-    if (car.valid() && ENTITY::IS_ENTITY_DEAD(car)) car = Vehicle{};
-    const uint64_t model = car.valid() ? game::modelOf(car) : g_model;
-    if (!model) {
-        if (g_styleBroken) return util::notify("Request My Car can't tell your personal vehicle on this game build (ViceHook.log)");
-        return util::notify("No personal vehicle known yet: get in your personal car once (the teal car on the map)");
-    }
-    const std::string name = nameOf(model);
+    if (car.valid() && heldByMission(car)) return util::notify("%s is part of a mission right now", name.c_str());
     if (car.valid()) {
         if (car == in) return util::notify("You're in it (%s)", name.c_str());
         const float away = game::dist(game::coords(car), at);
@@ -472,29 +553,98 @@ void request() {
     }
 
     // Gone: made again, the same model and its parts.
-    const Parts parts = model == g_model ? g_parts : Parts{};
+    const Parts parts = entry->parts;
     g_making = true;
     util::log("my car: %s is gone; made again at (%.1f, %.1f, %.1f) with %zu slots and %zu parts", name.c_str(), s.at.x, s.at.y, s.at.z,
               parts.slots.size(), parts.parts.size());
-    if (!jobs::post("Bringing your car", [model, parts, s, name] { remake(model, parts, s, name); })) {
+    if (!jobs::post("Bringing your car", [id, model, parts, s, name] { remake(id, model, parts, s, name); })) {
         g_making = false;
         return;
     }
     util::notify("%s is on its way", name.c_str());
 }
 
+void request() {
+    if (!g_read) load();
+    if (g_cars.empty()) return util::notify("No cars yet: add the car you're in, or get in your personal car once (the teal car on the map)");
+    g_pick = std::max(0, std::min(g_pick, int(g_cars.size()) - 1));
+    request(g_cars[size_t(g_pick)].id);
+}
+
+namespace {
+void addCurrent() {
+    if (!g_read) load();
+    const Vehicle v = game::vehicle();
+    if (!v.valid() || !game::driverSeat()) return util::notify("Sit in the driver's seat of the car to add first");
+    if (Car* c = byLive(v)) {
+        keep(*c, "added again");
+        return util::notify("%s is already one of your cars (its parts are saved again)", nameOf(c->model).c_str());
+    }
+    if (heldByMission(v)) return util::notify("A mission's car can't be added");
+    if (int(g_cars.size()) >= kMaxCars) return util::notify("Your list is full (%d cars): remove one first", kMaxCars);
+    Car c;
+    c.model = game::modelOf(v);
+    if (!c.model) return;
+    c.id = g_nextId++;
+    c.live = v;
+    c.game = isPersonal(v);
+    g_cars.push_back(c);
+    g_pick = int(g_cars.size()) - 1;
+    g_wasIn = v;
+    keep(g_cars.back(), "added");
+    util::notify("%s added to your cars", nameOf(c.model).c_str());
+    ui::refresh();
+}
+
+void removePick() {
+    if (g_cars.empty()) return;
+    g_pick = std::max(0, std::min(g_pick, int(g_cars.size()) - 1));
+    const std::string n = label(size_t(g_pick));
+    g_cars.erase(g_cars.begin() + g_pick);
+    g_pick = std::max(0, std::min(g_pick, int(g_cars.size()) - 1));
+    save();
+    util::log("my car: %s removed from your cars", n.c_str());
+    util::notify("%s removed from your cars", n.c_str());
+    ui::refresh();
+}
+
+void buildPage(ui::Menu& m) {
+    if (!g_read) load();
+    if (g_cars.empty()) {
+        m.info("No Cars Yet", "Your personal vehicle (the teal car on the map) is added by itself once it's near you. Any other car: "
+               "sit in it and press Add the Car I'm In.");
+    } else {
+        std::vector<std::string> names;
+        for (size_t i = 0; i < g_cars.size(); ++i) names.push_back(label(i));
+        g_pick = std::max(0, std::min(g_pick, int(g_cars.size()) - 1));
+        m.list("Car", &g_pick, names, "Pick a car, then press Enter (or Bring It) to have it brought to a road near you, marked on "
+               "the map. Free.")
+            .onEnter([] { request(); })
+            .noSave();
+        m.action("Bring It", "Brings the car picked above to a road near you, out of sight, and marks it; made again with its parts "
+                 "if it's gone. Free; not during missions.", [] { request(); });
+    }
+    m.action("Add the Car I'm In", "Adds the car you're sitting in to your cars, with its parts (any car: one you bought, "
+             "modded or like).", [] { addCurrent(); });
+    if (!g_cars.empty())
+        m.action("Remove Picked Car", "Takes the car picked above off your list (the car itself stays where it is).",
+                 [] { removePick(); });
+    m.info("Your Cars", "Kept between game sessions in Aerosine\\my_cars.ini.",
+           [] { return util::fmt("%zu / %d", g_cars.size(), kMaxCars); });
+}
+}  // namespace
+
 void addRow(ui::Menu& m) {
-    m.action("Request My Car", "Brings your personal vehicle (the game's, the teal car on the map that Scooter Bro's delivers) "
-             "to a road near you, out of sight, and marks it; made again with its parts if it's gone. Free; not during "
-             "missions.", [] { request(); })
+    g_page = ui::create("Request My Car");
+    ui::get(g_page).remember = false;
+    ui::get(g_page).rebuild = buildPage;
+    m.link("Request My Car", g_page, "Pick one of your cars and it's brought to a road near you, out of sight, and marked on the "
+           "map. Free. Your personal vehicle is added by itself; add any other car you sit in.")
         .val([] {
             if (!g_read) load();
             if (g_making) return i18n::tr("On its way");
-            if (g_nameKey != g_model) {
-                g_nameKey = g_model;
-                g_nameCache = g_model ? nameOf(g_model) : i18n::tr("None yet");
-            }
-            return g_nameCache;
+            if (g_cars.empty()) return i18n::tr("None yet");
+            return util::fmt(i18n::tr("%zu cars").c_str(), g_cars.size());
         });
 }
 
