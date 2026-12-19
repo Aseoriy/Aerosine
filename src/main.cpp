@@ -3,6 +3,8 @@
 // game (instance.cpp): any other copy's UI fiber waits in instance::waitForTurn and does nothing.
 #include "kerosene.h"
 #include "aero_extras.h"
+#include "aero_filter.h"
+#include "aero_filter_kits.h"
 #include "aero_law.h"
 #include "aero_mycar.h"
 #include "aero_road.h"
@@ -100,6 +102,10 @@ void buildMenus() {
     const int spawnerM = ui::create("Spawner", "spawner");
     const int timeM = world::buildTime();
     const int worldM = world::buildWorld(timeM);
+    // Aerosine: the content filter, its own page on the main menu (outfit covers after its master switch).
+    aerofilter::addRowsHook(aerofilterkits::addRows);
+    aerofilterkits::setCutsceneCheck(&aerofilter::cutscenePlaying);
+    const int filterM = aerofilter::buildMenu();
     // Aerosine: Saltline's rows and pages.
     {
         const int policeM = aerolaw::buildMenu();
@@ -166,6 +172,7 @@ void buildMenus() {
             .link("Spawner", spawnerM, "Vehicles, peds and bodyguards, and anything by its hash.")
             .link("World", worldM, "Time and weather, clear the area, freeze traffic, riot mode, traffic and peds, gravity, "
                   "reveal the map.")
+            .link("Content Filter", filterM, "What happens to intimate cutscenes (play, a skip key, auto skip, speed up or remove) and the outfit covers.")
             .link("NPC Inspector", npcM, "Director mode: scan, select and mark the peds around you, then command them, give them "
                   "weapons or dress them.")
             .link("Visuals", visualsM, "ESP for peds and vehicles, waypoint marker, crosshair, minimap blips, radar, "
@@ -298,6 +305,8 @@ void uiMain() {
             PERF("world::tick", world::tick(now));
             PERF("aeroscenes::tick", aeroscenes::tick(now));
             PERF("aeroextras::tick", aeroextras::tick(now));
+            PERF("aerofilter::tick", aerofilter::tick(now));
+            PERF("aerofilterkits::tick", aerofilterkits::tick(now));
             PERF("sandbox::tick", sandbox::tick(now));  // Sandbox (0.12.0, Gamen0ut's #174)
             PERF("noclip::tick", noclip::tick(now, dt));
             PERF("animals::tick", animals::tick(now));
@@ -339,6 +348,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         keyboardHandlerRegister(ui::onKeyboard);
         break;
     case DLL_PROCESS_DETACH:
+        aerofilterkits::reset();  // the kit lookup's bytes back (no natives)
         pads::shutdown();         // the game gets every pad button back; the HID reader ends (no natives)
         bodyshape::shutdown(reserved != nullptr);  // our pose callbacks off, once no game thread is inside them (no natives)
         spooner::shutdown();      // the game window's messages stop coming to this DLL (no natives)

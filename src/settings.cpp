@@ -4,6 +4,8 @@
 #include "kerosene.h"
 #include "aero_extras.h"
 #include "aero_law.h"
+#include "aero_filter.h"
+#include "aero_filter_kits.h"
 #include "aero_road.h"
 
 extern bool g_unloaded;  // main.cpp
@@ -516,6 +518,8 @@ int buildMenu() {
             aerolaw::reset();
             aeroextras::reset();
             aeroroad::reset();
+            aerofilter::reset();
+            aerofilterkits::reset();
             sandbox::reset();
             visuals::reset();
             npc::reset();
@@ -576,6 +580,7 @@ int buildMenu() {
             aerolaw::reset();
             aeroextras::reset();
             aeroroad::reset();
+            aerofilter::reset();
             sandbox::reset();
             visuals::reset();
             npc::reset();

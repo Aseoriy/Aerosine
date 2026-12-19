@@ -16,6 +16,9 @@
 //      written here; the search runs a slice per frame, once, a few frames after the start.
 //   3. The scenes are polled (IsRunning, GetRate): one that starts running is the scene playing; skip and the rate
 //      act on the newest of them. Saltline detours Start and SetRate instead; this port changes no game code.
+//   4. The content filter (aero_filter.cpp) tags the scenes it cares about as they're made (setClassifier): those are
+//      polled every frame, kept after they stop (a script may start the same scene again), and the filter skips,
+//      aborts or speeds them through the functions at the end of this file.
 // What keeps it from hurting anything: every read of game memory and every call into the game is under SEH, and a
 // fault switches the page off for the session. Nothing is called until a script has made a scene.
 #include "kerosene.h"
@@ -26,6 +29,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -54,8 +58,12 @@ static_assert(joaatExact("CanSkip") == 0x0B1756C0u, "joaat");
 static_assert(joaatExact("SetRate") == 0xC786FD08u, "joaat");
 static_assert(joaatExact("IsRunning") == 0x8EF931F5u, "joaat");
 
-enum Method { kStart, kIsRunning, kCanSkip, kTriggerSkip, kAbort, kGetRate, kSetRate, kMethodCount };
-const char* const kMethodNames[kMethodCount] = {"Start", "IsRunning", "CanSkip", "TriggerSkip", "Abort", "GetRate", "SetRate"};
+// IsFinished and WasSkipped (the content filter's, to tell a scene that ended early) aren't required.
+enum Method { kStart, kIsRunning, kCanSkip, kTriggerSkip, kAbort, kGetRate, kSetRate, kIsFinished, kWasSkipped, kMethodCount };
+const char* const kMethodNames[kMethodCount] = {"Start",  "IsRunning", "CanSkip",    "TriggerSkip", "Abort",
+                                                "GetRate", "SetRate",  "IsFinished", "WasSkipped"};
+static_assert(joaatExact("IsFinished") == 0x656E7CC9u, "joaat");
+static_assert(joaatExact("WasSkipped") == 0xB88C8B66u, "joaat");
 
 // ---- guarded memory (POD only: these hold __try) ---------------------------------------------------------------
 
@@ -411,6 +419,8 @@ uint64_t ofFloat(float f) {
 // ---- the menu's state -----------------------------------------------------------------------------------------------
 
 struct Scene {
+    uint64_t id = 0;           // its own number (Tagged::id)
+    int tag = 0;               // the content filter's tag (0: not its)
     uint64_t obj[3] = {};
     uint64_t handle = 0;
     uint32_t hash = 0;
@@ -422,9 +432,15 @@ struct Scene {
     float scriptRate = 1.f;    // the rate the scripts gave it
     float lastSet = 1.f;       // the rate the menu set last
     bool rated = false;        // the menu's rate is on it
+    float filterSpeed = 0.f;   // the content filter's speed on it (0: none, Playback Rate applies)
+    bool running = false;      // IsRunning at the last look
+    int starts = 0;
+    double startedAt = 0, endedAt = 0;
 };
 std::deque<Scene> g_scenes;
 uint64_t g_seq = 0;
+uint64_t g_nextId = 0;
+std::function<int(uint32_t, const std::string&)> g_classify;
 float g_rate = 1.f;            // Playback Rate
 float g_rateWas = 1.f;
 bool g_log = false;            // Log Scenes
@@ -457,8 +473,11 @@ void drain(double now) {
         s.hash = m.hash;
         s.name = m.name[0] ? std::string(m.name) : util::fmt("#%08x", m.hash);
         s.madeAt = now;
-        sceneLog(util::fmt("CREATE_ANIM_SCENE(0x%08x) -> 0x%llx scene 0x%llx %s", m.hash, static_cast<unsigned long long>(m.handle),
-                           static_cast<unsigned long long>(m.obj[2]), s.name.c_str()));
+        s.id = ++g_nextId;
+        if (g_classify) s.tag = g_classify(m.hash, std::string(m.name));
+        sceneLog(util::fmt("CREATE_ANIM_SCENE(0x%08x) -> 0x%llx scene 0x%llx %s%s", m.hash, static_cast<unsigned long long>(m.handle),
+                           static_cast<unsigned long long>(m.obj[2]), s.name.c_str(),
+                           s.tag ? util::fmt("  (content filter: tag %d)", s.tag).c_str() : ""));
         // A handle the game used again: the new scene replaces the old one's record.
         for (auto it = g_scenes.begin(); it != g_scenes.end();)
             it = it->obj[2] == s.obj[2] ? g_scenes.erase(it) : it + 1;
@@ -469,11 +488,42 @@ void drain(double now) {
     if (dropped) sceneLog(util::fmt("%ld scene(s) made in one frame weren't kept", static_cast<long>(dropped)));
 }
 
-// Every scene looked at: started, ended, its rate (the menu's Playback Rate kept on it). How many were set a rate.
-int poll(double now) {
+// Scene s's rate when last looked at, and the rate kept on it: the content filter's speed, else the menu's Playback Rate,
+// times the rate its scripts gave it. 1 when a rate was set.
+int applyRate(Scene& s) {
+    uint64_t rc = 0;
+    if (!call(kGetRate, s.obj, nullptr, 0, &rc)) return 0;
+    const float cur = asFloat(rc);
+    s.rate = cur;
+    const float mult = s.filterSpeed > 0.f ? s.filterSpeed : g_rate;
+    const bool want = std::fabs(mult - 1.f) > 0.001f;
+    if (!want && !s.rated) return 0;
+    // First look, or the scripts set another rate since (a hold, a speed-up of their own): that's theirs.
+    if (!s.rated || std::fabs(cur - s.lastSet) > 0.01f) s.scriptRate = cur;
+    const float target = s.scriptRate > 0.f && std::isfinite(s.scriptRate) ? s.scriptRate * mult : s.scriptRate;
+    int set = 0;
+    if (std::fabs(cur - target) > 0.01f) {
+        const uint64_t cell = ofFloat(target);
+        if (call(kSetRate, s.obj, &cell, 1, nullptr)) {
+            set = 1;
+            s.rate = target;
+        }
+    }
+    s.lastSet = target;
+    s.rated = want;
+    return set;
+}
+
+// The scenes looked at (every one, or only the content filter's tagged ones): started, ended, their rate. How many were
+// set a rate.
+int poll(double now, bool taggedOnly = false) {
     int set = 0;
     for (auto it = g_scenes.begin(); it != g_scenes.end();) {
         Scene& s = *it;
+        if (taggedOnly && !s.tag) {
+            ++it;
+            continue;
+        }
         uint64_t r = 0;
         if (!call(kIsRunning, s.obj, nullptr, 0, &r)) {
             if (g_faulted) return set;
@@ -481,13 +531,23 @@ int poll(double now) {
             continue;
         }
         const bool running = (r & 0xFF) != 0;
+        s.running = running;
         if (!running) {
             if (s.started) {
                 sceneLog(util::fmt("ended: scene 0x%llx %s", static_cast<unsigned long long>(s.obj[2]), s.name.c_str()));
-                it = g_scenes.erase(it);
+                if (!s.tag) {
+                    it = g_scenes.erase(it);
+                    continue;
+                }
+                // The content filter's: kept, in case its script starts it again.
+                s.started = false;
+                s.endedAt = now;
+                s.rated = false;
+                ++it;
                 continue;
             }
-            if (now - s.madeAt > 600) {  // made but never started within 10 minutes: let go
+            const double since = s.endedAt > s.madeAt ? s.endedAt : s.madeAt;
+            if (now - since > 600) {  // not started (again) within 10 minutes: let go
                 it = g_scenes.erase(it);
                 continue;
             }
@@ -498,32 +558,28 @@ int poll(double now) {
             s.started = true;
             s.seq = ++g_seq;
             s.rated = false;
-            sceneLog(util::fmt("started: scene 0x%llx %s", static_cast<unsigned long long>(s.obj[2]), s.name.c_str()));
+            ++s.starts;
+            s.startedAt = now;
+            sceneLog(util::fmt("started: scene 0x%llx %s%s", static_cast<unsigned long long>(s.obj[2]), s.name.c_str(),
+                               s.starts > 1 ? " (again)" : ""));
             if (g_log) util::notify("Scene: %s", s.name.c_str());
         }
-        uint64_t rc = 0;
-        if (call(kGetRate, s.obj, nullptr, 0, &rc)) {
-            const float cur = asFloat(rc);
-            s.rate = cur;
-            const bool want = std::fabs(g_rate - 1.f) > 0.001f;
-            if (want || s.rated) {
-                // First look, or the scripts set another rate since (a hold, a speed-up of their own): that's theirs.
-                if (!s.rated || std::fabs(cur - s.lastSet) > 0.01f) s.scriptRate = cur;
-                const float target = s.scriptRate > 0.f && std::isfinite(s.scriptRate) ? s.scriptRate * g_rate : s.scriptRate;
-                if (std::fabs(cur - target) > 0.01f) {
-                    const uint64_t cell = ofFloat(target);
-                    if (call(kSetRate, s.obj, &cell, 1, nullptr)) {
-                        ++set;
-                        s.rate = target;
-                    }
-                }
-                s.lastSet = target;
-                s.rated = want;
-            }
-        }
+        set += applyRate(s);
         ++it;
     }
     return set;
+}
+
+bool anyTagged() {
+    for (const Scene& s : g_scenes)
+        if (s.tag) return true;
+    return false;
+}
+
+Scene* byId(uint64_t id) {
+    for (Scene& s : g_scenes)
+        if (s.id == id) return &s;
+    return nullptr;
 }
 
 Scene* playing() {
@@ -639,9 +695,87 @@ void tick(double now) {
     if (!g_watching) return;
     if (g_find == 0 || g_find == 1) findStep();
     drain(now);
-    if (g_find != 2 || g_faulted || now < g_nextPoll) return;
-    g_nextPoll = now + 0.1;
-    poll(now);
+    if (g_find != 2 || g_faulted) return;
+    if (now >= g_nextPoll) {
+        g_nextPoll = now + 0.1;
+        poll(now);
+    } else if (anyTagged()) {
+        poll(now, true);  // the content filter's scenes: every frame, so it acts on the frame one starts
+    }
+}
+
+// ---- For the content filter ------------------------------------------------------------------------------------------
+
+void setClassifier(std::function<int(uint32_t, const std::string&)> fn) { g_classify = std::move(fn); }
+
+std::vector<Tagged> tagged() {
+    std::vector<Tagged> out;
+    for (const Scene& s : g_scenes) {
+        if (!s.tag) continue;
+        Tagged t;
+        t.id = s.id;
+        t.tag = s.tag;
+        t.hash = s.hash;
+        t.name = s.name;
+        t.running = s.running;
+        t.starts = s.starts;
+        t.startedAt = s.startedAt;
+        t.endedAt = s.endedAt;
+        out.push_back(std::move(t));
+    }
+    return out;
+}
+
+bool ready() { return g_find == 2 && !g_faulted && g_watching; }
+std::string status() { return statusText(); }
+std::string why() { return g_why; }
+
+bool hasMethod(const char* method) {
+    if (g_find != 2 || g_faulted || !method) return false;
+    for (int i = 0; i < kMethodCount; ++i)
+        if (std::strcmp(kMethodNames[i], method) == 0) return g_methods[i] != 0;
+    return false;
+}
+
+int ask(uint64_t id, const char* method) {
+    const Scene* s = byId(id);
+    if (!s || !method) return -1;
+    for (int i = 0; i < kMethodCount; ++i) {
+        if (std::strcmp(kMethodNames[i], method) != 0) continue;
+        uint64_t r = 0;
+        if (!call(static_cast<Method>(i), s->obj, nullptr, 0, &r)) return -1;
+        return (r & 0xFF) != 0 ? 1 : 0;
+    }
+    return -1;
+}
+
+bool triggerSkip(uint64_t id) {
+    const Scene* s = byId(id);
+    return s && call(kTriggerSkip, s->obj, nullptr, 0, nullptr);
+}
+
+bool abort(uint64_t id) {
+    const Scene* s = byId(id);
+    const uint64_t zeros[3] = {0, 0, 0};
+    return s && call(kAbort, s->obj, zeros, 3, nullptr);
+}
+
+void setSpeed(uint64_t id, float speed) {
+    Scene* s = byId(id);
+    if (!s) return;
+    const float want = std::isfinite(speed) && speed > 0.f ? speed : 0.f;
+    if (want == s->filterSpeed) return;
+    s->filterSpeed = want;
+    if (s->started && ready()) applyRate(*s);  // at once; poll keeps it on the scene
+}
+
+void log(const std::string& line) { sceneLog(line); }
+
+bool anyPlaying(int exceptTag) {
+    if (!ready()) return false;
+    for (const Scene& sc : g_scenes)
+        if (sc.started && sc.running && (!exceptTag || sc.tag != exceptTag)) return true;
+    return false;
 }
 
 }  // namespace aeroscenes
