@@ -831,7 +831,7 @@ void addItems(int menu) {
         })
         .exp()
         .markNew("0.13.0")
-        .info("Snow Cover Settings", "Whether Kerosene has found the game's snow cover settings (looked for the "
+        .info("Snow Cover Settings", "Whether Aero Menu has found the game's snow cover settings (looked for the "
               "first time snow settles).", [] {
             if (g_fallenState == 0 && g_groundNow <= 0) return i18n::tr("Not looked for yet");
             fallenReady();

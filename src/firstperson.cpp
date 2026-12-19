@@ -288,7 +288,7 @@ void saveSettings() {
     util::Ini ini;
     ini.load(util::dataDir() + L"settings.ini");
     ini.seti("first_person_vehicles", g_inVehicles ? 1 : 0);
-    ini.save(util::dataDir() + L"settings.ini", "# Kerosene settings (written by the menu; safe to edit while the game is closed)\n");
+    ini.save(util::dataDir() + L"settings.ini", "# Aero Menu settings (written by the menu; safe to edit while the game is closed)\n");
 }
 
 // Why First Person shouldn't be forced right now ("" = go ahead).

@@ -34,7 +34,7 @@ void resolve() {
     g_release = reinterpret_cast<ReleaseFn>(reinterpret_cast<void*>(GetProcAddress(vh, "releaseTexture")));
     if (!g_create || !g_set) g_create = nullptr, g_set = nullptr;
     util::log("pictures from pixels: %s", g_create ? "ViceHook's createTextureFromPixels"
-                                                   : "PNG files in Kerosene\\cache\\pictures (this ViceHook loads pictures from files only)");
+                                                   : "PNG files in AeroMenu\\cache\\pictures (this ViceHook loads pictures from files only)");
 }
 
 std::wstring folder() {

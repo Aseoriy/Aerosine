@@ -1246,10 +1246,10 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .val(heat::levelText);
     // ---- Heat page: the police records in memory (heat.cpp, 0.11.0, from Gamen0ut's #62) ----
     ui::get(heatM)
-        .info("Heat Level", "The red heat stars Kerosene found. \"-\": no heat (or not looked for yet); \"...\": "
+        .info("Heat Level", "The red heat stars Aero Menu found. \"-\": no heat (or not looked for yet); \"...\": "
               "still looking.", heat::levelText)
         .action("Clear Heat", "Ends the police search after a chase at once. The first time takes a few seconds "
-                "while Kerosene finds the police records.",
+                "while Aero Menu finds the police records.",
                 [] { heat::clearHeat(); })
         .action("Clear Identification", "The police forget your clothing, appearance and vehicle while the search "
                 "goes on. The weapon icon still shows while you're armed.", [] { heat::clearIdentification(); })

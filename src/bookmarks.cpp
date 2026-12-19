@@ -16,7 +16,7 @@ constexpr size_t kUndoDepth = 10;
 std::wstring path() { return util::dataDir() + L"bookmarks.txt"; }
 
 void save() {
-    std::string out = "# Kerosene bookmarks: name|x|y|z|heading (radians). Edit freely while the game is closed.\n";
+    std::string out = "# Aero Menu bookmarks: name|x|y|z|heading (radians). Edit freely while the game is closed.\n";
     for (const Mark& m : g_marks)
         out += util::fmt("%s|%.3f|%.3f|%.3f|%.4f\n", m.name.c_str(), m.pos.x, m.pos.y, m.pos.z, m.heading);
     if (!util::writeFile(path(), out)) util::notify("Couldn't save bookmarks.txt");

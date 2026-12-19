@@ -366,7 +366,7 @@ bool scan(std::vector<Dev>& devs) {
         d.ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         const bool bt = icontains(path, L"00001124-0000-1000-8000-00805f9b34fb") || icontains(path, L"bthledevice");
         if (firstTime(L"o" + path))
-            logLater(util::fmt("pads: %s (%s) read for the menu by Kerosene itself (HID, read only)", kindName(kind),
+            logLater(util::fmt("pads: %s (%s) read for the menu by Aero Menu itself (HID, read only)", kindName(kind),
                                bt ? "Bluetooth" : "USB"));
         devs.push_back(std::move(d));
     }
@@ -1105,7 +1105,7 @@ void readSettings() {
         util::log("pads: pad_emulation=0: a pad the layer doesn't read isn't shown to it as an Xbox pad");
     if (g_emuForce.load())
         util::log("pads: pad_emulation=2: a pad is shown to the layer as an Xbox pad even when the layer's program says it "
-                  "reads that kind of pad itself (for a layer whose own reader is switched off in a way Kerosene can't see)");
+                  "reads that kind of pad itself (for a layer whose own reader is switched off in a way Aero Menu can't see)");
 }
 
 // Script thread, every frame: the layer's input object (once a pad is there, or at once for the keyboard filter), then
@@ -1133,7 +1133,7 @@ void giInstall() {
         if (r != 0) {
             g_giKeysDone = true;
             if (r > 0 && g_giKeyTables > 0)
-                util::log("keyboard: the game's own keyboard input (GameInput) leaves out the keys Kerosene keeps from it");
+                util::log("keyboard: the game's own keyboard input (GameInput) leaves out the keys Aero Menu keeps from it");
             else if (r < 0)
                 util::log("keyboard: a fault while filtering the game's GameInput keyboard: left alone");
         }
@@ -1701,7 +1701,7 @@ int ownReaders() {
         for (int i = 0; i < kOwnReaderCount; ++i) {
             const int r = programHasGuarded(kOwnReaders[i].text);
             if (r < 0) {
-                util::log("pads: a fault reading the layer's program: Kerosene decides from what the game gets alone");
+                util::log("pads: a fault reading the layer's program: Aero Menu decides from what the game gets alone");
                 break;
             }
             if (r > 0) g_readersFound |= 1 << i;
@@ -1744,7 +1744,7 @@ void layerLook(ULONGLONG now) {
     for (Kind k : {kDs4, kDualSense, kSwitchPro})
         if (own & kindBit(k)) kinds += std::string(kinds.empty() ? "" : ", ") + kindName(k);
     if (!kinds.empty())
-        util::log("pads: %s. It reads these itself, so Kerosene never shows them to it as an Xbox pad: %s%s", why.c_str(),
+        util::log("pads: %s. It reads these itself, so Aero Menu never shows them to it as an Xbox pad: %s%s", why.c_str(),
                   kinds.c_str(), g_emuForce.load() ? " (pad_emulation=2 shows them anyway)" : "");
     if (own != kPadBits)
         util::log("pads: %s pads the layer doesn't read are shown to it as an Xbox pad", kinds.empty() ? "PlayStation and Switch Pro" : "the other");
@@ -1796,7 +1796,7 @@ void sdlNoteTick() {
     wchar_t path[MAX_PATH] = L"";
     GetModuleFileNameW(sdl, path, MAX_PATH);
     if (!ourSdl(path)) return;                   // the layer's own: its choice
-    util::log("pads: %s is the copy an earlier Kerosene installer put in, so the layer reads its pads through SDL and "
+    util::log("pads: %s is the copy an earlier Aero Menu installer put in, so the layer reads its pads through SDL and "
               "its own PlayStation reader is off: a DualSense's adaptive triggers, light bar and PS5 rumble get nothing "
               "(#108). update.bat or install.bat takes it out (an empty SDL3.keep beside it keeps it)",
               util::toUtf8(path).c_str());
@@ -1889,7 +1889,7 @@ void emuTick() {
     if (!g_giInput) {
         if (g_giUnreachable) {
             g_emuMode = kEmuOff;
-            util::log("pads: without the game's GameInput Kerosene can't tell whether the layer reads your %s: no Xbox pad "
+            util::log("pads: without the game's GameInput Aero Menu can't tell whether the layer reads your %s: no Xbox pad "
                       "emulation (DS4Windows or Steam Input for the game)", kindName(g_hidKind));
         }
         return;  // not yet made (giInstall, every 3 s)
@@ -1977,7 +1977,7 @@ void driveStep(bool w, bool s, ULONGLONG now) {
         if ((g_driveNeedRT || g_driveNeedLT) && g_driveSaid != 1) {
             g_driveSaid = 1;
             util::log("keyboard: in the driver's seat the layer doesn't make %s the %s (its pad: LT %.2f, RT %.2f, left stick "
-                      "Y %.2f): Kerosene adds it while the key is held (settings.ini keyboard_driving=0 turns this off)",
+                      "Y %.2f): Aero Menu adds it while the key is held (settings.ini keyboard_driving=0 turns this off)",
                       w ? "W" : "S", w ? "throttle" : "brake", lt, rt, ly);
         } else if (!g_driveNeedRT && !g_driveNeedLT && !g_driveSaid) {
             g_driveSaid = 2;
@@ -2197,7 +2197,7 @@ void tick() {
         HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
         const bool padApi = vh && GetProcAddress(vh, "getPadState");
         util::log("pads: Xbox pads (and Steam Input / DS4Windows) through %s%s; PlayStation (DualShock 4, DualSense, Edge) "
-                  "and Switch Pro pads read by Kerosene itself (HID, USB and Bluetooth, read only)",
+                  "and Switch Pro pads read by Aero Menu itself (HID, USB and Bluetooth, read only)",
                   padApi ? "ViceHook" : "XInput", GetModuleHandleW(L"SDL3.dll") ? ", and the layer's SDL3 pads through ViceHook" : "");
     }
     std::vector<std::string> lines;

@@ -232,7 +232,7 @@ void save() {
     ini.load(iniPath());  // keep everything else in settings.ini
     for (const BoolKey& b : boolKeys()) ini.seti(b.key, *b.v ? 1 : 0);
     for (const IntKey& i : intKeys()) ini.seti(i.key, *i.v);
-    ini.save(iniPath(), "# Kerosene settings (written by the menu; safe to edit while the game is closed)\n");
+    ini.save(iniPath(), "# Aero Menu settings (written by the menu; safe to edit while the game is closed)\n");
 }
 
 // ---- scan (4 times a second) ------------------------------------------------------------------
@@ -983,7 +983,7 @@ void mmSync(double now) {
                 if (counts[k]) t += util::fmt("%s%s %d", t.empty() ? "" : ", ", kMmKinds[k].title, counts[k]);
             int moved = 0;
             for (const MapBlip& m : g_mm) moved += !m.pinned;
-            util::log("visuals: minimap blips: %s (%d on the map, %d moved by Kerosene)", t.empty() ? "none wanted" : t.c_str(),
+            util::log("visuals: minimap blips: %s (%d on the map, %d moved by Aero Menu)", t.empty() ? "none wanted" : t.c_str(),
                       int(g_mm.size()), moved);
             nextLog = now + 5.0;
         }
@@ -1264,7 +1264,7 @@ int buildMenu() {
         });
     }
     ui::get(lookM).integer("Blip Size", &S.mmSize, 50, 200, 10, "%d%%",
-                           "Size of all Kerosene's blips. 100% is each style's own size.",
+                           "Size of all Aero Menu's blips. 100% is each style's own size.",
                            refreshed).exp();
 
     const int mmM = ui::create("Game Minimap Blips");
@@ -1284,13 +1284,13 @@ int buildMenu() {
         .integer("Max Vehicle Blips", &S.mmMaxVehs, 1, 30, 1, "%d", "The nearest this many vehicles get a blip.", sv)
         .link("Blip Look", lookM, "Blip color and icon for people, police, enemies, bodyguards, the dead and each "
                                   "kind of vehicle.")
-        .info("Blips On The Map", "How many blips Kerosene has on the game's map now.",
+        .info("Blips On The Map", "How many blips Aero Menu has on the game's map now.",
               [] { return S.mm ? util::fmt("%d", int(g_mm.size())) : i18n::tr("Off"); })
-        .action("Refresh Blips", "Takes Kerosene's blips off the map; they come back on the next scan.", [] { mmClear(); });
+        .action("Refresh Blips", "Takes Aero Menu's blips off the map; they come back on the next scan.", [] { mmClear(); });
 
     const int radarOvM = ui::create("Overlay Radar");
     ui::get(radarOvM)
-        .toggle("Show Overlay Radar", &S.radar, "Kerosene's own square radar with the peds, vehicles and waypoint around you.", sv)
+        .toggle("Show Overlay Radar", &S.radar, "Aero Menu's own square radar with the peds, vehicles and waypoint around you.", sv)
         .list("Position", &S.radarPlace, names(kCornerNames, 4), "Which corner it sits in.", sv)
         .list("Size", &S.radarSize, names(kRadarSizeNames, 3), "How big it is.", sv)
         .list("Range", &S.radarRange, names(kRangeNames, 4), "Distance from the centre to the edge.", sv)
@@ -1303,7 +1303,7 @@ int buildMenu() {
     ui::get(radarM)
         .toggle("Game Minimap Blips", &S.mm, "The peds and vehicles around you as blips on the game's own minimap and pause map.", sv).exp()
         .link("Game Minimap Settings", mmM, "What gets a blip, how far, how many, and how they look.")
-        .toggle("Overlay Radar", &S.radar, "Kerosene's own square radar, drawn over the game.", sv)
+        .toggle("Overlay Radar", &S.radar, "Aero Menu's own square radar, drawn over the game.", sv)
         .link("Overlay Radar Settings", radarOvM, "Position, size, range, rotation and what it shows.");
 
     const int infoM = ui::create("Info Panel");
@@ -1354,7 +1354,7 @@ int buildMenu() {
         })
         .toggle("Show In Clean Mode", &S.showInClean,
                 "Keep drawing visuals in Clean Recording Mode. Use with Hide From Capture, or they'll be recorded.", sv)
-        .info("Clean Recording Mode", "Hides everything Kerosene draws (menu closed). Switch it with its hotkey or in Creator & Freecam.",
+        .info("Clean Recording Mode", "Hides everything Aero Menu draws (menu closed). Switch it with its hotkey or in Creator & Freecam.",
               [] { return i18n::tr(ui::settings.cleanMode ? "On" : "Off") + "  (" + ui::keyName(ui::hotkey(ui::Hotkey::CleanMode)) + ")"; });
 
     const int id = ui::create("Visuals");
@@ -1363,7 +1363,7 @@ int buildMenu() {
         .link("Vehicle ESP", vehM, "Boxes, names and distance over the vehicles you choose.")
         .link("Waypoint Marker", wpM, "Your map waypoint in the world, with distance.")
         .link("Crosshair", chM, "Your own crosshair: style, size, gap, colour.")
-        .link("Radar", radarM, "Peds and vehicles on the game's own minimap as blips, and Kerosene's overlay radar.")
+        .link("Radar", radarM, "Peds and vehicles on the game's own minimap as blips, and Aero Menu's overlay radar.")
         .link("Info Panel", infoM, "Coordinates, heading, speed, game time, FPS.")
         .link("Colours & Style", styleM, "Colours by type, text size, thickness, opacity.")
         .link("Recording & Capture", recM, "Hide From Capture, and visuals in Clean Recording Mode.")

@@ -831,7 +831,7 @@ std::string cleanSaveName(std::string s) {
     return util::trim(s);
 }
 void storeSaved() {
-    std::string out = "# Kerosene saved weapons (Weapons > Customize Weapons > Saved Weapons): slot.N = name|WEAPON:BASE PART:slot=part,...\n"
+    std::string out = "# Aero Menu saved weapons (Weapons > Customize Weapons > Saved Weapons): slot.N = name|WEAPON:BASE PART:slot=part,...\n"
                       "# (hex; an empty slot =0). count = how many slots the page shows (10-200).\n";
     out += util::fmt("count=%d\n", g_wCount);
     for (size_t i = 0; i < g_saved.size(); ++i)
@@ -881,7 +881,7 @@ void loadSaved() {
         for (auto& kv : ini.kv)
             if (kv.first.rfind("wsetup.", 0) != 0) keep.push_back(kv);
         ini.kv = std::move(keep);
-        ini.saveSoon(settingsPath(), "# Kerosene settings (written by the menu; safe to edit while the game is closed)\n");
+        ini.saveSoon(settingsPath(), "# Aero Menu settings (written by the menu; safe to edit while the game is closed)\n");
     }
 }
 int freeSlot() {
@@ -1363,7 +1363,7 @@ int buildMenu() {
         m.link("Save Weapon in Hand As...", g_saveAsPage, "Into a slot you pick, replacing what's there.");
         for (int i = 0; i < g_wCount; ++i)
             if (!g_saved[size_t(i)].empty()) savedRow(m, i);
-        m.info("Free Slots", "Saved weapons are kept in Kerosene\\weapons_saved.ini.",
+        m.info("Free Slots", "Saved weapons are kept in AeroMenu\\weapons_saved.ini.",
                [] { return util::fmt("%d / %d", g_wCount - std::min(g_wCount, usedSlots()), g_wCount); });
         if (g_wCount < kWMax)
             m.action("Add More Slots", util::fmt(i18n::tr("10 more weapon slots (%d now, up to %d).").c_str(), g_wCount, kWMax), [] {

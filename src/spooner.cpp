@@ -79,7 +79,7 @@ struct Fwd {
     uint8_t code[64];
 };
 Fwd* g_fwd = nullptr;
-const wchar_t kProp[] = L"Kerosene.Spooner.WndProcForwarder.1";
+const wchar_t kProp[] = L"AeroMenu.Spooner.WndProcForwarder.1";
 
 // larp holds the mouse (for mouse look) by clipping the cursor to a 1x1 box at the window's centre. It lets go when the
 // window loses focus (Alt+Tab) and takes it again on the next left click in the window. Only larp and its forks (Vodka
@@ -726,7 +726,7 @@ void saveState(bool on) {
     util::Ini ini;
     ini.load(util::dataDir() + kStateFile);
     ini.seti("spooner_active", on ? 1 : 0);
-    ini.saveSoon(util::dataDir() + kStateFile, "# Kerosene runtime state (used to recover after a hot reload)\n");
+    ini.saveSoon(util::dataDir() + kStateFile, "# Aero Menu runtime state (used to recover after a hot reload)\n");
 }
 
 void applyCam() {
@@ -2194,7 +2194,7 @@ void buildSpawn(ui::Menu& m) {
              spawnAgain);
     for (int g = 0; g < 3; ++g)
         m.link(util::fmt("%s (%zu)", i18n::tr(kGroupNames[g]).c_str(), groupSize(g)), g_groupM,
-               g == 0 ? "Props from objects.txt, by category. Spawn by Model Name takes any object not listed here." :g == 1 ? "Every vehicle in Kerosene's list." : "Every ped in Kerosene's list.",
+               g == 0 ? "Props from objects.txt, by category. Spawn by Model Name takes any object not listed here." :g == 1 ? "Every vehicle in Aero Menu's list." : "Every ped in Aero Menu's list.",
                [g] { g_group = g; })
             .saveAs(kGroupNames[g]);  // known by its English name (Remember Options, Key Bindings), shown translated
 }

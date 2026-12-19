@@ -92,7 +92,7 @@ static void rebindReload(int vk) {
     const ui::Hotkey h = ui::Hotkey::ReloadPlugins;
     const int now = ui::vhKey(1);
     if (!ui::vhKeysChangeable()) {
-        util::notify("This ViceHook.dll keeps Insert for Reload Plugins: install Kerosene 0.11.0's ViceHook.dll (update.bat)");
+        util::notify("This ViceHook.dll keeps Insert for Reload Plugins: install Aero Menu 0.11.0's ViceHook.dll (update.bat)");
         return ui::refresh();
     }
     if (vk == ui::kCaptureClear) vk = 0;  // Esc: no key
@@ -309,7 +309,7 @@ void load() {
         }
         s.keys[i] = (v.empty() || v == "auto") ? 0 : ui::keyFromName(v);
         if (!s.keys[i] && !v.empty() && v != "auto")
-            util::log("settings: %s = %s is not a key Kerosene can use; using %s", ui::hotkeyIniKey(h), v.c_str(),
+            util::log("settings: %s = %s is not a key Aero Menu can use; using %s", ui::hotkeyIniKey(h), v.c_str(),
                       ui::keyName(ui::autoHotkey(h)).c_str());
     }
     for (int i = 0; i < int(ui::Hotkey::Count); ++i) {  // pad combos (0.11.0): two buttons, RB+Left; none / auto: 0
@@ -318,7 +318,7 @@ void load() {
         s.pads[i] = (v.empty() || v == "none" || v == "auto") ? 0 : ui::padComboFromName(v);
         if (s.pads[i] && ui::reservedPad(s.pads[i], nullptr)) s.pads[i] = 0;
         if (!s.pads[i] && !v.empty() && v != "none" && v != "auto")
-            util::log("settings: %s = %s is not two pad buttons Kerosene knows; none", padIniKey(h).c_str(), v.c_str());
+            util::log("settings: %s = %s is not two pad buttons Aero Menu knows; none", padIniKey(h).c_str(), v.c_str());
     }
     for (int i = 0; i < int(ui::Hotkey::Count); ++i)  // two hotkeys on one combo (an edited file): the later one gives way
         for (int j = 0; j < i; ++j)
@@ -381,7 +381,7 @@ void save() {
     workshop::writeSettings(ini);  // 0.13.5
     hud::writeSettings(ini);       // 0.13.5
     input::writeSettings(ini);     // 0.13.5: addons' hotkeys
-    ini.saveSoon(path(), "# Kerosene settings (written by the menu; safe to edit while the game is closed)\n"
+    ini.saveSoon(path(), "# Aero Menu settings (written by the menu; safe to edit while the game is closed)\n"
                          "# Hotkeys (menu_key, clean_key, ghost_key, noclip_key, first_person_key, waypoint_key, undo_teleport_key,\n"
                          "# auto_drive_key, vehicle_jump_key, restore_character_key, spooner_key, search_key, favorites_key,\n"
                          "# favorite_row_key: the open menu's Add / Remove Favorite key, = unless changed):\n"
@@ -397,7 +397,7 @@ void save() {
                          "# Pad combos (menu_pad, clean_pad, ...: two buttons held together): two of A B X Y LB RB LT RT LS RS\n"
                          "# View Menu Up Down Left Right, as RB+Left; none (menu_pad: auto, RB+Left). Not RB+Right (ViceMenu's).\n"
                          "# Reload Plugins: its key is ViceHook's own (ViceHook.ini beside ViceHook.dll: [keys] reload_key=Insert, or\n"
-                         "# none); reload_plugins_pad is Kerosene's.\n"
+                         "# none); reload_plugins_pad is Aero Menu's.\n"
                          "# Key Bindings: keybind.N=<[Ctrl+][Alt+][Shift+]key, or none>|<pad combo, or none>|<when: 0 always, 1 on\n"
                          "# foot, 2 in a vehicle>|<keep from game: 0/1>|<page>|<row> (the page and row by their English names).\n");
 }
@@ -425,14 +425,14 @@ int buildMenu() {
     // 0.13.0: in the order people reach for them: the theme, where the menu sits and how big, what it shows, then the
     // fine adjustment and the reset.
     ui::get(appearanceM)
-        .list("Theme", &s.accent, accents, "How the menu looks: Kerosene's own themes (Christmas adds a holiday banner), "
+        .list("Theme", &s.accent, accents, "How the menu looks: Aero Menu's own themes (Christmas adds a holiday banner), "
               "then yours, the Workshop's and your addons'. Your own: Theme Studio, just below, or a .ini file in "
-              "Kerosene\\themes (see its README).", persist)
+              "AeroMenu\\themes (see its README).", persist)
         .saveAs("Accent Color")  // 0.13.5: renamed; Key Bindings and Favorites made before still find it
         .link("Theme Studio", studio::buildMenu(), "Make your own theme, right here: copy the one you're wearing, then "
               "change any color, font, picture, sound, corner or size, and see it at once. Saved as you go, with Undo.")
         .markNew("0.13.5")
-        .action("Reload Themes", "Re-scan Kerosene\\themes for theme files (also done every time the menu opens).", [] {
+        .action("Reload Themes", "Re-scan AeroMenu\\themes for theme files (also done every time the menu opens).", [] {
             int n = ui::reloadThemes();
             util::notify("%d custom theme%s found", n, i18n::plural(n));
         })
@@ -442,7 +442,7 @@ int buildMenu() {
         .toggle("Picture Previews", &s.pictures, "Shows the selected vehicle's picture from the game in a card "
                 "beside the menu. Off: no card, and nothing is read from the game's files.", persist)
         .markNew("0.13.0")
-        .toggle("Show Logo Banner", &s.showLogo, "The Kerosene banner (Kerosene\\banner.png) in the header, or the drawn wordmark.", persist)
+        .toggle("Show Logo Banner", &s.showLogo, "The Aero Menu banner (AeroMenu\\banner.png) in the header, or the drawn wordmark.", persist)
         .toggle("Pricedown Headings", &s.pricedown, "Page titles in the GTA Pricedown font. Off: the overlay's Segoe UI.", persist)
         .toggle("Snow", &s.snow, "The Christmas banner's snow, twinkling lights and stars. Off: nothing moves, so "
                                  "the menu stays completely still.", persist)
@@ -463,7 +463,7 @@ int buildMenu() {
         .val([] { const int n = ui::unseenNewCount(); return n ? util::fmt("%d", n) : std::string(); })
         .real("Text Vertical Nudge", &s.textNudge, -0.30f, 0.30f, 0.02f, "%+.2f", "Raise or lower text inside its rows if it sits off-centre on your setup.", persist)
         .toggle("Menu Sounds", &s.menuSounds, "The sounds of a theme that has them, as you move, select, go back, switch "
-                "and open or close the menu. Kerosene's own themes have none.", persist)
+                "and open or close the menu. Aero Menu's own themes have none.", persist)
         .markNew("0.13.5")
         .integer("Menu Sounds Volume", &s.menuSoundVolume, 0, 100, 5, "%d%%", "How loud a theme's sounds play.", persist)
         .markNew("0.13.5")
@@ -480,7 +480,7 @@ int buildMenu() {
             util::notify("Menu UI reset");
         });
     ui::get(advancedM)
-        .toggle("Check for Updates", &updates::enabled(), "Checks for a new Kerosene version when the game starts. "
+        .toggle("Check for Updates", &updates::enabled(), "Checks for a new Aero Menu version when the game starts. "
                 "Green version in the banner: up to date. Red: an update is out. Nothing is downloaded or sent.", [] {
             save();
             if (updates::enabled()) updates::checkNow();
@@ -494,18 +494,15 @@ int buildMenu() {
         })
         .val([] { return updates::status(); })
         .link("Addon Settings", addons::settingsMenu(), "Switch addons on and off, rescan for new ones, their limits.")
-        .link("Workshop", workshop::settingsMenu(), "Themes and addons from kerosene.gg: on or off, automatic updates, "
-              "the picture cache.")
-        .markNew("0.13.5")
         .link("Diagnostics", diag, "What this game build supports, checked live.")
-        .action("Reload Data Files", "Re-read vehicles.txt, peds.txt, bookmarks.txt and locations.txt from the Kerosene folder.", [] {
+        .action("Reload Data Files", "Re-read vehicles.txt, peds.txt, bookmarks.txt and locations.txt from the Aero Menu folder.", [] {
             models::load();
             bookmarks::load();
             locations::load();
             util::notify("Data files reloaded");
             addons::event(KEROSENE_EVENT_DATA_RELOADED);
         })
-        .action("Unload Kerosene", "Turns everything off and ignores the menu key until the game restarts (or ViceHook's Insert reload).", [] {
+        .action("Unload Aero Menu", "Turns everything off and ignores the menu key until the game restarts (or ViceHook's Insert reload).", [] {
             freecam::ghost(false);
             freecam::setActive(false);
             noclip::off();
@@ -523,7 +520,7 @@ int buildMenu() {
             studio::flush();
             ui::close();
             g_unloaded = true;
-            util::notify("Kerosene unloaded");
+            util::notify("Aero Menu unloaded");
         });
     // 0.13.0, by what's reached for most: how the menu looks and the keys first, then the language, what's kept between
     // sessions and Experimental Options, then the ways out (Turn Everything Off, Reset Kerosene), and what's rarely
@@ -542,7 +539,7 @@ int buildMenu() {
         .list("Language", &g_languageChoice, i18n::languages(), "Saved to settings.ini; reload the plugin for the new language to take effect.", [] {
             ui::settings.language = i18n::languageCode(g_languageChoice);
             save();
-            util::notify("Language saved: %s. Reload Kerosene to apply it.", ui::settings.language.c_str());
+            util::notify("Language saved: %s. Reload Aero Menu to apply it.", ui::settings.language.c_str());
         })
         .toggle("Remember Options", &remember::enabled(),
                 "Every switch, number and list you set comes back next time you play. A few, like Noclip and the "
@@ -561,7 +558,7 @@ int buildMenu() {
         .val([] { return util::fmt("%d", remember::count()); })
         .toggle("Experimental Options", &s.experimental,
                 "EXP options use natives whose GTA VI arguments aren't confirmed in game yet. Off: they're locked.", persist)
-        .action("Turn Everything Off", "Turns off every Kerosene effect: player, world, visuals, NPCs, freecam, "
+        .action("Turn Everything Off", "Turns off every Aero Menu effect: player, world, visuals, NPCs, freecam, "
                                        "noclip, Spooner Mode and the Sandbox.", [] {
             freecam::ghost(false);
             freecam::setActive(false);
@@ -575,13 +572,13 @@ int buildMenu() {
             npc::reset();
             vautodrive::reset();
             aimassist::off();
-            util::notify("All Kerosene effects off");
+            util::notify("All Aero Menu effects off");
             addons::event(KEROSENE_EVENT_EFFECTS_OFF);
         })
-        .link("Reset Kerosene", resetkero::buildMenu(), "Every setting back to default, and Jason and Lucia back to "
-              "how they were before Kerosene, together or separately. Your saves stay.")
+        .link("Reset Aero Menu", resetkero::buildMenu(), "Every setting back to default, and Jason and Lucia back to "
+              "how they were before Aero Menu, together or separately. Your saves stay.")
         .markNew("0.12.0")
-        .link("Advanced", advancedM, "Updates, addon settings, diagnostics, reloading the data files, unloading Kerosene.")
+        .link("Advanced", advancedM, "Updates, addon settings, diagnostics, reloading the data files, unloading Aero Menu.")
         .link("About", about, "Version, credits and licences.");
 
     // Hotkeys: press a row, then the new key (Esc: no key; Backspace cancels). Two hotkeys can't share a key.
@@ -604,7 +601,7 @@ int buildMenu() {
             {H::FirstPerson, "First Person on and off."},
             {H::Spooner, "Spooner Mode on and off."},
             {H::Ghost, "Ghost Observer on and off."},
-            {H::CleanMode, "Clean Recording Mode on and off: nothing Kerosene draws shows while the menu is closed."},
+            {H::CleanMode, "Clean Recording Mode on and off: nothing Aero Menu draws shows while the menu is closed."},
             {H::Waypoint, "Teleports you to the waypoint."},
             {H::UndoTeleport, "Takes you back to where you were before the last teleport."},
             {H::AutoDrive, "Auto Drive to the waypoint, on and off."},
@@ -638,7 +635,7 @@ int buildMenu() {
         // 0.13.5: addons' own hotkeys (addon API 1.3, register_hotkey), on a page of their own: they come and go with
         // their addons
         m.link("Addon Hotkeys", input::menu(), "Hotkeys your addons add: change, clear or reset each one here (or on "
-               "the addon's own page, if it shows one). Two can't share a key or a pad combo, nor one with Kerosene's "
+               "the addon's own page, if it shows one). Two can't share a key or a pad combo, nor one with Aero Menu's "
                "hotkeys or Key Bindings.")
             .markNew("0.13.5");
         m.integer("Pad Combo Window", &ui::settings.padWindow, 0, 400, 10, "%d ms",
@@ -668,8 +665,8 @@ int buildMenu() {
     }
 
     ui::get(diag).rebuild = [](ui::Menu& m) {
-        m.info("Kerosene", "Plugin version.", [] { return std::string("v" KEROSENE_VERSION_STRING); })
-            .info("Game Build", "Kerosene was built and checked against " KEROSENE_GAME_BUILD_STR ".", [] {
+        m.info("Aero Menu", "Plugin version.", [] { return std::string("v" KEROSENE_VERSION_STRING); })
+            .info("Game Build", "Aero Menu was built and checked against " KEROSENE_GAME_BUILD_STR ".", [] {
                 uint32_t v = getGameVersion();
                 return v == KEROSENE_GAME_BUILD ? std::string(KEROSENE_GAME_BUILD_STR " (OK)") : util::fmt("%u (untested)", v);
             })
@@ -677,9 +674,9 @@ int buildMenu() {
                 uint32_t v = getHookVersion();
                 return util::fmt("%u.%u.%u", (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
             })
-            .info("One Copy Check", "Only one copy of Kerosene runs: any other copy in the mods folder waits, so "
+            .info("One Copy Check", "Only one copy of Aero Menu runs: any other copy in the mods folder waits, so "
                   "nothing happens twice.", [] { return instance::status(); })
-            .info("Spawning", "Whether the game script Kerosene runs in can create vehicles, peds and objects: yes, lent (a "
+            .info("Spawning", "Whether the game script Aero Menu runs in can create vehicles, peds and objects: yes, lent (a "
                   "script program it imports lends its own for each create, 0.13.1) or NO (spawning and model changes fail here).", [] {
                 static double at = -10;
                 static std::string text;
@@ -712,7 +709,9 @@ int buildMenu() {
     // 0.13.1: what powers Kerosene (libraries, data, research), not who helped: contributors and issue reporters are in
     // docs/CREDITS.md and the changelog.
     ui::get(about)
-        .info("Kerosene", "A story-mode menu for GTA VI, built on the ViceHook SDK.", [] { return std::string("v" KEROSENE_VERSION_STRING); })
+        .info("Aero Menu", "A story-mode menu for GTA VI, built on the ViceHook SDK.", [] { return std::string("v" KEROSENE_VERSION_STRING); })
+        .info("Based on Kerosene", "Aero Menu is a fork of Kerosene by ACDevkit and the Kerosene contributors "
+              "(MIT License): github.com/ACDevkit/Kerosene. Thank you.")
         .info("Target", "", [] { return std::string(KEROSENE_GAME_BUILD_STR); })
         .info("ViceHook", "Script hook, overlay and spawn calls: github.com/0x000NULL/vicehook (MIT).")
         .info("GTA VI NativeDB", "Native names and signatures: ScriptHook VI's NativeDB (CC BY 4.0), github.com/modpapi/scripthook-vi.")
@@ -723,7 +722,7 @@ int buildMenu() {
               "oakboat/gta6master (MIT), and the weather fixes of lowbit, ZiZc3, sov87 and larp.")
         .info("Vehicle Pictures", "The picture reader is a port of bcpack-rs by Ahmet Dedeler (MIT), with Microsoft's silicon-rans tables (MIT).")
         .info("SDL 3", "In the larp zip, for larp builds without one: the official SDL3.dll (zlib licence), libsdl.org.")
-        .info("Offline Only", "Story mode only. Kerosene never touches online play.");
+        .info("Offline Only", "Story mode only. Aero Menu never touches online play.");
     return id;
 }
 

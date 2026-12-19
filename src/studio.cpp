@@ -27,7 +27,7 @@
 namespace studio {
 namespace {
 
-constexpr const char* kMark = "# Made in Kerosene's Theme Studio";
+constexpr const char* kMark = "# Made in Aero Menu's Theme Studio";
 using KV = std::vector<std::pair<std::string, std::string>>;
 
 // ---- The theme being edited ------------------------------------------------------------------------------------------
@@ -558,8 +558,8 @@ const std::vector<Section>& sections() {
              {"logo_image", "Logo Picture", K::Picture, "Your own logo, from the theme's folder (a PNG with see-through edges looks best)."},
              {"logo_scale", "Logo Size", K::Scale, "How big the logo is.", 20, 150, 5},
              {"banner_lines", "Banner Lines", K::Toggle, "The thin accent lines across the banner."},
-             {"show_site", "Show Site Name", K::Toggle, "kerosene.gg in the banner."},
-             {"show_version", "Show Version", K::Toggle, "Kerosene's version in the banner."},
+             {"show_site", "Show Site Name", K::Toggle, "Unused in Aero Menu (Kerosene showed its site name here)."},
+             {"show_version", "Show Version", K::Toggle, "Aero Menu's version in the banner."},
              {"title_visible", "Show Title Bar", K::Toggle, "Off: no title bar."},
              {"title_bar", "Title Bar", K::Colour, "The bar with the page's title."},
              {"title_text", "Title Text", K::Colour, "The page's title."},
@@ -567,7 +567,7 @@ const std::vector<Section>& sections() {
              {"title_scale", "Title Size", K::Scale, "How big the title is.", 50, 200, 5},
              {"title_align", "Title Position", K::Choice, "Where the title sits in its bar.", 0, 0, 1, kAlignOpts},
              {"title_case", "Title Letters", K::Choice, "Capitals, lower case or as written.", 0, 0, 1, kCaseOpts},
-             {"page_title_images", "Page Title Pictures", K::Toggle, "Kerosene's own pictures for page titles. Off: the title as text."},
+             {"page_title_images", "Page Title Pictures", K::Toggle, "Aero Menu's own pictures for page titles. Off: the title as text."},
              {"title_height", "Title Bar Height", K::Height, "How tall the title bar is.", 16, 120, 1},
              {"candy_cane", "Candy Cane Title Bar", K::Toggle, "Red and white stripes along the title bar."},
              {"crumb_visible", "Show Path Bar", K::Toggle, "Off: no path bar under the title."},
@@ -795,7 +795,7 @@ const PartInfo kParts[] = {
     {"desc", "Description", "The box under the rows that says what a row does.", "VFPCBGTDSLNAOHXYQ"},
     {"footer", "Footer", "The key hints at the bottom.", "VFPCBGTDSLNOHQ"},
     {"search", "Search Box", "Search All's text box: its box and the text you type.", "FPCBGTSNQ"},
-    {"notify", "Notifications", "Kerosene's notifications.", "VFPCBGTDSLNAWXYQ"},
+    {"notify", "Notifications", "Aero Menu's notifications.", "VFPCBGTDSLNAWXYQ"},
     {"backdrop", "Behind the Menu", "The whole screen behind the menu while it's open: dim the game with a color, or put a picture "
      "(or a GIF that plays) there.", "VFPQ"},
 };
@@ -1253,7 +1253,7 @@ void buildPart(ui::Menu& m) {
     if (has('Z')) field(key("size"), "Size", K::Px, "How big it is (Auto: its own size).", 0, 60, 1, nullptr, true);
     if (has('Q')) field(key("alpha"), "Opacity", K::Percent, "Everything it draws, more or less see-through.", 0, 100, 5);
     if (p == "notify") m.action("Show a Test Notification", "Shows a notification, so you can see it as you change it.",
-                                [] { util::toast("This is how Kerosene's notifications look"); });
+                                [] { util::toast("This is how Aero Menu's notifications look"); });
     m.action(util::fmt("Reset %s", P.name), "Puts this part back to how it was when you opened the theme (Undo brings your "
              "changes back).", [p] { resetPart(p); });
 }
@@ -1444,7 +1444,7 @@ void exportTheme() {
     std::vector<std::pair<std::string, std::string>> files;
     std::string data;
     if (!readAll(g_s.path, &data)) return util::notify("Couldn't read %s", util::toUtf8(g_s.path).c_str());
-    const std::string base = "Kerosene/themes/" + folder + "/";
+    const std::string base = "AeroMenu/themes/" + folder + "/";
     files.push_back({base + "theme.ini", data});
     std::set<std::string> taken{"theme.ini"};
     uint64_t total = data.size();
@@ -1466,14 +1466,14 @@ void exportTheme() {
     CreateDirectoryW(dir.substr(0, dir.size() - 1).c_str(), nullptr);
     const std::string version = nextVersion(dir, folder);
     const std::string name = folder + "-" + version + ".zip";
-    if (!util::writeFile(dir + util::toWide(name), makeZip(files))) return util::notify("Couldn't write Kerosene\\exports\\%s", name.c_str());
+    if (!util::writeFile(dir + util::toWide(name), makeZip(files))) return util::notify("Couldn't write AeroMenu\\exports\\%s", name.c_str());
     g_lastExport = name;
     std::string warn;
     if (!missing.empty()) warn += util::fmt(" %d file(s) it names aren't in its folder (%s).", int(missing.size()), missing[0].c_str());
     if (!notTaken.empty()) warn += util::fmt(" The Workshop won't take %s (a BMP: save it as PNG).", notTaken[0].c_str());
     if (total > 8u * 1024u * 1024u) warn += " It's over the Workshop's 8 MB for a theme.";
     if (files.size() > 64) warn += " It's over the Workshop's 64 files.";
-    util::notify("Exported Kerosene\\exports\\%s: upload it on kerosene.gg/workshop, or unzip it into a mods folder.%s", name.c_str(), warn.c_str());
+    util::notify("Exported AeroMenu\\exports\\%s: upload it on kerosene.gg/workshop, or unzip it into a mods folder.%s", name.c_str(), warn.c_str());
 }
 void openExports() {
     const std::wstring dir = util::dataDir() + L"exports\\";
@@ -1497,7 +1497,7 @@ void buildMain(ui::Menu& m) {
         m.action("Edit This Theme", "Makes your own copy of " + t.name + " in a folder of its own and puts it on: change "
                  "anything, and it shows at once. " + t.name + " itself stays as it is.",
                  [] { makeTheme(ui::settings.accent, false, ""); });
-        m.action("New From Blank", "A new theme from Kerosene's own look (Vice Violet), to build up from scratch.",
+        m.action("New From Blank", "A new theme from Aero Menu's own look (Vice Violet), to build up from scratch.",
                  [] { makeTheme(0, true, ""); });
         for (int i = 0; i < ui::themeCount(); ++i) {
             const ui::ThemeRef r = ui::themeRef(i);
@@ -1505,7 +1505,7 @@ void buildMain(ui::Menu& m) {
             const std::string file = r.file;
             m.action("Edit " + r.name, "A theme you made here: puts it on and opens it.", [file] { wear(file); ++g_gen; });
         }
-        m.info("How It Works", "Your theme is a folder in Kerosene\\themes with a theme.ini and its pictures, fonts and sounds. "
+        m.info("How It Works", "Your theme is a folder in AeroMenu\\themes with a theme.ini and its pictures, fonts and sounds. "
                "Every change shows at once and is saved a second later; Undo and Redo (Ctrl+Z, Ctrl+Y) go back up to 50 "
                "changes. Share it: zip the folder, or put it on the Workshop.");
         return;
@@ -1541,12 +1541,12 @@ void buildMain(ui::Menu& m) {
         flush();
         makeTheme(ui::settings.accent, false, themeName() + " Copy");
     });
-    m.action("Export as Workshop Theme", "A zip of your theme in Kerosene\\exports, laid out like a mods folder: upload it on "
+    m.action("Export as Workshop Theme", "A zip of your theme in AeroMenu\\exports, laid out like a mods folder: upload it on "
              "kerosene.gg/workshop, send it to a friend, or unzip it into a mods folder. Each export is the next version "
-             "(1.0.0, 1.0.1...). It also sets requires_kerosene when the theme needs this Kerosene.", exportTheme)
+             "(1.0.0, 1.0.1...). It also sets requires_kerosene when the theme needs this Aero Menu.", exportTheme)
         .val([] { return g_lastExport; });
-    m.action("Open Exports Folder", "Opens Kerosene\\exports in Windows, where Export as Workshop Theme puts its zips.", openExports);
-    m.info("Saved", "Saved a second after every change, to " + util::toUtf8(g_s.path) + ". Kerosene\\themes\\README.txt has "
+    m.action("Open Exports Folder", "Opens AeroMenu\\exports in Windows, where Export as Workshop Theme puts its zips.", openExports);
+    m.info("Saved", "Saved a second after every change, to " + util::toUtf8(g_s.path) + ". AeroMenu\\themes\\README.txt has "
            "every key, to change the file by hand too.", [] {
         return g_s.failed ? std::string("Couldn't save") : g_s.dirty ? std::string("Saving...") : std::string("Saved");
     });
@@ -1556,8 +1556,8 @@ void buildMain(ui::Menu& m) {
 std::string fileText() {
     std::string out = std::string(kMark) + ": Settings > Appearance > Theme Studio.\n"
                       "# The Studio writes this file again as you change the theme there: its comments and the order of its keys\n"
-                      "# aren't kept. Change it by hand too if you like (Kerosene applies it within a second). Every key:\n"
-                      "# Kerosene\\themes\\README.txt.\n";
+                      "# aren't kept. Change it by hand too if you like (Aero Menu applies it within a second). Every key:\n"
+                      "# AeroMenu\\themes\\README.txt.\n";
     std::vector<bool> done(g_s.keys.size(), false);
     auto line = [&](size_t i) { out += g_s.keys[i].first + " = " + g_s.keys[i].second + "\n"; done[i] = true; };
     for (const char* top : {"name", "base", "requires_kerosene"})

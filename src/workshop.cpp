@@ -311,7 +311,7 @@ bool validSha(const std::string& s) {
 }
 // Where a package file goes, relative to the mods folder; "" when it may not go anywhere.
 std::string targetOf(const Item& it, const std::string& path, bool preview = false) {
-    if (it.type == "theme") return (preview ? "Kerosene\\workshop\\preview\\" : "Kerosene\\workshop\\themes\\") + it.id + "\\" + util::toUtf8(backslashed(path));
+    if (it.type == "theme") return (preview ? "AeroMenu\\workshop\\preview\\" : "AeroMenu\\workshop\\themes\\") + it.id + "\\" + util::toUtf8(backslashed(path));
     return util::toUtf8(backslashed(path));  // an addon's paths are the mods folder's (checkItem keeps them to safe places)
 }
 bool newer(const std::string& a, const std::string& b) { return updates::newer(a, b); }
@@ -323,11 +323,11 @@ bool madeForThis(const Item& it) {
 }
 bool compatible(const Item& it, std::string* why = nullptr) {
     if (!it.minKerosene.empty() && newer(it.minKerosene, KEROSENE_VERSION_STRING)) {
-        if (why) *why = util::fmt(i18n::tr("Needs Kerosene %s or newer").c_str(), it.minKerosene.c_str());
+        if (why) *why = util::fmt(i18n::tr("Needs Aero Menu %s or newer").c_str(), it.minKerosene.c_str());
         return false;
     }
     if (it.addon() && it.api > int(KEROSENE_ADDON_ABI_MINOR)) {
-        if (why) *why = util::fmt(i18n::tr("Needs addon API 1.%d (a newer Kerosene)").c_str(), it.api);
+        if (why) *why = util::fmt(i18n::tr("Needs addon API 1.%d (a newer Aero Menu)").c_str(), it.api);
         return false;
     }
     return true;
@@ -343,11 +343,11 @@ bool addonPathOk(const std::string& path, std::string* why) {
     bool known = false;
     for (const char* e : kExt) known = known || ext == e;
     if (!known) return *why = "a kind of file an addon may not install: " + path, false;
-    if ((ext == ".asi" || ext == ".dll") && !top) return *why = "an .asi or .dll goes beside Kerosene.asi, not in a folder: " + path, false;
+    if ((ext == ".asi" || ext == ".dll") && !top) return *why = "an .asi or .dll goes beside AeroMenu.asi, not in a folder: " + path, false;
     if (l == "kerosene.asi" || l == "vicehook.dll" || l == "vicehook.ini" || l.compare(0, 16, "kerosene-backup/") == 0)
-        return *why = "Kerosene's own file: " + path, false;
+        return *why = "Aero Menu's own file: " + path, false;
     if (l.compare(0, 9, "kerosene/") == 0 && (l.compare(0, 16, "kerosene/addons/") != 0 || std::count(l.begin(), l.end(), '/') < 3))
-        return *why = "an addon's files in Kerosene's folder go in Kerosene/addons/<its folder>/: " + path, false;
+        return *why = "an addon's files in Aero Menu's folder go in AeroMenu/addons/<its folder>/: " + path, false;
     if (ext == ".dll") {
         static const char* const kSystem[] = {"version", "winmm", "winhttp", "wininet", "dinput8", "dinput", "dsound", "dxgi", "d3d9", "d3d10",
                                               "d3d11", "d3d12", "d3dcompiler_47", "opengl32", "xinput1_3", "xinput1_4", "xinput9_1_0",
@@ -454,7 +454,7 @@ bool signedBy(const std::string& index, const std::string& sigText) {
 bool parseCatalog(const std::string& text, Catalog* out, std::string* err, std::vector<std::string>* log) {
     json::Value v;
     if (!json::parse(text, &v, err)) return false;
-    if (v.type != json::Value::Object || v.n("kerosene_workshop") != 1) return *err = "not a Kerosene Workshop catalog", false;
+    if (v.type != json::Value::Object || v.n("kerosene_workshop") != 1) return *err = "not an Aero Menu Workshop catalog", false;
     Catalog c;
     c.loaded = true;
     c.sequence = uint64_t(std::max(0.0, v.n("sequence")));
@@ -914,7 +914,7 @@ void beginRefresh(const Job& job) {
             return;
         }
         if (!signedBy(a.body, s.body)) {
-            o->err = "the catalog's signature doesn't check out (not signed by a key this Kerosene trusts): refused";
+            o->err = "the catalog's signature doesn't check out (not signed by a key this Aero Menu trusts): refused";
             return;
         }
         Catalog c;
@@ -1143,7 +1143,7 @@ void beginInstall(const Job& job) {
         }
         // 2. A preview: its own folder, nothing else touched.
         if (plan.preview) {
-            const std::wstring dir = mods + L"Kerosene\\workshop\\preview\\" + util::toWide(plan.item.id) + L"\\";
+            const std::wstring dir = mods + L"AeroMenu\\workshop\\preview\\" + util::toWide(plan.item.id) + L"\\";
             rmtree(dir);
             for (size_t i = 0; i < plan.files.size(); ++i) {
                 const std::wstring dst = mods + util::toWide(plan.files[i].target);
@@ -1307,7 +1307,7 @@ void beginRemove(const Job& job) {
             }
         }
         if (r.type == "theme") {
-            rmtree(mods + L"Kerosene\\workshop\\themes\\" + util::toWide(r.id) + L"\\");
+            rmtree(mods + L"AeroMenu\\workshop\\themes\\" + util::toWide(r.id) + L"\\");
         } else {
             for (const std::string& d : ownFolders(r.files)) {
                 const std::wstring dir = mods + util::toWide(d) + L"\\";
@@ -1590,7 +1590,7 @@ void reloadPlugins();
 
 void buildMainPage(ui::Menu& m) {
     if (!g_cfg.consent) {
-        m.info("Themes and Addons from kerosene.gg", "The Workshop lists themes and addons people made for Kerosene, and "
+        m.info("Themes and Addons from kerosene.gg", "The Workshop lists themes and addons people made for Aero Menu, and "
                "installs, updates and removes them for you, right here in the menu.")
             .info("What It Sends", "Nothing about you. It asks kerosene.gg for the list and downloads only what you pick. "
                   "Every file is checked against the signed list before it's used, so a file that was changed on the way "
@@ -1626,7 +1626,7 @@ void buildMainPage(ui::Menu& m) {
             .action("Cancel", "Stops the download. Nothing is changed until every file is in.", [] { g_cancel = true; });
     if (!g_reloadPending.empty() && ui::vhReloadable())
         m.action("Reload Plugins to Finish", "Addons installed or updated this session start when ViceHook reloads its "
-                 "plugins (Kerosene too: the menu closes for a moment).", [] { reloadPlugins(); })
+                 "plugins (Aero Menu too: the menu closes for a moment).", [] { reloadPlugins(); })
             .val([] { return util::fmt("%zu", g_reloadPending.size()); });
     if (g_cat.loaded) {
         m.link("Themes", g_browse, "New looks for the menu: colours, banners, backgrounds.", [] {
@@ -1636,7 +1636,7 @@ void buildMainPage(ui::Menu& m) {
          })
             .val([] { return util::fmt("%zu", listed("theme", "", "").size()); });
         if (g_cfg.showAddons)
-            m.link("Addons", g_browse, "New pages and features for Kerosene, from other people's plugins.", [] {
+            m.link("Addons", g_browse, "New pages and features for Aero Menu, from other people's plugins.", [] {
                  g_browseType = "addon";
                  g_query.clear();
                  g_tag = 0;
@@ -1659,7 +1659,7 @@ void buildMainPage(ui::Menu& m) {
         bool header = false;
         for (const Item& it : g_cat.items) {
             if (!it.featured || (it.addon() && !g_cfg.showAddons)) continue;
-            if (!header) m.info("Featured", "Picked by the Kerosene team.");
+            if (!header) m.info("Featured", "Picked by the Aero Menu team.");
             header = true;
             itemRow(m, it);
         }
@@ -1797,7 +1797,7 @@ void buildItemPage(ui::Menu& m) {
                                                            "recommended.").c_str(), rvInstalled->reason.c_str()))
             .na();
     } else if (it && !ok) {
-        m.info(why, "This item needs a newer Kerosene than this one: update Kerosene first (update.bat).").na();
+        m.info(why, "This item needs a newer Aero Menu than this one: update Aero Menu first (update.bat).").na();
     } else if (it && rv && !rec) {
         m.info("Taken off the Workshop", rv->reason).na();
     } else if (byHand) {
@@ -1809,7 +1809,7 @@ void buildItemPage(ui::Menu& m) {
                 install(id, Op::Adopt);
             });
     } else if (!rec && it) {
-        m.action("Install", addon ? "Downloads it, checks every file, and puts it next to Kerosene.asi. It starts at the "
+        m.action("Install", addon ? "Downloads it, checks every file, and puts it next to AeroMenu.asi. It starts at the "
                                     "next plugin reload."
                                   : "Downloads it, checks every file, and adds it to Settings > Appearance > Theme.",
                  [id, addon] {
@@ -1859,7 +1859,7 @@ void buildItemPage(ui::Menu& m) {
     // About it.
     if (it) {
         if (!madeForThis(*it))
-            m.info("Made for Another Download", util::fmt(i18n::tr("Its author made it for Kerosene's %s download; you run %s. It may "
+            m.info("Made for Another Download", util::fmt(i18n::tr("Its author made it for Aero Menu's %s download; you run %s. It may "
                                                                   "not work here.").c_str(),
                                                     it->targets[0] == "larp" ? "larp" : "VIctory / darner", ui::layerName()))
                 .na();
@@ -1894,10 +1894,10 @@ void buildItemPage(ui::Menu& m) {
         if (!it->source.empty()) checks += (checks.empty() ? "" : " · ") + i18n::tr("Open source");
         if (checks.empty()) checks = i18n::tr("Checked");
         m.info("Checks", addon ? "Scanned: every file checked by dozens of antivirus engines (VirusTotal). Checked by the "
-                                 "team: the Kerosene team tried this version before it was listed. Open source: its code "
+                                 "team: the Aero Menu team tried this version before it was listed. Open source: its code "
                                  "is public (Source, below)."
                                : "Scanned: every file checked by dozens of antivirus engines (VirusTotal). Checked by the "
-                                 "team: the Kerosene team looked at this version before it was listed.",
+                                 "team: the Aero Menu team looked at this version before it was listed.",
                [checks] { return checks; });
         if (!it->source.empty()) m.info("Source", "Where its code is.", [u = it->source] { return u; });
         if (!it->homepage.empty()) m.info("Homepage", "The author's page for it.", [u = it->homepage] { return u; });
@@ -1905,7 +1905,7 @@ void buildItemPage(ui::Menu& m) {
         if (page.compare(0, 8, "https://") == 0) page.erase(0, 8);
         m.info("On kerosene.gg", "Its page: pictures, every version, and Report if something's wrong with it.", [page] { return page; });
         if (addon)
-            m.info("Native Code", "An addon runs inside the game like any plugin in your mods folder. Kerosene catches an "
+            m.info("Native Code", "An addon runs inside the game like any plugin in your mods folder. Aero Menu catches an "
                    "addon that crashes and switches it off, but can't stop one that sets out to do harm.");
     }
     if (rec) {
@@ -1917,7 +1917,7 @@ void buildItemPage(ui::Menu& m) {
                  [] { saveInstalled(); })
             .noSave();
         if (!busyWith(id)) {
-            m.action("Remove", addon ? "Switches it off and deletes it. Its settings stay (in Kerosene\\addons), so a reinstall "
+            m.action("Remove", addon ? "Switches it off and deletes it. Its settings stay (in AeroMenu\\addons), so a reinstall "
                                        "finds them."
                                      : "Deletes it. If you're wearing it, the menu goes back to a built-in theme.",
                      [id] {
@@ -1929,7 +1929,7 @@ void buildItemPage(ui::Menu& m) {
                          ui::refresh();
                      });
             if (addon)
-                m.action("Remove With Its Settings", "Deletes it and everything it saved (its folder in Kerosene\\addons).", [id] {
+                m.action("Remove With Its Settings", "Deletes it and everything it saved (its folder in AeroMenu\\addons).", [id] {
                     if (!armed("removeall:" + id)) return util::notify("Press again to remove it and its settings");
                     Job j;
                     j.op = Op::Remove;
@@ -2032,11 +2032,11 @@ void buildSettingsPage(ui::Menu& m) {
             };
             post(t);
         })
-        .info("Catalog", "The list this Kerosene has: its number (it only ever goes up) and how many items it holds.", [] {
+        .info("Catalog", "The list this Aero Menu has: its number (it only ever goes up) and how many items it holds.", [] {
             return g_cat.loaded ? util::fmt("#%llu, %zu items", (unsigned long long)g_cat.sequence, g_cat.items.size()) : std::string("-");
         })
         .info("Server", "Where the Workshop's files come from (workshop_url in settings.ini; kerosene.gg only).", [] { return g_cfg.url; })
-        .info("Trusted Keys", "How many Workshop signing keys this Kerosene trusts. 0: a developer build, which can't use "
+        .info("Trusted Keys", "How many Workshop signing keys this Aero Menu trusts. 0: a developer build, which can't use "
               "the Workshop.", [] { return util::fmt("%zu", trustedKeys().size()); });
 }
 

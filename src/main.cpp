@@ -60,7 +60,7 @@ void frameEnd(double now) {
     std::string line;
     for (const Step& t : top)
         if (t.name) line += util::fmt("%s%s %.3f ms avg, %.2f worst", line.empty() ? "" : "; ", t.name, t.sum / g_frames, t.worst);
-    util::log("perf: %d frames in %.0f s (%.1f a second): Kerosene %.3f ms a frame on average, %.2f ms at worst. Most: %s", g_frames,
+    util::log("perf: %d frames in %.0f s (%.1f a second): Aero Menu %.3f ms a frame on average, %.2f ms at worst. Most: %s", g_frames,
               now - g_since, g_frames / (now - g_since), g_frameSum / g_frames, g_frameWorst, line.c_str());
     g_count = 0;
     g_frameSum = g_frameWorst = 0;
@@ -124,7 +124,7 @@ void buildMenus() {
         .markNew("0.13.0");
     ui::get(creator)
         .toggle("Clean Recording Mode", &ui::settings.cleanMode,
-                "For recording: while the menu is closed, Kerosene draws nothing on screen. Hotkey in Settings > "
+                "For recording: while the menu is closed, Aero Menu draws nothing on screen. Hotkey in Settings > "
                 "Hotkeys.")
         .noSave();  // always starts off, so a fresh game never hides the menu's notifications
     settingsm::hotkeyRow(ui::get(creator), ui::Hotkey::CleanMode, "Clean Recording Hotkey");
@@ -158,12 +158,10 @@ void buildMenus() {
             .link("Sandbox", sandboxM, "24 toys for the world: Tornado, Black Hole, Vehicle Gun, Super Punch, "
                   "Telekinesis, Meteor Shower and more. By Gamen0ut (PR #174).")
             .link("Mission", mission, "Force a mission fail.")
-            .link("Workshop", workshopM, "Themes and addons from kerosene.gg: browse them, try a theme on, and install, "
-                  "update or remove them right here.")
-            .val([] { const int n = workshop::updateCount(); return n ? util::fmt(i18n::tr(n == 1 ? "%d update" : "%d updates").c_str(), n) : std::string(); })
-            .markNew("0.13.5");
+            ;  // Aero Menu: no Workshop (it is Kerosene's online service, kerosene.gg)
+        (void)workshopM;
         if (addons::known() > 0)
-            m.link("Addons", addonsM, "Pages added by other plugins that use Kerosene's addon API.");
+            m.link("Addons", addonsM, "Pages added by other plugins that use Aero Menu's addon API.");
         m.link("Settings", settingsM, "Appearance, language, hotkeys, Remember Options, NEW tags, experimental "
                "options, and turning everything off.");
     };
@@ -185,7 +183,7 @@ void uiMain() {
         ini.load(util::dataDir() + L"settings.ini");
         perf::g_on = ini.geti("perf_log", 0) != 0;
         if (perf::g_on) {
-            util::log("perf: perf_log=1: Kerosene's per-frame steps are timed and logged every 10 s");
+            util::log("perf: perf_log=1: Aero Menu's per-frame steps are timed and logged every 10 s");
             // ViceHook 0.3.4 times its own share too (the overlay's repaints, keys and pads): one switch for both.
             if (HMODULE vh = GetModuleHandleW(L"ViceHook.dll"))
                 if (auto on = reinterpret_cast<void (*)(BOOL)>(reinterpret_cast<void*>(GetProcAddress(vh, "setPerfLog"))))
@@ -208,9 +206,9 @@ void uiMain() {
     util::log("v%s ready (game %u, ViceHook %06X, %s): %s opens the menu", KEROSENE_VERSION_STRING, ver, getHookVersion(),
               ui::layerName(), key.c_str());
     if (ver != KEROSENE_GAME_BUILD)
-        util::toast("Kerosene v%s: untested game build %u (made for " KEROSENE_GAME_BUILD_STR ")", KEROSENE_VERSION_STRING, ver);
+        util::toast("Aero Menu v%s: untested game build %u (made for " KEROSENE_GAME_BUILD_STR ")", KEROSENE_VERSION_STRING, ver);
     else
-        util::toast("Kerosene v%s ready: %s opens the menu (pad: %s)", KEROSENE_VERSION_STRING, key.c_str(),
+        util::toast("Aero Menu v%s ready: %s opens the menu (pad: %s)", KEROSENE_VERSION_STRING, key.c_str(),
                     ui::padComboName(ui::padCombo(ui::Hotkey::Menu)).c_str());
     wine::startup();  // Linux (0.12.1): Wine, Proton and Gamescope; nothing on Windows
 
@@ -245,7 +243,7 @@ void uiMain() {
             if (ui::hotkeyPressed(ui::Hotkey::ReloadPlugins)) {
                 util::log("hotkeys: Reload Plugins (pad)");
                 if (!ui::vhReload())
-                    util::notify("This ViceHook.dll can't reload on a pad combo: install Kerosene 0.11.0's ViceHook.dll (update.bat)");
+                    util::notify("This ViceHook.dll can't reload on a pad combo: install Aero Menu 0.11.0's ViceHook.dll (update.bat)");
             }
             PERF("input::tick", input::tick(now));        // 0.13.5: addons' input and hotkeys (addon API 1.3), after the menu
             PERF("keybinds::tick", keybinds::tick(now));  // Key Bindings (0.11.0): after the menu, which had this frame's keys first

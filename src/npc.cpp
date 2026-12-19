@@ -251,11 +251,11 @@ int buildMenu() {
             TASK::CLEAR_PED_TASKS(g_sel, FALSE, FALSE);
         }).exp()
         .list("Scenario", &g_scenario, scen,
-              "Scenarios from Kerosene\\scenarios.txt. Their GTA VI names aren't public yet: capture them with the "
+              "Scenarios from AeroMenu\\scenarios.txt. Their GTA VI names aren't public yet: capture them with the "
               "ViceHook console and add them there.")
         .action("Play Scenario", "Start the scenario above on the selected ped.", [] {
             if (!needSel()) return;
-            if (g_scenarios.empty()) return util::notify("No scenarios in Kerosene\\scenarios.txt yet");
+            if (g_scenarios.empty()) return util::notify("No scenarios in AeroMenu\\scenarios.txt yet");
             hold(g_sel);
             TASK::TASK_START_SCENARIO_IN_PLACE_HASH(g_sel, g_scenarios[size_t(g_scenario)].second, 0, TRUE, 0, -1.0f, FALSE);
         }).exp()

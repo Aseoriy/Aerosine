@@ -239,7 +239,7 @@ Snap decode(const std::string& v) {
     return s;
 }
 std::string text() {
-    std::string out = "# Kerosene: restore points for Jason and Lucia (Player > Model Changer > Restore Character (Failsafe)).\n"
+    std::string out = "# Aero Menu: restore points for Jason and Lucia (Player > Model Changer > Restore Character (Failsafe)).\n"
                       "# latest: the last whole look kept; golden: the first good one, kept until Save Current As Restore Point.\n";
     for (int w : {1, 0}) {
         const std::string k = w ? "jason" : "lucia";
@@ -477,10 +477,10 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     }
     if (ok && automatic) {
         if (s.empty())
-            util::notify(i18n::tr("%s had no head or body (a save made in another look): Kerosene put their own back.%s").c_str(), i18n::tr(whoName(w)).c_str(),
+            util::notify(i18n::tr("%s had no head or body (a save made in another look): Aero Menu put their own back.%s").c_str(), i18n::tr(whoName(w)).c_str(),
                          (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
         else
-            util::notify(i18n::tr("%s had no head or body (a save made in another look): Kerosene put them back as at %s.%s").c_str(), i18n::tr(whoName(w)).c_str(),
+            util::notify(i18n::tr("%s had no head or body (a save made in another look): Aero Menu put them back as at %s.%s").c_str(), i18n::tr(whoName(w)).c_str(),
                          dateOf(s).c_str(), (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
         return true;
     }
@@ -580,7 +580,7 @@ void autoTick(double now) {
             g_autoSaid[w] = true;
             util::log("failsafe: %s lost their head or body again after %d repairs in %.0f minutes: not repaired again for now", whoName(w), kAutoMost,
                       kAutoWindow / 60.0);
-            util::notify(i18n::tr("%s keeps losing their head or body: Kerosene stopped repairing them for now. Player > Model Changer > Restore Character (ViceHook.log, \"failsafe\")").c_str(),
+            util::notify(i18n::tr("%s keeps losing their head or body: Aero Menu stopped repairing them for now. Player > Model Changer > Restore Character (ViceHook.log, \"failsafe\")").c_str(),
                          i18n::tr(whoName(w)).c_str());
         }
         return;
@@ -847,7 +847,7 @@ int buildMenu() {
                  "whole look (head and body) can be kept.",
                  [] { saveCurrent(); });
         m.toggle("Repair Automatically", &g_auto, "When the character you play has no head or no body for a few seconds "
-                 "(a save made in another look), Kerosene restores them by itself, and your look from Wear Their Look goes "
+                 "(a save made in another look), Aero Menu restores them by itself, and your look from Wear Their Look goes "
                  "back on. On by default.",
                  [] { write(); })
             .markNew("0.13.1");
@@ -856,7 +856,7 @@ int buildMenu() {
                  "the game saves as usual (Repair Automatically still puts a broken character right after a load). On by default.",
                  [] { write(); })
             .markNew("0.13.1");
-        m.info("Good to Know", "Kerosene saves a restore point for Jason and Lucia on its own, before your first "
+        m.info("Good to Know", "Aero Menu saves a restore point for Jason and Lucia on its own, before your first "
                "change each session. A restored look is kept for your next save, and the game's autosave waits while "
                "you're not Jason or Lucia (Hold Saves While a Model).", [] { return std::string(); });
     };

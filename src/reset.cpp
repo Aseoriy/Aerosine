@@ -94,19 +94,19 @@ bool settingsNow() {
         if (MoveFileExW(files[i].c_str(), (backup + kSettingsFiles[i]).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) ++moved;
         else util::log("reset: could not move %s aside", util::toUtf8(files[i]).c_str());
     }
-    g_lastBackup = "Kerosene\\backup\\" + util::toUtf8(backup.substr(dir.size() + 7, backup.size() - dir.size() - 8));
+    g_lastBackup = "AeroMenu\\backup\\" + util::toUtf8(backup.substr(dir.size() + 7, backup.size() - dir.size() - 8));
     util::log("reset: settings back to defaults: %d file%s moved to %s (%d not there)%s", moved, moved == 1 ? "" : "s", g_lastBackup.c_str(), missing,
-              reloads ? ", reloading Kerosene" : ", this ViceHook can't reload plugins: at the next game start");
+              reloads ? ", reloading Aero Menu" : ", this ViceHook can't reload plugins: at the next game start");
     if (moved + missing < int(files.size())) {
-        util::notify(i18n::tr("Reset Kerosene: a settings file couldn't be moved aside (see ViceHook.log)").c_str());
+        util::notify(i18n::tr("Reset Aero Menu: a settings file couldn't be moved aside (see ViceHook.log)").c_str());
         return false;
     }
     if (reloads) {
-        util::notify(i18n::tr("Kerosene's settings are back to their defaults (the old ones are in %s). Reloading Kerosene...").c_str(),
+        util::notify(i18n::tr("Aero Menu's settings are back to their defaults (the old ones are in %s). Reloading Aero Menu...").c_str(),
                      g_lastBackup.c_str());
         ui::vhReload();
     } else {
-        util::notify(i18n::tr("Kerosene's settings are back to their defaults (the old ones are in %s). Restart the game to finish: until then nothing is saved").c_str(),
+        util::notify(i18n::tr("Aero Menu's settings are back to their defaults (the old ones are in %s). Restart the game to finish: until then nothing is saved").c_str(),
                      g_lastBackup.c_str());
     }
     return true;
@@ -122,23 +122,23 @@ int charactersNow() {
 
 // UI fiber, then a job: the characters, then (everything) the settings back on the UI fiber.
 void characters(bool thenSettings) {
-    if (g_busy) return util::toast("%s", i18n::tr("Reset Kerosene is already running").c_str());
+    if (g_busy) return util::toast("%s", i18n::tr("Reset Aero Menu is already running").c_str());
     g_busy = true;
     bodyshape::resetAll();  // their own body back, and nothing held any more
     trainingMenu::reset();
     const bool posted = jobs::post(i18n::tr("Resetting your characters").c_str(), [thenSettings] {
         const int n = charactersNow();
-        if (n) util::notify(i18n::tr("Reset Kerosene: %s back as they were. Save the game so it sticks").c_str(),
+        if (n) util::notify(i18n::tr("Reset Aero Menu: %s back as they were. Save the game so it sticks").c_str(),
                             i18n::tr(n > 1 ? "Jason and Lucia are" : "your character is").c_str());
         else if (failsafe::havePoint(0) || failsafe::havePoint(1))
-            util::notify("%s", i18n::tr("Reset Kerosene: the characters couldn't be put back now (see the message before). Try again as Jason or Lucia").c_str());
-        else util::notify("%s", i18n::tr("Reset Kerosene: no restore point kept yet, so the characters weren't changed. Play Jason and Lucia for a few seconds first").c_str());
+            util::notify("%s", i18n::tr("Reset Aero Menu: the characters couldn't be put back now (see the message before). Try again as Jason or Lucia").c_str());
+        else util::notify("%s", i18n::tr("Reset Aero Menu: no restore point kept yet, so the characters weren't changed. Play Jason and Lucia for a few seconds first").c_str());
         if (thenSettings) settingsNow();  // the worker is a script fiber on the same thread: the same calls as the menu's
         g_busy = false;
     });
     if (!posted) {
         g_busy = false;
-        util::notify("%s", i18n::tr("Reset Kerosene: busy, try again in a moment").c_str());
+        util::notify("%s", i18n::tr("Reset Aero Menu: busy, try again in a moment").c_str());
     }
 }
 }  // namespace
@@ -146,21 +146,21 @@ void characters(bool thenSettings) {
 int buildMenu() {
     static int id = -1;
     if (id >= 0) return id;
-    id = ui::create("Reset Kerosene", "reset_kerosene");
+    id = ui::create("Reset Aero Menu", "reset_kerosene");
     ui::get(id).remember = false;
     ui::get(id).rebuild = [](ui::Menu& m) {
         m.action("Reset Everything", "Every setting back to default, and Jason and Lucia back as they were before "
-                 "Kerosene. Settings are backed up first; your saves stay. Press twice.", [] {
+                 "Aero Menu. Settings are backed up first; your saves stay. Press twice.", [] {
             if (confirmed(0, "Press Reset Everything again within 5 s: every setting back to its default and your characters back as they were"))
                 characters(true);
         });
         m.action("Reset Settings to Defaults", "Every option, hotkey, key binding, the menu's look and Body Shape "
-                 "back to how Kerosene comes. Old settings are backed up and Kerosene reloads. Press twice.", [] {
+                 "back to how Aero Menu comes. Old settings are backed up and Aero Menu reloads. Press twice.", [] {
             if (!confirmed(1, "Press Reset Settings to Defaults again within 5 s: your current settings are backed up first")) return;
-            if (g_busy) return util::toast("%s", i18n::tr("Reset Kerosene is already running").c_str());
+            if (g_busy) return util::toast("%s", i18n::tr("Reset Aero Menu is already running").c_str());
             settingsNow();
         });
-        m.action("Reset Characters to Original", "Jason and Lucia back as they were before Kerosene: no model or "
+        m.action("Reset Characters to Original", "Jason and Lucia back as they were before Aero Menu: no model or "
                  "look, Body Shape off, restored from their first good point. Settings stay. Press twice.", [] {
             if (confirmed(2, "Press Reset Characters to Original again within 5 s: Jason and Lucia go back to their first good look"))
                 characters(false);

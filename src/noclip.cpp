@@ -49,7 +49,7 @@ void saveState(bool on) {
     util::Ini ini;
     ini.load(util::dataDir() + kStateFile);
     ini.seti("noclip_active", on ? 1 : 0);
-    ini.save(util::dataDir() + kStateFile, "# Kerosene runtime state (used to recover after a hot reload)\n");
+    ini.save(util::dataDir() + kStateFile, "# Aero Menu runtime state (used to recover after a hot reload)\n");
 }
 
 float toRad(float v) { return game::rotIsDegrees() ? v * 0.01745329252f : v; }

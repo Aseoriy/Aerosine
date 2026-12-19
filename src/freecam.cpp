@@ -48,7 +48,7 @@ void saveState(bool on) {
     ini.load(util::dataDir() + kStateFile);
     ini.seti("freecam_active", on ? 1 : 0);
     ini.seti("freecam_mode", int(g_mode));
-    ini.save(util::dataDir() + kStateFile, "# Kerosene runtime state (used to recover after a hot reload)\n");
+    ini.save(util::dataDir() + kStateFile, "# Aero Menu runtime state (used to recover after a hot reload)\n");
 }
 
 float toGame(float deg) { return game::rotIsDegrees() ? deg : deg * 0.01745329252f; }

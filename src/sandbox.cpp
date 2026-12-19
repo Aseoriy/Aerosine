@@ -2121,7 +2121,7 @@ void saveMade(double now) {
     for (size_t i = 0; i < all.size(); ++i)
         ini.set(util::fmt("e%d", int(i)), util::fmt("%llx:%llx", (unsigned long long)all[i].a, (unsigned long long)all[i].b));
     // 0.12.0: off the game's frame (it changes every second while it rains), as the menu's own settings are written
-    ini.saveSoon(util::dataDir() + kMadeFile, "# Kerosene Sandbox: what it made (deleted after a hot reload)\n");
+    ini.saveSoon(util::dataDir() + kMadeFile, "# Aero Menu Sandbox: what it made (deleted after a hot reload)\n");
     g_saved.swap(all);
 }
 
@@ -2156,7 +2156,7 @@ void recoverAfterReload() {
     }
     util::Ini empty;
     empty.seti("count", 0);
-    empty.saveSoon(util::dataDir() + kMadeFile, "# Kerosene Sandbox: what it made (deleted after a hot reload)\n");
+    empty.saveSoon(util::dataDir() + kMadeFile, "# Aero Menu Sandbox: what it made (deleted after a hot reload)\n");
     if (!sameRun) util::log("sandbox: what it made last time was in another run of the game; nothing deleted");
     else if (n > 0) util::log("sandbox: after the reload, %d of the %d things it had made were deleted", gone, n);
 }

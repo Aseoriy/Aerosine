@@ -80,7 +80,7 @@ void load() {
               g_parts.size(), g_kits.size());
     if (g_slots.empty()) {
         g_missing = true;
-        util::notify("Kerosene\\vehicle_parts.txt is missing: copy Kerosene's whole data folder, not only Kerosene.asi "
+        util::notify("AeroMenu\\vehicle_parts.txt is missing: copy Aero Menu's whole data folder, not only AeroMenu.asi "
                      "(the Mod Shop can't name or group anything without it)");
     }
 }
@@ -406,7 +406,7 @@ void backToStock() {
     const Vehicle v = needCar();
     if (!v.valid()) return;
     Stock* s = stockOf(v, false);
-    if (!s || s->items.empty()) return util::notify("Kerosene hasn't changed this vehicle's parts");
+    if (!s || s->items.empty()) return util::notify("Aero Menu hasn't changed this vehicle's parts");
     const std::map<uint32_t, uint32_t> items = s->items;
     beginBatch(i18n::tr("Back to Stock"));
     int n = 0;
@@ -466,7 +466,7 @@ void buildSlot(ui::Menu& m) {
         if (s->items.count(g_slot)) {
             const uint32_t own = s->items[g_slot];
             m.action(util::fmt(i18n::tr("Stock: %s").c_str(), itemName(own).c_str()), "What this vehicle had in this slot before "
-                     "Kerosene changed it.", [own] {
+                     "Aero Menu changed it.", [own] {
                 const Vehicle v = needCar();
                 if (v.valid()) fit(v, g_slot, own, true);
             });
@@ -632,13 +632,13 @@ void buildRoot(ui::Menu& m) {
         return;
     }
     if (g_missing)
-        m.info("vehicle_parts.txt is missing", "Copy Kerosene's whole data folder into mods\\Kerosene (not only "
-               "Kerosene.asi). Without it the Mod Shop can't name or group parts.");
+        m.info("vehicle_parts.txt is missing", "Copy Aero Menu's whole data folder into mods\\Aero Menu (not only "
+               "AeroMenu.asi). Without it the Mod Shop can't name or group parts.");
     m.info(carName(), c.readable ? util::fmt(i18n::tr("%zu slots read from the game.").c_str(), c.slots.size())
                                  : i18n::tr("The parts list is read from the game: build 1.0.2.1 only."));
     m.action("Full Upgrade", "The best engine, brakes, gearbox, suspension and intake the game lists for this "
              "vehicle. Its looks stay the same.", [] { fullUpgrade(); })
-        .action("Back to Stock", "Puts back every part Kerosene changed on this vehicle (the last six vehicles you changed).",
+        .action("Back to Stock", "Puts back every part Aero Menu changed on this vehicle (the last six vehicles you changed).",
                 [] { backToStock(); })
         .action("Random Look", "A random part in every body, rim, tire, livery and light slot. Press again for "
                 "another; Back to Stock undoes it.", [] { randomLook(); });

@@ -93,7 +93,7 @@ void takeFocus() {
     }
     util::log("Linux: Gamescope: set UseTakeFocus=N in HKCU\\%s (it wasn't set), so Wine hands the game the keyboard "
               "from the next start on (#38)", kKey);
-    util::notify("Gamescope: Kerosene turned off Wine's UseTakeFocus so the menu gets your keys. Restart the game once");
+    util::notify("Gamescope: Aero Menu turned off Wine's UseTakeFocus so the menu gets your keys. Restart the game once");
 }
 }  // namespace
 

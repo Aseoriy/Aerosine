@@ -148,7 +148,7 @@ void saveRecent() {
         const Result& r = g_recent[i];
         ini.set(util::fmt("recent.%zu", i), util::fmt("%d|%s|%s", r.kind, hexOf(r.value, modelKind(r.kind)).c_str(), r.label.c_str()));
     }
-    ini.saveSoon(recentPath(), "# Kerosene: Spawner > Spawn by Hash, the last ones used (type|hash|name)\n");
+    ini.saveSoon(recentPath(), "# Aero Menu: Spawner > Spawn by Hash, the last ones used (type|hash|name)\n");
 }
 void remember(const Found& f) {
     loadRecent();
@@ -244,7 +244,7 @@ bool resolveItem(uint32_t h, int want, Found& f) {
         f.known = k != 0;
         f.label = k ? wardrobe::itemLabel(h) : hexOf(h, false);
         f.detail = wardrobe::itemGroup(h);
-        if (!k) f.why = "Not in Kerosene's lists: the game decides when you put it on (a piece made for the other body won't go on).";
+        if (!k) f.why = "Not in Aero Menu's lists: the game decides when you put it on (a piece made for the other body won't go on).";
         return true;
     };
     auto part = [&]() {
@@ -293,8 +293,8 @@ bool resolveItem(uint32_t h, int want, Found& f) {
             return true;
         default:  // Auto: what Kerosene names first, then what the game says
             if (clothing(false) || weapon() || part() || item(false)) return true;
-            f.why = "Kerosene doesn't know this hash and the game says it's no weapon or vehicle part. Pick a Type to try it "
-                    "anyway (Clothing & Accessory: pieces outside Kerosene's lists still go on).";
+            f.why = "Aero Menu doesn't know this hash and the game says it's no weapon or vehicle part. Pick a Type to try it "
+                    "anyway (Clothing & Accessory: pieces outside Aero Menu's lists still go on).";
             return false;
     }
 }

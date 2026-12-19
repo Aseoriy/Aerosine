@@ -107,7 +107,7 @@ std::string census(const std::vector<Entity>& all) {
     for (int t = 0; t < 16; ++t)
         if (types[t]) s += util::fmt(" %d:%d", t, types[t]);
     if (other) s += util::fmt(" other:%d", other);
-    return s + util::fmt(", mission-entity flag %d, Kerosene's %d", mission, ours);
+    return s + util::fmt(", mission-entity flag %d, Aero Menu's %d", mission, ours);
 }
 
 // ---- Clear Area ----

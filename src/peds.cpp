@@ -427,7 +427,7 @@ void buildSavedNpcs() {
                 .right([i] { spawnSavedNpc(i); }, "Spawn")
                 .val([i] { return util::fmt("Slot %d", i); });
         }
-        m.info("Slots Used", "Saved NPCs are kept between game sessions (Kerosene\\saved_npcs.ini).",
+        m.info("Slots Used", "Saved NPCs are kept between game sessions (AeroMenu\\saved_npcs.ini).",
                [used] { return util::fmt("%d / %d", used, wardrobe::savedNpcSlots()); });
         if (wardrobe::savedNpcSlots() < 200)
             m.action("Add More Slots", util::fmt("10 more Saved NPC slots (%d now, up to 200).", wardrobe::savedNpcSlots()),
@@ -495,7 +495,7 @@ void readSavedLooks() {
 bool writeSavedLooks(const std::vector<SavedLook>& looks) {
     util::Ini ini;
     for (const SavedLook& l : looks) ini.set(util::fmt("%016llX.%d", (unsigned long long)l.model, l.index), "1");
-    return ini.save(savedLooksPath(), "# Kerosene saved character looks (Model Changer > Saved Character Looks): <model key>.<look> = 1\n");
+    return ini.save(savedLooksPath(), "# Aero Menu saved character looks (Model Changer > Saved Character Looks): <model key>.<look> = 1\n");
 }
 
 void spawnInLook(const SavedLook l) {
@@ -516,7 +516,7 @@ void buildSavedLooks() {
                    "Select: spawn it, become it or take the star off. Right: spawn it now.", [l] { g_lookOpen = l; })
                 .right([l] { spawnInLook(l); }, "Spawn");
         }
-        m.info("Saved", "Starred looks are kept between game sessions (Kerosene\\saved_character_looks.ini).",
+        m.info("Saved", "Starred looks are kept between game sessions (AeroMenu\\saved_character_looks.ini).",
                [] { return util::fmt("%zu / %d", g_savedLooks.size(), kMaxSavedLooks); });
     };
     ui::get(g_lookPage).rebuild = [](ui::Menu& m) {
@@ -772,7 +772,7 @@ int buildMenu() {
         .action("Restore Original Character", "Back to your own story character exactly as you were: from a model, "
                 "an NPC you took over, or a look. Works after a restart or a reload too.", [] { restoreOriginal(); })  // also takes a worn look off (wearlook::takeOff, 0.11.0)
         .link("Restore Character (Failsafe)", failsafe::buildMenu(), "Last resort when Jason or Lucia won't come "
-              "back (invisible, no head or body): puts back the restore point Kerosene saved this session.")
+              "back (invisible, no head or body): puts back the restore point Aero Menu saved this session.")
         .markNew("0.12.0")
         .link("Choose a Model", changer, "Become any ped the game accepts: story characters, police, gangs, animals and more, by "
               "category or by name.")
