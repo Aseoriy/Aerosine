@@ -2,6 +2,8 @@
 //
 // Translations (0.10.0): Settings > Language, by xuanwoa (github.com/xuanwoa, pull request #15).
 #include "kerosene.h"
+#include "aero_extras.h"
+#include "aero_law.h"
 
 extern bool g_unloaded;  // main.cpp
 
@@ -510,6 +512,8 @@ int buildMenu() {
             firstperson::off();
             player::reset();
             world::reset();
+            aerolaw::reset();
+            aeroextras::reset();
             sandbox::reset();
             visuals::reset();
             npc::reset();
@@ -567,6 +571,8 @@ int buildMenu() {
             firstperson::off();
             player::reset();
             world::reset();
+            aerolaw::reset();
+            aeroextras::reset();
             sandbox::reset();
             visuals::reset();
             npc::reset();

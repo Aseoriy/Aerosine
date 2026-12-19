@@ -2,6 +2,10 @@
 // waits; the worker fiber (jobs.cpp) runs anything that has to wait for the game. Only one copy of Kerosene runs a
 // game (instance.cpp): any other copy's UI fiber waits in instance::waitForTurn and does nothing.
 #include "kerosene.h"
+#include "aero_extras.h"
+#include "aero_law.h"
+#include "aero_mycar.h"
+#include "aero_scenes.h"
 
 #include <chrono>
 
@@ -95,6 +99,18 @@ void buildMenus() {
     const int spawnerM = ui::create("Spawner", "spawner");
     const int timeM = world::buildTime();
     const int worldM = world::buildWorld(timeM);
+    // Aero Menu: Saltline's rows and pages.
+    {
+        const int policeM = aerolaw::buildMenu();
+        ui::get(playerM).link("Police", policeM, "Stealth, Clean Record (a thorough Never Wanted) and Cops Forget.");
+        aeromycar::addRow(ui::get(vehicleM));
+        const int scenesM = aeroscenes::buildMenu();
+        ui::get(worldM).link("Scenes", scenesM, "Skip the cutscene playing now, how fast cutscenes play, and a log of the scenes the game plays.");
+        aeroextras::addPlayerRows(playerM);
+        aeroextras::addVehicleRows(vehicleM);
+        aeroextras::addTeleportRows(teleportM);
+        aeroextras::addWorldRows(worldM);
+    }
     const int npcM = npc::buildMenu();
     const int visualsM = visuals::buildMenu();
     const int creator = freecam::buildMenu();
@@ -258,12 +274,14 @@ void uiMain() {
             PERF("criminal::tick", criminal::tick(now));
             PERF("relation::tick", relation::tick(now));
             PERF("heat::tick", heat::tick(now));
+            PERF("aerolaw::tick", aerolaw::tick(now));
             PERF("remember::tick", remember::tick(now));
             PERF("updates::tick", updates::tick(now));
             PERF("workshop::tick", workshop::tick(now));  // the Workshop (0.13.5): its downloads' results, its start check
             PERF("weapons::tick", weapons::tick(now));
             PERF("aimassist::tick", aimassist::tick(now));  // Aim Assist (0.12.1, selebate's #29): after the menu read this frame's keys
             PERF("vehicles::tick", vehicles::tick(now));
+            PERF("aeromycar::tick", aeromycar::tick(now));
             PERF("wardrobe::tick", wardrobe::tick(now));
             PERF("teleport::tick", teleport::tick(now));
             PERF("speedometer::tick", speedometer::tick(now));
@@ -275,6 +293,8 @@ void uiMain() {
             PERF("npc::tick", npc::tick(now));
             PERF("bodyguards::tick", bodyguards::tick(now));
             PERF("world::tick", world::tick(now));
+            PERF("aeroscenes::tick", aeroscenes::tick(now));
+            PERF("aeroextras::tick", aeroextras::tick(now));
             PERF("sandbox::tick", sandbox::tick(now));  // Sandbox (0.12.0, Gamen0ut's #174)
             PERF("noclip::tick", noclip::tick(now, dt));
             PERF("animals::tick", animals::tick(now));

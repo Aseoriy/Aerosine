@@ -23,6 +23,8 @@
 // Each action asks for a second press within 5 s. With a ViceHook that can't reload plugins, the reset finishes at the next
 // game start (the old files stay moved aside, writes to them stay dropped meanwhile, and you're told).
 #include "kerosene.h"
+#include "aero_extras.h"
+#include "aero_law.h"
 
 #include <ctime>
 
@@ -65,6 +67,8 @@ void effectsOff() {
     firstperson::off();
     player::reset();
     world::reset();
+    aerolaw::reset();
+    aeroextras::reset();
     sandbox::reset();
     visuals::reset();
     npc::reset();
