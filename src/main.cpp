@@ -5,6 +5,7 @@
 #include "aero_extras.h"
 #include "aero_law.h"
 #include "aero_mycar.h"
+#include "aero_road.h"
 #include "aero_scenes.h"
 
 #include <chrono>
@@ -108,6 +109,7 @@ void buildMenus() {
         ui::get(worldM).link("Scenes", scenesM, "Skip the cutscene playing now, how fast cutscenes play, and a log of the scenes the game plays.");
         aeroextras::addPlayerRows(playerM);
         aeroextras::addVehicleRows(vehicleM);
+        aeroroad::addVehicleRows(vehicleM);
         aeroextras::addTeleportRows(teleportM);
         aeroextras::addWorldRows(worldM);
     }
@@ -282,6 +284,7 @@ void uiMain() {
             PERF("aimassist::tick", aimassist::tick(now));  // Aim Assist (0.12.1, selebate's #29): after the menu read this frame's keys
             PERF("vehicles::tick", vehicles::tick(now));
             PERF("aeromycar::tick", aeromycar::tick(now));
+            PERF("aeroroad::tick", aeroroad::tick(now));
             PERF("wardrobe::tick", wardrobe::tick(now));
             PERF("teleport::tick", teleport::tick(now));
             PERF("speedometer::tick", speedometer::tick(now));

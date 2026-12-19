@@ -4,6 +4,7 @@
 #include "kerosene.h"
 #include "aero_extras.h"
 #include "aero_law.h"
+#include "aero_road.h"
 
 extern bool g_unloaded;  // main.cpp
 
@@ -514,6 +515,7 @@ int buildMenu() {
             world::reset();
             aerolaw::reset();
             aeroextras::reset();
+            aeroroad::reset();
             sandbox::reset();
             visuals::reset();
             npc::reset();
@@ -573,6 +575,7 @@ int buildMenu() {
             world::reset();
             aerolaw::reset();
             aeroextras::reset();
+            aeroroad::reset();
             sandbox::reset();
             visuals::reset();
             npc::reset();
