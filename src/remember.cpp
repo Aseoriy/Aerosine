@@ -194,7 +194,7 @@ void write() {
     ini.seti(kEnabledKey, g_enabled ? 1 : 0);
     for (const auto& kv : g_values) ini.set(kPrefix + kv.first, kv.second);
     // Both off the game thread (0.11.1): they were two disk writes on the frame, 8-11 ms with antivirus (perf_log).
-    ini.saveSoon(path(), "# Aero Menu settings (written by the menu; safe to edit while the game is closed)\n");
+    ini.saveSoon(path(), "# Aerosine settings (written by the menu; safe to edit while the game is closed)\n");
     settingsm::save();  // puts its own header back; it keeps keys it doesn't own, remember.* among them
     g_written = g_values;
 }

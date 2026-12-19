@@ -383,7 +383,7 @@ std::string lockText() {
     if (!ready()) return "-";
     const int32_t forced = rd<int32_t>(kForced), over = rd<int32_t>(kOverride), timed = rd<int32_t>(kOver);
     const bool frozen = rd<uint8_t>(kFrozen) != 0;
-    if (weather::owned() && (forced >= 0 || frozen)) return i18n::tr("Aero Menu's weather");
+    if (weather::owned() && (forced >= 0 || frozen)) return i18n::tr("Aerosine's weather");
     if (forced < 0 && over < 0 && !frozen) return timed != -1 ? i18n::tr("Changing") : i18n::tr("None: following the season");
     if (!g_on || !g_letGo || g_held <= 0) return i18n::tr("Held by a script");
     return util::fmt(i18n::tr("Held by a script for %d s").c_str(), int(g_held));

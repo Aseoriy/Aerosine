@@ -85,7 +85,7 @@ void calibrate() {
 }
 
 void saveFixes() {
-    std::string out = "# Aero Menu: exact spots you saved with Locations > Fix Last Location (id | x | y | z)\n";
+    std::string out = "# Aerosine: exact spots you saved with Locations > Fix Last Location (id | x | y | z)\n";
     for (const Loc& l : g_locs)
         if (l.fixed) out += util::fmt("%s|%.2f|%.2f|%.2f\n", l.id.c_str(), l.fx, l.fy, l.fz);
     util::writeFile(fixesPath(), out);

@@ -53,7 +53,7 @@ void save() {
             ini.seti(k + "points", s.target.points);
             ini.seti(k + "sessions", s.target.sessions);
         }
-    if (!ini.save(path(), "# Aero Menu training locks\n"))
+    if (!ini.save(path(), "# Aerosine training locks\n"))
         util::notify("Training locks could not be saved.");
 }
 bool wholeNumber(const std::string &text, int &value) {

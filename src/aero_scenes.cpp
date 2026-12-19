@@ -1,4 +1,4 @@
-// Aero Menu - Scenes: skip the cutscene, its playback rate, and a log of the scenes the game plays. Ported from
+// Aerosine - Scenes: skip the cutscene, its playback rate, and a log of the scenes the game plays. Ported from
 // Saltline's Scenes page (crates/aseoriy-mods/src/scenes.rs and animscene.rs); its cutscene list, world events,
 // restart and black-bar rows are not here (they don't work there either).
 //
@@ -607,11 +607,11 @@ int buildMenu() {
         .noSave()  // always starts at 1x, as the game plays them
         .toggle("Log Scenes", &g_log,
                 "Names each scene as it starts (a notification), and writes every scene the game makes, starts and "
-                "ends to AeroMenu\\scenes.log.")
+                "ends to Aerosine\\scenes.log.")
         .info("Scene", "The cutscene playing now, by name (or its name hash), and its rate when it isn't 1x.",
               [] { return nowText(); })
         .info("Status",
-              "Whether Aero Menu found the game's scene code (it looks once, just after the game starts). "
+              "Whether Aerosine found the game's scene code (it looks once, just after the game starts). "
               "ViceHook.log says what it found.",
               [] { return statusText(); });
     return id;

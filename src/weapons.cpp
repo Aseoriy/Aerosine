@@ -535,7 +535,7 @@ double g_deleteArmed = 0;
 std::wstring loadoutPath() { return util::dataDir() + L"loadouts.txt"; }
 std::wstring slotsPath() { return util::dataDir() + L"loadouts_saved.ini"; }
 void saveSaved() {
-    std::string out = "# Aero Menu saved loadouts (Weapons > Loadouts): slot.N = name|weapon in hand|weapons|setups (hex).\n"
+    std::string out = "# Aerosine saved loadouts (Weapons > Loadouts): slot.N = name|weapon in hand|weapons|setups (hex).\n"
                       "# A setup is WEAPON:BASE PART:slot=part,... (an empty slot =0). count = how many slots the page shows (10-200).\n";
     out += util::fmt("count=%d\n", g_slotCount);
     for (size_t i = 0; i < g_saved.size(); ++i) {
@@ -724,7 +724,7 @@ void buildLoadoutMenus() {
                 savedRow(m, i);
                 ++shown;
             }
-        m.info("Free Slots", "Saved loadouts are kept in AeroMenu\\loadouts_saved.ini.",
+        m.info("Free Slots", "Saved loadouts are kept in Aerosine\\loadouts_saved.ini.",
                [] { return util::fmt("%d / %d", g_slotCount - std::min(g_slotCount, savedCount()), g_slotCount); });
         if (g_slotCount < kLoadoutMax)
             m.action("Add More Slots", util::fmt(i18n::tr("10 more loadout slots (%d now, up to %d).").c_str(), g_slotCount, kLoadoutMax), [] {
@@ -964,7 +964,7 @@ std::string catalogLab() {
 std::string variantLab(uint32_t mod) {
     validate();
     const CatVariant* v = findVariant(mod);
-    if (!v) return util::fmt("wvar: %08X isn't a unique variant Aero Menu knows", mod);
+    if (!v) return util::fmt("wvar: %08X isn't a unique variant Aerosine knows", mod);
     const std::string r = giveVariant(game::me(), *v);
     return util::fmt("wvar %s: %s", v->name, r.empty() ? "part on" : ("stopped at " + r).c_str());
 }

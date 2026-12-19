@@ -1,4 +1,4 @@
-// Aero Menu - small rows ported from Saltline (crates/aseoriy-trainer: game.rs, game/n.rs, pages.rs). The native ids and
+// Aerosine - small rows ported from Saltline (crates/aseoriy-trainer: game.rs, game/n.rs, pages.rs). The native ids and
 // argument shapes are Saltline's, checked in game on build 1.0.2.1; its docs/FEATURES.md says which rows are confirmed.
 //
 //   World     Blackout (EXP; Saltline: beta)   SET_ARTIFICIAL_LIGHTS_STATE(true): the city's lights out. Held every 2 s

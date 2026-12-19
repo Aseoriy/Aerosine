@@ -1,4 +1,4 @@
-// Aero Menu - Scenes: the cutscene controls ported from Saltline (skip the scene, playback rate, log scenes).
+// Aerosine - Scenes: the cutscene controls ported from Saltline (skip the scene, playback rate, log scenes).
 // See aero_scenes.cpp for how it finds the game's scene code. UI fiber only.
 #pragma once
 

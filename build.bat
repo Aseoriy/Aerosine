@@ -97,10 +97,10 @@ if errorlevel 1 (
   if errorlevel 1 goto fail
   set "RES=build\Kerosene.res"
 )
-if defined LAB_FLAG (echo Building AeroMenu.asi WITH THE DEVELOPER LAB ^(not for release^)...) else echo Building AeroMenu.asi...
+if defined LAB_FLAG (echo Building Aerosine.asi WITH THE DEVELOPER LAB ^(not for release^)...) else echo Building Aerosine.asi...
 rem /Brepro: the same source always builds the same Kerosene.asi, byte for byte (no time stamps), so a build checked
 rem (or sent to an antivirus vendor) before a release is the very file the release ships.
-cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS %LAB_FLAG% /I"%VICEHOOK_SDK%\inc" /Isrc /Fobuild\ src\*.cpp %RES% /link /Brepro /LIBPATH:"%VHLIBDIR%" ViceHook.lib user32.lib gdi32.lib /OUT:build\AeroMenu.asi > build\cl.log 2>&1
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS %LAB_FLAG% /I"%VICEHOOK_SDK%\inc" /Isrc /Fobuild\ src\*.cpp %RES% /link /Brepro /LIBPATH:"%VHLIBDIR%" ViceHook.lib user32.lib gdi32.lib /OUT:build\Aerosine.asi > build\cl.log 2>&1
 set "CL_ERR=%errorlevel%"
 rem The compiler's output is kept in build\cl.log (what failed, for a report), and shown here as before.
 type build\cl.log
@@ -108,13 +108,13 @@ if not "%CL_ERR%"=="0" goto fail
 
 echo.
 if defined LAB_FLAG (
-  echo Built build\AeroMenu.asi with the developer lab ^(mods\AeroMenu\lab.run^). Don't share this build:
+  echo Built build\Aerosine.asi with the developer lab ^(mods\Aerosine\lab.run^). Don't share this build:
   echo release.bat builds the release without it.
 ) else (
-  echo Built build\AeroMenu.asi
+  echo Built build\Aerosine.asi
 )
 echo.
-echo To play it: copy build\AeroMenu.asi, and the contents of data\ as a folder named AeroMenu,
+echo To play it: copy build\Aerosine.asi, and the contents of data\ as a folder named Aerosine,
 echo into your mods folder next to ViceHook.dll. release.bat makes the ready-to-install zip.
 goto done
 

@@ -67,7 +67,7 @@ bool attach() {
     if (g_shared) return true;
 #ifdef _WIN32
     wchar_t name[64];
-    swprintf(name, 64, L"Local\\Aero Menu.Instance.%lu", GetCurrentProcessId());
+    swprintf(name, 64, L"Local\\Aerosine.Instance.%lu", GetCurrentProcessId());
     g_mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Shared), name);
     if (!g_mapping) return false;
     g_shared = static_cast<Shared*>(MapViewOfFile(g_mapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Shared)));
@@ -139,7 +139,7 @@ int kind(uint8_t* base) {
             const size_t n = std::min<size_t>(sec[i].Misc.VirtualSize, 64u << 20);
             MEMORY_BASIC_INFORMATION mi;
             if (!n || !VirtualQuery(lo, &mi, sizeof(mi)) || mi.State != MEM_COMMIT) continue;
-            prefix = prefix || contains(lo, n, "[Aero Menu] ");
+            prefix = prefix || contains(lo, n, "[Aerosine] ");
             spawner = spawner || contains(lo, n, "Despawn Previous");
             marker = marker || contains(lo, n, kKeroseneInstanceMarker);
         }
@@ -189,13 +189,13 @@ void scan() {
         if (inMods && k == 0) addons::found(m, path);
         if (k == 1) {
             scriptUnregister(m);
-            util::log("instance: %s at %p is another copy of Aero Menu (older, or built from it): its scripts are stopped, "
+            util::log("instance: %s at %p is another copy of Aerosine (older, or built from it): its scripts are stopped, "
                       "so nothing runs twice. Keep one of the two in the mods folder.",
                       fileName(path).c_str(), me.modBaseAddr);
-            util::notify("%s is another copy of Aero Menu: stopped it so nothing runs twice. Remove one of them from the mods folder.",
+            util::notify("%s is another copy of Aerosine: stopped it so nothing runs twice. Remove one of them from the mods folder.",
                          fileName(path).c_str());
         } else if (k == 2) {
-            util::log("instance: %s at %p is another copy of Aero Menu (it waits, so it does nothing)", fileName(path).c_str(), me.modBaseAddr);
+            util::log("instance: %s at %p is another copy of Aerosine (it waits, so it does nothing)", fileName(path).c_str(), me.modBaseAddr);
         }
     }
     CloseHandle(snap);
@@ -230,12 +230,12 @@ bool waitForTurn() {
             const int64_t beat = g_shared->beat;
             if (beat != g_lastBeat) { g_lastBeat = beat; g_still = 0; }
             else if (++g_still >= kOwnerLostFrames && claim(cur)) {
-                util::log("instance: the Aero Menu that ran this game stopped; this copy (%s) takes over", fileName(g_selfPath).c_str());
+                util::log("instance: the Aerosine that ran this game stopped; this copy (%s) takes over", fileName(g_selfPath).c_str());
                 break;
             }
             if (!told) {
                 told = true;
-                util::log("instance: another Aero Menu (%s) already runs this game; this copy (%s) waits and does nothing",
+                util::log("instance: another Aerosine (%s) already runs this game; this copy (%s) waits and does nothing",
                           fileName(g_shared->ownerPath).c_str(), fileName(g_selfPath).c_str());
             }
         }

@@ -151,9 +151,9 @@ HMODULE g_self = nullptr;
 DWORD WINAPI worker(void*) {
     struct Source { const wchar_t* host; const wchar_t* path; const char* name; bool redirect; };
     static const Source kSources[] = {
-        // Aero Menu's own releases (the repository is not public yet: until then the check finds nothing).
-        {L"api.github.com", L"/repos/Aseoriy/AeroMenu/releases/latest", "GitHub", false},
-        {L"github.com", L"/Aseoriy/AeroMenu/releases/latest", "GitHub (release page)", true},
+        // Aerosine's own releases (the repository is not public yet: until then the check finds nothing).
+        {L"api.github.com", L"/repos/Aseoriy/Aerosine/releases/latest", "GitHub", false},
+        {L"github.com", L"/Aseoriy/Aerosine/releases/latest", "GitHub (release page)", true},
     };
     for (const Source& src : kSources) {
         Answer a;
@@ -211,7 +211,7 @@ void finish() {
     if (g_state == State::Outdated && !g_told) {
         g_told = true;
         // Under Wine the Kerosene folder has update.sh for Linux beside update.bat (0.12.1).
-        util::notify(wine::scripts(i18n::tr("Aero Menu %s is out (you have v%s): see its GitHub releases, or update.bat in the AeroMenu folder")).c_str(),
+        util::notify(wine::scripts(i18n::tr("Aerosine %s is out (you have v%s): see its GitHub releases, or update.bat in the Aerosine folder")).c_str(),
                      latestText().c_str(), KEROSENE_VERSION_STRING);
     }
 }

@@ -1,4 +1,4 @@
-// Aero Menu - small rows ported from Saltline (aero_extras.cpp), added to Kerosene's own pages.
+// Aerosine - small rows ported from Saltline (aero_extras.cpp), added to Kerosene's own pages.
 //
 // Each add*Rows function appends rows to a page that already exists, given its ui menu id (ui::get(id) chains rows
 // onto any page, as weather::addItems does on Time & Weather). Call them in buildMenus() right after the page is

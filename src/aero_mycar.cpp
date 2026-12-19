@@ -1,4 +1,4 @@
-// Aero Menu - Request My Car: the car you drove last is brought to a road near you, out of sight when a place is, and
+// Aerosine - Request My Car: the car you drove last is brought to a road near you, out of sight when a place is, and
 // marked on the map. Free. Ported from Saltline's mycar.rs (Rust); Saltline's Paid option is left out (it never charged
 // correctly).
 //
@@ -48,7 +48,7 @@ constexpr uint64_t kTracked = 0x965BAB901B3D392Eull;      // SET_VEHICLE_TRACKED
 constexpr uint64_t kNewWaypoint = 0x43D5F41AED047FF0ull;  // SET_NEW_WAYPOINT_AT_COORD (x, y, z, int)
 
 constexpr const char* kHeader =
-    "# Aero Menu: Request My Car (Vehicle > Request My Car). Your personal vehicle (the game's, with its teal blip): its model key, name, mod kit,\n"
+    "# Aerosine: Request My Car (Vehicle > Request My Car). Your personal vehicle (the game's, with its teal blip): its model key, name, mod kit,\n"
     "# preset, every slot's part (slot:part, 0 empty) and every part fitted, in hex. Delete this file to forget it.\n";
 
 // The game's "Personal Vehicle" blip style (visuals.cpp's list): a car with a blip of this style is the game's own personal

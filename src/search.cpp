@@ -188,7 +188,7 @@ void addRecent(const std::string& q) {
         v += (v.empty() ? "" : "|") + c;
     }
     ini.set("search_recent", v);
-    ini.saveSoon(util::dataDir() + L"settings.ini", "# Aero Menu settings (written by the menu; safe to edit while the game is closed)\n");
+    ini.saveSoon(util::dataDir() + L"settings.ini", "# Aerosine settings (written by the menu; safe to edit while the game is closed)\n");
     settingsm::save();
 }
 

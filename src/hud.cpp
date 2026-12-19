@@ -289,7 +289,7 @@ const BFont* bfont(uint32_t id) {
         const int i = int(id - KEROSENE_FONT_PRICEDOWN);
         if (!g_pdState[i]) {
             g_pdState[i] = loadBFont(util::dataDir() + L"pricedown\\", i ? "g_" : "w_", &g_pd[i]) ? 1 : -1;
-            if (g_pdState[i] < 0) util::log("hud: AeroMenu\\pricedown has no usable letters: Pricedown text uses the default font");
+            if (g_pdState[i] < 0) util::log("hud: Aerosine\\pricedown has no usable letters: Pricedown text uses the default font");
         }
         return g_pdState[i] > 0 ? &g_pd[i] : nullptr;
     }
@@ -817,8 +817,8 @@ void rebuildWidget(ui::Menu& m) {
                   "scales every widget too.", [w] { persist(*w); });
         m.integer("Opacity", &w->lay.opacity, 10, 100, 5, "%d%%", "See-through at lower values.", [w] { persist(*w); });
     }
-    m.toggle("Hide While the Menu Is Open", &w->lay.hideMenu, "Out of the way while you use Aero Menu's menu.", [w] { persist(*w); });
-    m.toggle("Keep in Clean Recording Mode", &w->lay.showClean, "Clean recording mode hides everything Aero Menu draws; "
+    m.toggle("Hide While the Menu Is Open", &w->lay.hideMenu, "Out of the way while you use Aerosine's menu.", [w] { persist(*w); });
+    m.toggle("Keep in Clean Recording Mode", &w->lay.showClean, "Clean recording mode hides everything Aerosine draws; "
              "on, this widget stays (a speedometer in a video).", [w] { persist(*w); });
     m.action("Reset", "Back to where and how its addon put it.", [w] {
         w->lay = w->def;
@@ -827,7 +827,7 @@ void rebuildWidget(ui::Menu& m) {
     });
     m.info("From", "The addon that draws it.", [w] { return w->ownerName; });
     if (!w->d.desc.empty()) m.info("About", w->d.desc);
-    m.info("Draw Time", "How long its addon takes to draw it: on average, and at most so far. Aero Menu shows the last "
+    m.info("Draw Time", "How long its addon takes to draw it: on average, and at most so far. Aerosine shows the last "
            "drawing between draws, so a slow draw only costs when it happens.",
            [w] { return w->drawn ? util::fmt("%.2f ms (most %.2f)", w->msAvg, w->msPeak) : std::string("-"); });
     m.info("Draws", "How often its addon redraws it.", [w] {

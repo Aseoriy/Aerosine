@@ -258,7 +258,7 @@ void worker() {
         const bool ok = !path.empty() && ttpf::open(path, &why);
         std::lock_guard<std::mutex> lk(g_lock);
         g_storeOpen = ok;
-        g_storeWhy = path.empty() ? "The game's picture file wasn't found (ViceHook.log says where Aero Menu looked)" : ok ? "" : why;
+        g_storeWhy = path.empty() ? "The game's picture file wasn't found (ViceHook.log says where Aerosine looked)" : ok ? "" : why;
         if (!ok)  // asked again on the next pictures wanted after kLookAgain (the game may not have its files open yet)
             for (auto& [model, e] : g_entries)
                 if (e.state == State::None) e = Entry{};

@@ -244,11 +244,11 @@ int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
             g_rgb[3] = g_rgb[0], g_rgb[4] = g_rgb[1], g_rgb[5] = g_rgb[2];
             paint(false, true, true);
         })
-        .action("Restore Original Paint", "Puts back the paint your last painted vehicle had before Aero Menu changed "
+        .action("Restore Original Paint", "Puts back the paint your last painted vehicle had before Aerosine changed "
                 "it.", [] {
             const Vehicle v = inVehicle();
             if (!v.valid()) return;
-            if (g_original.v != v) return util::notify("Aero Menu hasn't painted this vehicle");
+            if (g_original.v != v) return util::notify("Aerosine hasn't painted this vehicle");
             for (size_t i = 0; i < std::size(kPaintSlots); ++i) {
                 if (!g_original.known[i]) continue;
                 const int64_t cur = readSlot(v, kPaintSlots[i]);
@@ -258,7 +258,7 @@ int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
             }
             util::notify("Original paint back on");
         })
-        .info("Paint Catalog", "The game's own paints Aero Menu can match a colour to (read once from the game, 1.0.2.1 only).",
+        .info("Paint Catalog", "The game's own paints Aerosine can match a colour to (read once from the game, 1.0.2.1 only).",
               [] {
             const size_t n = vmods::paints().size();
             return n ? util::fmt(i18n::tr("%zu paints").c_str(), n) : i18n::tr("not readable");

@@ -1,4 +1,4 @@
-AERO MENU CUSTOM THEMES
+AEROSINE CUSTOM THEMES
 ======================
 
 THE EASY WAY: Settings > Appearance > Theme Studio, in the menu. Edit This Theme makes your own copy of the theme
@@ -6,10 +6,10 @@ you're wearing (a folder here, "My <name>", with a theme.ini and its pictures) a
 font, picture, sound, corner or size from the menu and see it at once. It's saved a second after each change, Undo and
 Redo (Ctrl+Z, Ctrl+Y) go back up to 50 changes, and every row's description names the key it sets, so this file is
 easy to read afterwards. Pictures, fonts and sounds: put them in the theme's folder (Open Theme Folder), then pick them.
-Export as Workshop Theme writes AeroMenu\exports\<name>-1.0.0.zip, ready to upload on kerosene.gg/workshop or to send.
+Export as Workshop Theme writes Aerosine\exports\<name>-1.0.0.zip, ready to upload on kerosene.gg/workshop or to send.
 
 SEE IT FIRST: kerosene.gg/docs/themes/ has a theme playground. Make a theme there, or drop this theme's folder or zip
-on "Open your theme": it's drawn with its pictures, GIFs, fonts, particles and sounds, and every line Aero Menu would
+on "Open your theme": it's drawn with its pictures, GIFs, fonts, particles and sounds, and every line Aerosine would
 skip is listed with the reason.
 
 BY HAND: put a theme file (anything.ini) in this folder, open the menu, and pick it in
@@ -21,10 +21,10 @@ Settings > Appearance > Theme, under the built-in themes. That's it.
   (the Workshop takes PNG, JPG and GIF). A GIF of several frames plays (ViceHook 0.15.0 or later).
 - Copy midnight_gold.ini (today's keys) or neon_glass.ini (the style engine's) to start, or import one of them.
   Every key is optional.
-- ViceHook.log (in your mods folder; Aero Menu's lines start [Aero Menu] theme:) says which keys of your theme
+- ViceHook.log (in your mods folder; Aerosine's lines start [Aerosine] theme:) says which keys of your theme
   it didn't know, and which values it couldn't read.
-- Themes from the Workshop (Main Menu > Workshop) live in AeroMenu\workshop\themes and show as "Workshop: name";
-  to put yours on the Workshop (kerosene.gg/workshop), see docs/WORKSHOP.md in Aero Menu's source.
+- Themes from the Workshop (Main Menu > Workshop) live in Aerosine\workshop\themes and show as "Workshop: name";
+  to put yours on the Workshop (kerosene.gg/workshop), see docs/WORKSHOP.md in Aerosine's source.
 
 GENERAL
   name = My Theme             name shown in the menu (default: the file name)
@@ -62,7 +62,7 @@ SIZES  (fractions of the screen, like the defaults below)
   glow_size = 0               glow size in pixels
 
 IMAGES  (PNG, JPG or GIF; every part below takes a picture as <part>_image too)
-  logo_image                  replaces the Aero Menu logo in the banner (logo_scale = 1.0 sizes it)
+  logo_image                  replaces the Aerosine logo in the banner (logo_scale = 1.0 sizes it)
   banner_image                stretched over the banner      (banner_image_opacity = 0-1, or 0-100%)
   background_image            stretched behind the rows      (background_image_opacity = 0-1, or 0-100%)
   selection_image             replaces the selected-row highlight (selection_image_opacity = 0-1)
@@ -71,7 +71,7 @@ IMAGES  (PNG, JPG or GIF; every part below takes a picture as <part>_image too)
 
 ON / OFF  (1 or 0)
   snow, candy_cane            the Christmas effects (Settings > Appearance > Snow switches the snow on and off);
-                              the built-in Christmas theme also has its lights, holly and icicles (AeroMenu\xmas)
+                              the built-in Christmas theme also has its lights, holly and icicles (Aerosine\xmas)
   row_stripes = 1             every-other-row shading
   banner_lines = 1            the accent lines across the bottom of the banner
   show_site = 1               "kerosene.gg" in the banner
@@ -80,7 +80,7 @@ ON / OFF  (1 or 0)
   selection_bar = 1           the accent bar on the left of the selected row
 
 WORKSHOP (0.13.5)
-  requires_kerosene = 0.13.5  the oldest Aero Menu the theme needs (the Workshop greys it out on older ones; the Theme
+  requires_kerosene = 0.13.5  the oldest Aerosine the theme needs (the Workshop greys it out on older ones; the Theme
                               Studio's Export and kws set it)
   A Workshop theme holds its .ini files (64 KB), pictures (.png, .jpg, .gif: 4096 x 4096, a GIF 120 frames), font files
   (.ttf, .otf: 4 MB) and sounds (.wav, .mp3: 1 MB, 5 seconds): 8 MB and 64 files in all.
@@ -144,7 +144,7 @@ THE PARTS
   desc          the description box; also spelt description_ (description, description_image, text_description)
   footer        the key hints                         (footer, footer_image, footer_row_height, text_footer)
   search        Search All's text box (its bar is the breadcrumb's: crumb_*)
-  notify        Aero Menu's notifications: their box, text, font, width (pixels), alignment
+  notify        Aerosine's notifications: their box, text, font, width (pixels), alignment
 
 THE PROPERTIES  (<part>_<property>; colours as above, or none, accent, accent2, or a $variable)
   _color                      the part's fill, one colour
@@ -233,7 +233,7 @@ SOUNDS (ViceHook 0.14.0 and later)
                               a .wav or .mp3 in the theme's folder for moving (and changing a value), selecting,
                               going back, a switch, opening and closing the menu, and something refused
   sound_volume = 1            0 to 1, times Settings > Appearance > Menu Sounds Volume
-  Aero Menu's own themes have no sounds; a theme's play while Settings > Appearance > Menu Sounds is on (it is, by
+  Aerosine's own themes have no sounds; a theme's play while Settings > Appearance > Menu Sounds is on (it is, by
   default). Up to 5 seconds and 1 MB each for the Workshop.
 
 PARTICLES AND ANIMATION
@@ -255,7 +255,7 @@ PARTICLES AND ANIMATION
              particle_image = heart.png + particle_direction = up + particle_size = 18
 
 HOW IT'S DRAWN
-  - A rounded corner needs ViceHook 0.11.0 or later (Aero Menu's zips have it); an older one draws it square.
+  - A rounded corner needs ViceHook 0.11.0 or later (Aerosine's zips have it); an older one draws it square.
   - A picture in a rounded box, or cut to its box (cover, tile, or left / right / center wider than the box), is
     cut by ViceHook's mask, whose edge is about 4 pixels soft on a 1080p screen.
   - Everything in a rounded menu follows its corners: bars, lines, stripes, pictures; and the picture card beside

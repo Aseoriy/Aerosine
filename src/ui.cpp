@@ -1024,8 +1024,8 @@ void buildStyles(const util::Ini* ini, float textScale, float sizeScale) {
             return o;
         };
         if (!unknown.empty()) util::log("theme: %s: unknown key(s), ignored: %s", g_appliedFile.c_str(), join(unknown).c_str());
-        if (!bad.empty()) util::log("theme: %s: value(s) Aero Menu can't read, ignored: %s", g_appliedFile.c_str(), join(bad).c_str());
-        if (!coming.empty()) util::log("theme: %s: key(s) for a later Aero Menu, not drawn yet: %s", g_appliedFile.c_str(), join(coming).c_str());
+        if (!bad.empty()) util::log("theme: %s: value(s) Aerosine can't read, ignored: %s", g_appliedFile.c_str(), join(bad).c_str());
+        if (!coming.empty()) util::log("theme: %s: key(s) for a later Aerosine, not drawn yet: %s", g_appliedFile.c_str(), join(coming).c_str());
         for (const std::string& n : notes) util::log("theme: %s: %s", g_appliedFile.c_str(), n.c_str());
     }
 }
@@ -2741,7 +2741,7 @@ static void overlayWatch(double now, bool open) {
     const bool fills = wr.left <= mr.left && wr.top <= mr.top && wr.right >= mr.right && wr.bottom >= mr.bottom;
     HWND owner = f.hwnd ? GetWindow(f.hwnd, GW_OWNER) : nullptr;
     util::log("menu open but ViceHook's overlay isn't showing: game window %p (class %ls, %ldx%ld%s, style 0x%08lX), "
-              "overlay %s, drawn over window %p%s. Use the ViceHook.dll from the latest Aero Menu download (its log has "
+              "overlay %s, drawn over window %p%s. Use the ViceHook.dll from the latest Aerosine download (its log has "
               "an \"overlay: ready\" line); with it, the overlay: lines above say why the menu is hidden.",
               (void*)fg, cls, wr.right - wr.left, wr.bottom - wr.top, fills ? ", fills the screen" : "",
               (unsigned long)GetWindowLongW(fg, GWL_STYLE), f.hwnd ? "exists" : "not created", (void*)owner,
@@ -3168,7 +3168,7 @@ struct GuardFwd {
     uint8_t code[64];
 };
 std::vector<std::pair<HWND, GuardFwd*>> g_guards;
-const wchar_t kGuardProp[] = L"AeroMenu.TextGuard.WndProcForwarder.1";
+const wchar_t kGuardProp[] = L"Aerosine.TextGuard.WndProcForwarder.1";
 
 GuardFwd* guardOf(HWND h) {
     for (auto& g : g_guards) if (g.first == h) return g.second;
@@ -4093,7 +4093,7 @@ int logoTex() {
         const float pw = be32(16), ph = be32(20);  // PNG IHDR
         if (pw > 0.f && ph > 0.f) g_logoAspect = pw / ph;
         else g_logo = -1;
-        util::log(g_logo >= 0 ? "banner.png loaded" : "AeroMenu\\banner.png not found: drawing the wordmark");
+        util::log(g_logo >= 0 ? "banner.png loaded" : "Aerosine\\banner.png not found: drawing the wordmark");
     }
     return g_logo;
 }
@@ -4142,7 +4142,7 @@ bool ready() {
         }
     }
     if (glyphs >= 90) g_state = 1;
-    else util::log("AeroMenu\\pricedown\\ letters missing: headings use the overlay font");
+    else util::log("Aerosine\\pricedown\\ letters missing: headings use the overlay font");
     return g_state > 0;
 }
 
@@ -5082,7 +5082,7 @@ const Sprites& sprites() {
     s.cap = load("snowcap");
     s.stripe = load("stripe");
     s.ok = missing == 0;
-    util::log(s.ok ? "xmas: the holiday banner's pictures loaded" : "xmas: %d picture(s) missing from AeroMenu\\xmas: plain snow", missing);
+    util::log(s.ok ? "xmas: the holiday banner's pictures loaded" : "xmas: %d picture(s) missing from Aerosine\\xmas: plain snow", missing);
     return s;
 }
 bool fancy() { return sprites().ok; }
@@ -5646,8 +5646,8 @@ void drawMenu() {
                 themeImage(logo, SnapX(x + (w - lw) * 0.5f), SnapY(y + (th::BannerH - lh) * 0.45f), lw, lh, g_alpha * sLogo.imageOpacity);
             } else {
                 float cx = x + w * 0.5f, cy = y + th::BannerH * 0.46f;
-                text("AERO MENU", cx + PX(3), cy + PY(3), 0.044f, WithA(acc2, 0xB0), 1);
-                text("AERO MENU", cx, cy, 0.044f, acc, 1);
+                text("AEROSINE", cx + PX(3), cy + PY(3), 0.044f, WithA(acc2, 0xB0), 1);
+                text("AEROSINE", cx, cy, 0.044f, acc, 1);
             }
         }
         if (g_look.version) {   // green when the update check says it's the latest (or newer), red when an update is out (updates.cpp)
@@ -5656,7 +5656,7 @@ void drawMenu() {
                                             th::TextFooter - 0.001f, 0x00000090, 2);  // a shadow, so the colour reads on any banner
             text("v" KEROSENE_VERSION_STRING, x + w - PX(12), y + th::BannerH - PY(17), th::TextFooter - 0.001f, verCol, 2);
         }
-        // (Kerosene drew its site name here; Aero Menu has none.)
+        // (Kerosene drew its site name here; Aerosine has none.)
         if (holiday) xmas::lights(x, y, w, th::BannerH, xt);
         if (fancySnow) xmas::snowfall(x, y, w, th::BannerH, xt, true);
         if (holiday) {
@@ -6070,7 +6070,7 @@ static void worldsmithNoteTick(double now) {
     if (!GetModuleHandleW(L"worldsmith.dll")) return;
     done = true;
     if (padCombo(Hotkey::Menu) != kMenuPadAuto) return;  // a combo of your own: nothing shared
-    util::log("worldsmith.dll is loaded: it opens its menu on RB + d-pad left too (and F8). Aero Menu's pad combo can be "
+    util::log("worldsmith.dll is loaded: it opens its menu on RB + d-pad left too (and F8). Aerosine's pad combo can be "
               "changed in Settings > Hotkeys%s", layer() == Layer::Shadder ? "; SHADDER: Launcher > Mods > Trainer Mod "
               "Menu switches worldsmith off" : "");
     const std::wstring file = util::dataDir() + L"settings.ini";
@@ -6081,8 +6081,8 @@ static void worldsmithNoteTick(double now) {
     ini.save(file, nullptr);
     util::notify("%s", (layer() == Layer::Shadder
         ? i18n::tr("SHADDER's built-in trainer (worldsmith) also opens on RB + d-pad left. Switch it off in SHADDER's "
-                   "Launcher > Mods > Trainer Mod Menu, or give Aero Menu another combo in Settings > Hotkeys.")
-        : i18n::tr("worldsmith is loaded too and also opens on RB + d-pad left. Give Aero Menu another combo in "
+                   "Launcher > Mods > Trainer Mod Menu, or give Aerosine another combo in Settings > Hotkeys.")
+        : i18n::tr("worldsmith is loaded too and also opens on RB + d-pad left. Give Aerosine another combo in "
                    "Settings > Hotkeys, or worldsmith another in its own settings.")).c_str());
 }
 

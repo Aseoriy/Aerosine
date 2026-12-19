@@ -1,4 +1,4 @@
-// Aero Menu - Police: Stealth, Never Wanted's Clean Record and Cops Forget, ported from Saltline's law.rs / game.rs
+// Aerosine - Police: Stealth, Never Wanted's Clean Record and Cops Forget, ported from Saltline's law.rs / game.rs
 // (the research, the offsets and the in-game checks are Saltline's, trainer46 to trainer50, 2026-12-08 to 12-12).
 //
 // What Kerosene already has stays its own: the wanted level and its lock, Never Wanted (stars held at 0), Police Ignore

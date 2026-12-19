@@ -30,7 +30,7 @@ void log(const char* f, ...) {
     va_start(ap, f);
     vsnprintf(buf, sizeof(buf), f, ap);
     va_end(ap);
-    logLine((std::string("[Aero Menu] ") + buf).c_str());
+    logLine((std::string("[Aerosine] ") + buf).c_str());
 }
 
 void notify(const char* f, ...) {
@@ -40,7 +40,7 @@ void notify(const char* f, ...) {
     va_start(ap, f);
     vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
     va_end(ap);
-    logLine((std::string("[Aero Menu] ") + buf).c_str());
+    logLine((std::string("[Aerosine] ") + buf).c_str());
     if (!ui::settings.cleanMode) {
         ui::notice(buf, isWarning(f));
         wine::noteToast();
@@ -236,7 +236,7 @@ std::wstring moduleDir() {
 std::wstring dataDir() {
     static std::wstring dir;
     if (dir.empty()) {
-        dir = moduleDir() + L"AeroMenu\\";
+        dir = moduleDir() + L"Aerosine\\";
         // Before the Kerosene rename the folder was ViceVI: move it so settings, bookmarks and outfits carry over.
         const std::wstring old = moduleDir() + L"ViceVI";
         if (GetFileAttributesW(dir.c_str()) == INVALID_FILE_ATTRIBUTES && GetFileAttributesW(old.c_str()) != INVALID_FILE_ATTRIBUTES)
@@ -449,7 +449,7 @@ bool Ini::load(const std::wstring& path) {
         std::string key = trim(l.substr(0, eq));
         // Up to 0.10.1 Visuals saved settings.ini with "Kerosene settings" as its header, with no # and no line break, so
         // it stuck to the first key ("Kerosene settingsvis_ped"), once more with every save: the key is read back as it was.
-        static const std::string kStuck = "Aero Menu settings";
+        static const std::string kStuck = "Aerosine settings";
         while (key.size() > kStuck.size() && key.compare(0, kStuck.size(), kStuck) == 0) key.erase(0, kStuck.size());
         set(key, trim(l.substr(eq + 1)));
     }
@@ -571,7 +571,7 @@ bool util::padState(Pad* out) {
     }
     if (hid.buttons && !saidHid) {
         saidHid = true;
-        log("pads: menu buttons come from Aero Menu's own HID reader (%s pad)", hidFamily == 2 ? "Switch Pro" : "PlayStation");
+        log("pads: menu buttons come from Aerosine's own HID reader (%s pad)", hidFamily == 2 ? "Switch Pro" : "PlayStation");
     }
     if (any) pads::padSeen();
     return any;

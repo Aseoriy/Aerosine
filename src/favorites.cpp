@@ -107,7 +107,7 @@ void save() {
         const ThingFav& t = g_things[i];
         ini.set(kThingPrefix + std::to_string(i + 1), clean(t.kind) + "|" + clean(t.id) + "|" + clean(t.name));
     }
-    ini.saveSoon(path(), "# Aero Menu settings (written by the menu; safe to edit while the game is closed)\n");
+    ini.saveSoon(path(), "# Aerosine settings (written by the menu; safe to edit while the game is closed)\n");
     settingsm::save();  // its own header back; it keeps the favorite.* keys (it keeps keys it doesn't own)
     remark();
 }
@@ -121,7 +121,7 @@ void load() {
         const int n = atoi(kv.first.c_str() + strlen(kPrefix));
         const std::vector<std::string> p = util::split(kv.second, '|');
         if (n <= 0 || p.size() < 5 || p[0].empty() || p[1].empty()) {
-            util::log("favorites: %s = %s isn't a favorite Aero Menu can read: left out", kv.first.c_str(), kv.second.c_str());
+            util::log("favorites: %s = %s isn't a favorite Aerosine can read: left out", kv.first.c_str(), kv.second.c_str());
             continue;
         }
         Fav f;

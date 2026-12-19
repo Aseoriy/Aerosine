@@ -146,7 +146,7 @@ void save() {
     util::Ini ini;
     ini.load(util::dataDir() + L"state.ini");
     ini.set("bodyguards", v);
-    ini.save(util::dataDir() + L"state.ini", "# Aero Menu runtime state (used to recover after a hot reload)\n");
+    ini.save(util::dataDir() + L"state.ini", "# Aerosine runtime state (used to recover after a hot reload)\n");
 }
 
 bool isGuard(const Handle& e) {

@@ -108,7 +108,7 @@ void save() {
                     "|" + std::to_string(b.when) + "|" + (b.keep ? "1" : "0") + "|" + clean(b.page) + "|" + clean(b.row) +
                     "|" + clean(b.title));
     }
-    ini.save(path(), "# Aero Menu settings (written by the menu; safe to edit while the game is closed)\n");
+    ini.save(path(), "# Aerosine settings (written by the menu; safe to edit while the game is closed)\n");
     settingsm::save();  // rewrites the file with its full header, keeping the keybind.* keys (it keeps keys it doesn't own)
 }
 

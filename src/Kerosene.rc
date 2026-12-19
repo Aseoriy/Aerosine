@@ -20,13 +20,13 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName",      "Aero Menu contributors"
-            VALUE "FileDescription",  "Aero Menu, a story-mode mod menu for ViceHook (based on Kerosene)"
+            VALUE "CompanyName",      "Aerosine contributors"
+            VALUE "FileDescription",  "Aerosine, a story-mode mod menu for ViceHook (based on Kerosene)"
             VALUE "FileVersion",      KEROSENE_VERSION_STRING
-            VALUE "InternalName",     "AeroMenu"
+            VALUE "InternalName",     "Aerosine"
             VALUE "LegalCopyright",   "Based on Kerosene, Copyright (c) 2026 ACDevkit and the Kerosene contributors. MIT License."
-            VALUE "OriginalFilename", "AeroMenu.asi"
-            VALUE "ProductName",      "Aero Menu"
+            VALUE "OriginalFilename", "Aerosine.asi"
+            VALUE "ProductName",      "Aerosine"
             VALUE "ProductVersion",   KEROSENE_VERSION_STRING
             VALUE "Comments",         "Based on Kerosene: https://github.com/ACDevkit/Kerosene (MIT)"
         END

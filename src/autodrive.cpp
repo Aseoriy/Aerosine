@@ -102,7 +102,7 @@ void saveSettings() {
     ini.load(iniPath());  // keep everything else
     ini.seti("auto_drive_speed", g_speedKmh);
     ini.seti("auto_drive_style", g_style);
-    if (ini.save(iniPath(), "# Aero Menu settings (written by the menu; safe to edit while the game is closed)\n")) {
+    if (ini.save(iniPath(), "# Aerosine settings (written by the menu; safe to edit while the game is closed)\n")) {
         g_savedSpeed = g_speedKmh;
         g_savedStyle = g_style;
         settingsm::save();  // puts settings.ini's own header back (it keeps the auto_drive_* keys)
