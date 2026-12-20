@@ -8,6 +8,7 @@
 #include "aero_law.h"
 #include "aero_mycar.h"
 #include "aero_road.h"
+#include "aero_playtime.h"
 #include "aero_scenes.h"
 
 #include <chrono>
@@ -292,6 +293,7 @@ void uiMain() {
             PERF("vehicles::tick", vehicles::tick(now));
             PERF("aeromycar::tick", aeromycar::tick(now));
             PERF("aeroroad::tick", aeroroad::tick(now));
+            PERF("aeroplaytime::tick", aeroplaytime::tick(now));  // Play Time Export: TIME PLAYED to playtime.json for Sail
             PERF("wardrobe::tick", wardrobe::tick(now));
             PERF("teleport::tick", teleport::tick(now));
             PERF("speedometer::tick", speedometer::tick(now));
