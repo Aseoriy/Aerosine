@@ -12,10 +12,20 @@
 //     solid surface: a roof counts, as before).
 //  2. Once found, you're held just above it until the answer stays the same (more detail can still stream in, a
 //     hill's top) and the game says the collision around you has loaded, then let go with no speed.
-//  3. Water: where the game reports water above the ground found (a river, a canal, a bay), you're put on its
+//  3. A roof (Locations places only, 0.14.0, from MaximiliumM's pull request #84: a waypoint or coordinates on a roof
+//     still mean the roof): the probe answers the highest surface, so a place's map pin on a building gave its roof.
+//     On foot, the game's ped navigation is asked for a safe spot on the ground there (GET_SAFE_COORD_FOR_PED, not in
+//     an interior, not in water); one within 40 m and at least 3 m lower is the street beside the building, and you're
+//     put there. A walkable roof (a rooftop bar, a pool deck) answers a spot on the roof: asked again from under it,
+//     8 m deeper each time. Not for Nature & Landmarks places (from inside a hill the answer is its slope). In a
+//     vehicle, the nearest road node instead (a ped's safe spot is a pavement against the wall). No answer: the roof.
+//     Changes from #84: the first ask is repeated for up to 1.5 s while you're held over the roof, as the navigation
+//     data streams in after the collision (asked once at once, a long teleport found none and kept the roof); a
+//     vehicle goes to the road, not the pavement; a hotel's door spot puts a vehicle on the road by it, facing the door.
+//  4. Water: where the game reports water above the ground found (a river, a canal, a bay), you're put on its
 //     surface. Ground below sea level with no water reported (the sea bed) counts as the sea.
-//  4. If the ground never comes (off the map), you're put back where you started, never left in the air or dropped.
-//  5. For 2.5 s after landing you're watched: if you sink through the ground anyway (collision still loading), you're
+//  5. If the ground never comes (off the map), you're put back where you started, never left in the air or dropped.
+//  6. For 2.5 s after landing you're watched: if you sink through the ground anyway (collision still loading), you're
 //     put back on top and held again, twice at most, then taken back to where you started.
 //
 // Exact spots (a bookmark, a fixed location, coordinates with a height, Undo) go straight to their spot, held there
@@ -126,6 +136,111 @@ bool holdUntilLoaded(const Entity& e, Vector3 p, int minMs, int maxMs, const Req
         if (t >= maxMs) return false;
         WAIT(0);
     }
+}
+
+// ---- The street beside a building (0.14.0, #84) ----
+constexpr float kStreetMaxGap = 40.f, kStreetMinDrop = 3.f, kStreetStep = 8.f;
+constexpr int kStreetSteps = 6;
+constexpr int kStreetWaitMs = 1500;  // the navigation data around you streams in after the collision
+constexpr float kRoadNear = 60.f;    // a road node this close at the ground's height: the ground is the street, not a roof
+constexpr int kSafeNotInterior = 4, kSafeNotWater = 8;  // GTA V's GSC_FLAG_* values (unchecked in GTA VI)
+constexpr uint64_t kSafeCoord = 0x75BE663549E37178ull, kVehicleNode = 0x34DBCCABDC3002B3ull;
+
+// One ask of the game's ped navigation for a safe spot on the ground near `at`.
+bool safeSpot(Vector3 at, Vector3* out) {
+    alignas(16) float s[4] = {};
+    if (!PATHFIND::GET_SAFE_COORD_FOR_PED(at, TRUE, reinterpret_cast<Any>(s), kSafeNotInterior | kSafeNotWater)) return false;
+    if (!std::isfinite(s[0]) || !std::isfinite(s[1]) || !std::isfinite(s[2])) return false;
+    *out = game::vec(s[0], s[1], s[2]);
+    return true;
+}
+// The road node nearest `at` (Auto Drive's call, checked in game). Its heading isn't used: its unit is unchecked.
+bool roadNode(Vector3 at, Vector3* out) {
+    alignas(16) float pos[8] = {};
+    alignas(16) float hdg[4] = {};
+    if (!PATHFIND::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING(at, reinterpret_cast<Any>(pos), reinterpret_cast<Any>(hdg), 1, 3.0f, FALSE)) return false;
+    if (!std::isfinite(pos[0]) || !std::isfinite(pos[1]) || !std::isfinite(pos[2])) return false;
+    *out = game::vec(pos[0], pos[1], pos[2]);
+    return true;
+}
+
+// The road node near a building: asked from its roof's height, then lower (from a tower's roof the nearest node by
+// distance can be out of the game's reach), within kRoadNear.
+bool roadNear(float x, float y, float ground, bool deeper, Vector3* out) {
+    if (!game::nativeOk(kVehicleNode)) return false;
+    for (float z : {ground, ground - 40.f, ground - 80.f, ground - 120.f, 5.f}) {
+        if (z > ground || (!deeper && z != ground)) continue;
+        Vector3 n;
+        if (roadNode(game::vec(x, y, z), &n) && std::hypot(n.x - x, n.y - y) <= kRoadNear) return *out = n, true;
+    }
+    return false;
+}
+
+// The street beside a building whose roof the probe found at x, y (`ground`): close and clearly lower. Worker fiber, with
+// the mover held over the roof. Logged either way. below: not a Nature & Landmarks place (there a lower spot is the
+// hill's slope, so only the roof's own height is asked).
+// In game (0.14.0, Vice Beach): asked from the roof, ten buildings up to 35 m gave the street; towers (107 m, 146 m)
+// and a large block gave no spot from any height #84 asked from (down to 48 m below the roof): the game looks for a
+// spot near the height it's asked from, and from high up the street is out of its reach, as it is from the middle of a
+// big footprint. So with a road near, the street is asked for at the road's height (under the roof, then from the road
+// itself), and the road node is the last answer; with none, the deeper asks go down to sea level.
+bool streetBeside(const Entity& e, float x, float y, float ground, bool below, Vector3* out) {
+    const bool ped = game::isPed(e);
+    if (!game::nativeOk(ped ? kSafeCoord : kVehicleNode)) return false;
+    const auto lower = [&](const Vector3& s) { return s.z <= ground - kStreetMinDrop; };
+    const auto gap = [&](const Vector3& s) { return std::hypot(s.x - x, s.y - y); };
+    Vector3 road;
+    const bool haveRoad = roadNear(x, y, ground, below, &road);
+    // Only a roof: when the nearest road is at the height found, it's the street already (no wait, no asks). Asked from
+    // below anyway, a place at street level could be moved down to a walkway, an underpass or a canal path.
+    if (haveRoad && !lower(road)) {
+        util::log("teleport: (%.1f, %.1f) ground %.1f is at street level (road %.1f): kept", x, y, ground, road.z);
+        return false;
+    }
+    if (!ped) {
+        if (haveRoad) return *out = road, true;
+        util::log("teleport: street check at (%.1f, %.1f) ground %.1f: no road node within %.0f m: the roof stays", x, y, ground, kRoadNear);
+        return false;
+    }
+    struct Ask { Vector3 at; float maxGap; };
+    std::vector<Ask> asks;
+    if (haveRoad) {
+        asks.push_back({game::vec(x, y, road.z + 1.f), kStreetMaxGap});  // under the roof, at the street's height
+        asks.push_back({game::vec(road.x, road.y, road.z + 1.f), kRoadNear});  // from the road itself (a big footprint)
+    } else {
+        asks.push_back({game::vec(x, y, ground), kStreetMaxGap});
+        // a walkable roof answers a spot on it: asked again from under it, down to sea level (a tower's street too)
+        const float step = std::max(kStreetStep, std::max(ground, 0.f) / kStreetSteps);
+        for (int i = 1; below && i <= kStreetSteps; ++i) asks.push_back({game::vec(x, y, ground - i * step), kStreetMaxGap});
+    }
+    // Every ask once; again for up to 1.5 s while the game has no answer to any of them (its navigation data around you
+    // streams in after the collision), not once one came and didn't fit (waiting won't change that).
+    const Vector3 hold = game::coords(e);
+    std::string why;
+    for (const double start = util::now();;) {
+        bool answered = false;
+        why.clear();
+        for (const Ask& a : asks) {
+            Vector3 s;
+            const bool got = safeSpot(a.at, &s);
+            answered |= got;
+            if (got && lower(s) && gap(s) <= a.maxGap) return *out = s, true;
+            why += got ? util::fmt(" [from (%.0f, %.0f, %.0f): (%.1f, %.1f, %.1f), %.0f m away, %.1f m lower]", a.at.x, a.at.y, a.at.z, s.x, s.y,
+                                   s.z, gap(s), ground - s.z)
+                       : util::fmt(" [from (%.0f, %.0f, %.0f): no spot]", a.at.x, a.at.y, a.at.z);
+        }
+        if (answered || (util::now() - start) * 1000.0 >= kStreetWaitMs || !usable(e)) break;
+        WAIT(0);
+        game::teleport(e, hold);  // still held over the roof meanwhile
+    }
+    if (haveRoad) {  // no walking spot near: the road beside it
+        util::log("teleport: street check at (%.1f, %.1f) ground %.1f: no safe spot%s: the road at (%.1f, %.1f, %.1f)", x, y, ground, why.c_str(),
+                  road.x, road.y, road.z);
+        return *out = road, true;
+    }
+    util::log("teleport: street check at (%.1f, %.1f) ground %.1f: no road within %.0f m and no safe spot within %.0f m and %.0f m lower, "
+              "the roof stays:%s", x, y, ground, kRoadNear, kStreetMaxGap, kStreetMinDrop, why.c_str());
+    return false;
 }
 
 struct Landing { bool ok = false, water = false, seaLevel = false; float ground = 0.f, z = 0.f; int ms = 0; float heldAt = 0.f; bool gameSaid = false; };
@@ -243,6 +358,15 @@ static Result landImpl(Request r) {
     const float x = r.to.x, y = r.to.y;
 
     if (r.mode == Mode::Exact) {
+        if (r.onSurface) {  // a floor (a hotel's door, #84): on foot at the door; a vehicle on the road by it, facing the door
+            Vector3 n;
+            if (!game::isPed(e) && game::nativeOk(kVehicleNode) && roadNode(r.to, &n) && std::hypot(n.x - r.to.x, n.y - r.to.y) <= kStreetMaxGap &&
+                std::fabs(n.z - r.to.z) < 6.f)
+                r.to = n;
+            else if (!game::isPed(e) && r.heading)  // no road near: back from the door by the vehicle's length
+                r.to.x += std::sin(r.headingRad) * 5.f, r.to.y -= std::cos(r.headingRad) * 5.f;
+            r.to.z += lift(e);
+        }
         const double start = util::now();
         bool gameSaid = false;
         const bool loaded = holdUntilLoaded(e, r.to, kExactMinMs, kExactMaxMs, &r, &gameSaid);
@@ -268,18 +392,22 @@ static Result landImpl(Request r) {
         return out;
     }
     const float up = L.water && game::isPed(e) ? 0.5f : lift(e);
-    const Vector3 at = game::vec(x, y, L.z + up);
+    Vector3 surf = game::vec(x, y, L.z);
+    if (r.street && !L.water && streetBeside(e, x, y, L.ground, r.streetBelow, &surf))
+        util::log("teleport: %s: ground %.1f is a roof: the street at (%.1f, %.1f, %.1f) instead", label.c_str(), L.ground, surf.x, surf.y, surf.z);
+    if (!usable(e)) return out;
+    const Vector3 at = game::vec(surf.x, surf.y, surf.z + up);
     game::teleport(e, at);
     face(e, r);
     release(e);
     const std::string waterNote = !L.water ? std::string() : L.seaLevel ? std::string(", sea level") : util::fmt(", water %.1f", L.z);
     util::log("teleport: %s: (%.1f, %.1f) ground %.1f%s found in %d ms (held at %.0f m, collision %s), put at %.1f", label.c_str(), x, y,
               L.ground, waterNote.c_str(), L.ms, L.heldAt, L.gameSaid ? "reported loaded" : "found by probe", at.z);
-    watch(e, at, (L.water ? std::min(L.ground, L.z) - 10.f : L.ground - 4.f), home, homeHeading, label);
+    watch(e, at, (L.water ? std::min(L.ground, L.z) - 10.f : surf.z - 4.f), home, homeHeading, label);
     if (!r.quiet) util::notify(i18n::tr(L.water ? "Teleported to %s (in the water)" : "Teleported to %s").c_str(), label.c_str());
     out.ok = true;
     out.water = L.water;
-    out.ground = L.ground;
+    out.ground = L.water ? L.ground : surf.z;
     out.z = at.z;
     return out;
 }

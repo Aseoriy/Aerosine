@@ -147,6 +147,8 @@ VH_API float getTextWidth(const char* utf8, float size);
 // For these requests only, -2 means the store is opening. Retry on a later frame,
 // never spin or pass a negative id to drawImage. -1 means unavailable.
 // ViceHook 0.11.0 and earlier only accept file paths.
+// Newer than ViceHook 0.15.0: game-picture:<name> loads any picture of the game's UI store as it is (its own size
+// and alpha) by the texture's name, game-picture:#<key> by its name64 key; the same -2 and -1 apply.
 VH_API int createTexture(const char* utf8Path);
 // h <= 0 keeps the image's aspect ratio. opacity 0..1. Newer than ViceHook 0.14.2: a GIF of several frames plays, as
 // browsers play it, and drawImageAdd plays it too (getImageInfo, drawImageFrame below).
@@ -218,6 +220,60 @@ VH_API BOOL getImageInfo(int texture, int* width, int* height, int* frames, int*
 // plays it on its own clock (restarts it, pauses it, plays it backwards, ties it to a value). Any other picture: as
 // drawImage. A negative FRAME draws nothing.
 VH_API void drawImageFrame(int texture, int frame, float x, float y, float w, float h, float opacity);
+// Newer than ViceHook 0.18.0 (GetProcAddress for older ones). Any thread.
+// Part of a picture: the rectangle SX, SY, SW, SH of the texture, in its pixels (from its top left), drawn into x, y,
+// w, h as drawImage draws a whole one (h <= 0 keeps the part's aspect ratio). Nothing for a part of no size.
+VH_API void drawImagePart(int texture, float sx, float sy, float sw, float sh, float x, float y, float w, float h, float opacity);
+// The game's font glyphs and button icons as one picture with their places. The glyphs and icons are drawn from the
+// outlines in the player's own game files (gfxfontlib_efigs.gfx: 17 fonts; input_icons.gfx: 38 buttons named
+// Main_Button_<n>), which vicerpf copies out, so it needs vicerpf.exe and the game's folder as rpfModInstall does.
+// gameAtlas: 1 ready (the texture, the picture's size and the glyphs' size in pixels to the em), 0 being made (the
+// first call starts it, a few seconds; ask again on a later frame), -1 failed (gameAtlasError says why, and returns
+// the length of that text). The glyphs are white: draw them with drawImagePart. A place is in the picture's pixels;
+// for a glyph, originX and originY are where its pen point (on the baseline) is inside the place and advance is how
+// far the pen moves on, all at the atlas' size: scale them with the size you draw at.
+typedef struct VhAtlasPlace { int x, y, w, h; float originX, originY, advance; } VhAtlasPlace;
+VH_API int gameAtlas(int* texture, int* width, int* height, float* em);
+VH_API int gameAtlasError(char* out, int cap);
+// The fonts by index from 0 (FALSE past the last): name ("pricedown", "futura_book", ...), ascent and descent.
+VH_API BOOL gameAtlasFont(int index, char* name, int cap, float* ascent, float* descent);
+// A glyph by its font's name (case ignored) and character code; FALSE when the font lacks it.
+VH_API BOOL gameAtlasGlyph(const char* font, uint32_t code, VhAtlasPlace* out);
+// A button icon by name ("Main_Button_23"); the names by index from 0 with gameAtlasIconName (FALSE past the last).
+VH_API BOOL gameAtlasIcon(const char* name, VhAtlasPlace* out);
+VH_API BOOL gameAtlasIconName(int index, char* name, int cap);
+// Newer than ViceHook 0.19.0 (GetProcAddress for older ones). Any thread. Atlases of other sizes, for text that has to
+// stay sharp large: gameAtlasAt is one at EM pixels to the em (8 to 512) of every font and the icons (FONT null or
+// "", the icons at EM/32 times their size), or of one font alone (FONT by name, case ignored; no icons), so a display
+// font can be big without a picture of all 17 (pricedown alone at 180 px is about 2000 x 1000). The same states as
+// gameAtlas, each atlas made once when it is first asked for and kept; gameAtlasAtError says why one failed (-1 for
+// an EM out of range). Its places are in its own picture, at its size: gameAtlasAtGlyph names the atlas as gameAtlasAt
+// does (ATLASFONT and EM), then the glyph's FONT and CODE; gameAtlasAtIcon takes the EM of an every-font atlas.
+VH_API int gameAtlasAt(const char* font, float em, int* texture, int* width, int* height);
+VH_API int gameAtlasAtError(const char* font, float em, char* out, int cap);
+VH_API BOOL gameAtlasAtGlyph(const char* atlasFont, float em, const char* font, uint32_t code, VhAtlasPlace* out);
+VH_API BOOL gameAtlasAtIcon(float em, const char* name, VhAtlasPlace* out);
+// Newer than ViceHook 0.19.0. The game's fonts as one signed distance field picture, sharp at any size drawn with
+// drawImagePartSdf (W17): gameAtlasSdf is every font at 32 px to the em with a 4 px reach (FONT null or "") or one
+// font alone at 48 with 6, no icons; the same states as gameAtlas, SPREAD the reach for drawImagePartSdf.
+// gameAtlasSdfGlyph names the atlas (ATLASFONT) and then the glyph (FONT, CODE); its place includes the reach on every
+// side, and its pen point and advance are at the atlas' size, as the other atlases' are. Any thread.
+VH_API int gameAtlasSdf(const char* font, int* texture, int* width, int* height, float* em, float* spread);
+VH_API int gameAtlasSdfError(const char* font, char* out, int cap);
+VH_API BOOL gameAtlasSdfGlyph(const char* atlasFont, const char* font, uint32_t code, VhAtlasPlace* out);
+// Part of a distance field picture drawn sharp at x, y, w, h (w and h over 0), in RGBA (0xRRGGBBAA): SPREAD is the
+// field's reach in the picture's pixels (gameAtlasSdf's). The overlay makes the part at that size once and keeps it, so
+// drawing the same text at the same size each frame costs no more than drawImage. Any thread. Newer than 0.19.0.
+VH_API void drawImagePartSdf(int texture, float sx, float sy, float sw, float sh, float x, float y, float w, float h, uint32_t rgba, float spread);
+// Newer than ViceHook 0.19.0 (GetProcAddress for older ones). Script thread (FALSE off it).
+// A ped's bone turned on top of its animation, every frame until it is cleared or the plugins reload: X, then Y, then
+// Z degrees about the bone's own axes, after the animation's rotation, and the bones under it follow (a turned elbow
+// carries the hand). BONETAG is the game's bone tag, as GET_PED_BONE_INDEX takes it: (ElfHash of the upper-case
+// name % 0xFE8F) + 0x170, so SKEL_HEAD is 21030 (0x5226), SKEL_R_FOREARM 0xD3AB. Setting the same bone again
+// replaces its turn. FALSE for no such ped or bone, 64 bones turned already, or a build ViceHook can't find the pose
+// code in (getHookFeature). pedBoneRotationClear gives a bone back to its animation (BONETAG 0: all of that ped's).
+VH_API BOOL pedBoneRotationSet(Ped ped, int boneTag, float x, float y, float z);
+VH_API void pedBoneRotationClear(Ped ped, int boneTag);
 
 // ---- Spawning -------------------------------------------------------------
 // Creates an object, vehicle or ped and waits for it (a few frames): only from a script fiber, as it calls
@@ -239,6 +295,18 @@ VH_API BOOL spawnPed(uint64_t modelKey, Vector3 pos, float heading, Ped* out);
 #define VH_MARKER_FRIENDLY 0xFAAB68A9u   // BLIP_STYLE_FRIENDLY: a small blue dot
 #define VH_MARKER_OBJECTIVE 0x1857A152u  // BLIP_STYLE_OBJECTIVE: a pink dot
 #define VH_MARKER_SAFEHOUSE 0xFA79D23Fu  // BLIP_STYLE_SAFEHOUSE: the safehouse icon, named "Safehouse" on the map
+// mapMarkerColour's colours: each is the game's blip modifier that sets that colour and nothing else (its UI colour
+// table's RGB in the comment). Newer than 0.16.0.
+#define VH_MARKER_COLOUR_RED 0x4A03AC42u        // 216, 48, 58
+#define VH_MARKER_COLOUR_GREEN 0x0493C56Cu      // 73, 172, 89
+#define VH_MARKER_COLOUR_LIGHT_BLUE 0xBAA4FFB4u // 93, 213, 240
+#define VH_MARKER_COLOUR_YELLOW 0x020EAFA0u     // 255, 212, 100
+#define VH_MARKER_COLOUR_GOLD 0x1AD05544u       // 250, 183, 8
+#define VH_MARKER_COLOUR_ORANGE 0x5496DDC0u     // 171, 82, 21
+#define VH_MARKER_COLOUR_PURPLE 0x3B249995u     // 170, 129, 222
+#define VH_MARKER_COLOUR_PINK 0x550E9B04u       // 255, 116, 166
+#define VH_MARKER_COLOUR_WHITE 0x3E772F40u      // 255, 255, 255
+#define VH_MARKER_COLOUR_GREY 0x4BDC0561u       // 136, 136, 136
 VH_API int mapMarkerAdd(Vector3 pos, uint32_t style);
 VH_API int mapMarkerAddForEntity(Entity entity, uint32_t style);
 VH_API BOOL mapMarkerMove(int id, Vector3 pos);
@@ -247,7 +315,8 @@ VH_API BOOL mapMarkerRemove(int id);
 // text is one the game has. FALSE for an id mapMarkerAdd did not give. The game has no return value for it.
 VH_API BOOL mapMarkerName(int id, uint32_t label);
 // Since ViceHook 0.14.0: a marker's sprite (the icon: a sprite hash; the map then names it after the sprite), its
-// colour (the joaat of a COLOR_* name such as COLOR_RED; 0 back to the style's own), and its size (above 0, up to 10).
+// colour (a VH_MARKER_COLOUR_*, or any of the game's blip modifiers; 0 back to the style's own: newer than 0.16.0,
+// before that it took a COLOR_* hash and changed nothing), and its size (above 0, up to 10).
 // The pause map's filter row a marker shows under comes with its style (VH_MARKER_SAFEHOUSE shows under
 // Safehouses). mapMarkerInfo reads what the game holds for a marker now: FALSE when it can't (an id it no longer has,
 // or getHookFeature("mapMarkerInfo") is 0).
@@ -259,14 +328,63 @@ VH_API BOOL mapMarkerSprite(int id, uint32_t sprite);
 VH_API BOOL mapMarkerColour(int id, uint32_t colour);
 VH_API BOOL mapMarkerScale(int id, float scale);
 VH_API BOOL mapMarkerInfo(int id, VhMarkerInfo* out);
+// Pictures of a mod's own where the game shows its own. Newer than ViceHook 0.19.0 (GetProcAddress for older ones).
+// Script thread (0/FALSE/-1 off it). The pictures are textures of a texture dictionary the mod streams as a loose file
+// through vicerpf's mod loader (loose\<mod>\stream\<dictionary>.ztd in the mods folder, docs/PACKAGE.md; vicerpf mod pack --loose makes one).
+// pictureDictionaryLoad asks the game for it: 1 loaded, 0 still loading (ask again on a later frame), -1 the game has
+// no dictionary of that name. It stays loaded until the plugins reload, which also undoes everything below.
+// mapSpriteAdd gives a sprite of the mod's own for mapMarkerSprite (0 when the dictionary isn't loaded yet);
+// mapSpriteSwap answers one of the game's sprites (the joaat of its blip_ name, which the ~BLIP_...~ text icons use
+// too) with the mod's texture, and mapSpriteRestore gives it back (0: every sprite, the added ones too).
+// uiPictureSwap answers a picture of the game's UI store (its name64 key, as phoneAppAdd's icon takes: a stock phone
+// icon, a radio tile) with the mod's texture, and uiPictureRestore gives it back (0: all of them). The UI keeps a
+// picture it has made: one already on screen changes when its screen is made again (the phone opened again, the map).
+VH_API int pictureDictionaryLoad(const char* dictionary);
+VH_API uint32_t mapSpriteAdd(const char* dictionary, const char* texture);
+VH_API BOOL mapSpriteSwap(uint32_t sprite, const char* dictionary, const char* texture);
+VH_API void mapSpriteRestore(uint32_t sprite);
+VH_API BOOL uiPictureSwap(uint64_t key, const char* dictionary, const char* texture);
+VH_API void uiPictureRestore(uint64_t key);
 // Gives a ped one weapon, as the game's own weapon cheats do, and waits for it (a few frames): only from a script
 // fiber. weaponKey is the 32-bit joaat of the uppercase WEAPONSPEC_* name (WEAPONSPEC_PISTOL_SERVICE_DEFAULT,
 // 0x63701876, is the Duke 1922), the key HAS_PED_GOT_WEAPON and SET_CURRENT_PED_WEAPON take too. FALSE when the
 // game refused it or this build is unknown; ViceHook.log says why. Since ViceHook 0.6.0.
 VH_API BOOL giveWeapon(Ped ped, uint32_t weaponKey);
 // Gives a ped COUNT (1 to 65535) of an inventory item, by the 32-bit joaat of its name, the same way: only from a
-// script fiber. FALSE when the game refused it or this build is unknown; ViceHook.log says why. Since ViceHook 0.14.0.
+// script fiber. TRUE only when the ped got it: a weapon by that key it hadn't had, or more of the item than before;
+// FALSE when the game turned the give down, the item didn't reach the ped, or this build is unknown (through 0.19.0 a give turned down was TRUE too); ViceHook.log says why. Since
+// ViceHook 0.14.0.
 VH_API BOOL giveItem(Ped ped, uint32_t itemKey, int count);
+// How many of an inventory item a ped has, by the 32-bit joaat of its item id (not its text label's), as giveItem takes
+// it; -1 when it can't be read (a build ViceHook doesn't know). A clothing piece the player owns, one the wardrobe
+// shows, counts 1 or more. Script thread (-1 off it). Newer than 0.18.0.
+VH_API int itemCount(Ped ped, uint32_t itemKey);
+// Grants AWARD (joaat of its name) into the player's inventory, as the game's scripts grant one: whatever its item list
+// holds comes into the inventory, its unlocks open, and it stays with the save. The game's own clothing goes this way
+// (an award gives a set of pieces). Its transaction id, or 0 when the game's checks refuse it (given already, closed) or
+// this build can't (getHookFeature); ViceHook.log says why. Script fiber only. Newer than 0.18.0.
+VH_API uint32_t itemAwardGrant(uint32_t award);
+// A shop's item list, as the game answers whether a shop offers an item: SHOP is the joaat key of a shop in
+// catalog_shop_sp (the gun counter 0x15812A9B), ITEM a catalogue item key, CATEGORY the key of the shop category it is
+// listed under. shopItemAdd puts an item in the list, shopItemRemove takes it out (CATEGORY 0: under any), until the
+// plugins reload, when the list goes back to the game's. shopItems copies the list into OUT as (item, category) pairs,
+// CAP pairs at most, and returns how many the list holds (-1 for no such shop). Script thread. Newer than 0.18.0.
+VH_API BOOL shopItemAdd(uint32_t shop, uint32_t item, uint32_t category);
+VH_API BOOL shopItemRemove(uint32_t shop, uint32_t item, uint32_t category);
+VH_API int shopItems(uint32_t shop, uint32_t* out, int cap);
+// The loose streamed files the game registered through vicerpf's mod loader (vicerpf_mods.dll under any name, vicerpf-modloader 0.2.2
+// or newer): models, map files, archetype files, clip dictionaries (TYPE 67), each with its name (no folder or
+// extension), the game's hashes, the streaming index it reads it by, and FLAGS (1 it replaced a game file of its name,
+// 2 it was added). TYPE 0 lists every type. Fills up to CAP into OUT and returns how many there are (0 before the game
+// has registered them), or -1 without that loader. Any thread. Newer than 0.18.0.
+#define VH_STREAM_CLIP_DICTIONARY 67
+typedef struct VhStreamFile {
+    char name[256];
+    uint32_t hash, type;
+    uint64_t key;
+    uint32_t index, flags;
+} VhStreamFile;
+VH_API int streamFiles(uint32_t type, VhStreamFile* out, int cap);
 // Every ped, vehicle or object the game has now, from its own entity pools: up to CAP handles into OUT, and how many
 // there are (more than CAP when OUT was too small; call with CAP 0 to count). -1 when this game build lacks what it
 // needs (getHookFeature("worldGetAll") is 0). Pickups are the ones the game's scripts made (CREATE_PICKUP's), as
@@ -314,9 +432,28 @@ VH_API void hudNoticeClear(int kind, int id);
 // characters), shown wherever the player is until hudPromptDelete. Its handle, or 0. hudPromptPressed: pressed since the
 // game's last prompt update (poll each frame); hudPromptShown: the game still has it.
 VH_API int hudPrompt(const char* text);
+// The same on another button: CONTROLACTION is the action's hash, as joaat("INPUT_CONTEXT_B") (also _X, _Y; _A is
+// hudPrompt's). Several at once, each on its own button, make a choice the player answers with one press. Newer than
+// ViceHook 0.15.0 (GetProcAddress for older ones).
+VH_API int hudPromptFor(const char* text, uint32_t controlAction);
 VH_API BOOL hudPromptPressed(int handle);
 VH_API BOOL hudPromptShown(int handle);
 VH_API void hudPromptDelete(int handle);
+// Text labels: the text the game shows for a label, by the label's 32-bit hash. textLabelSet gives it TEXT (UTF-8, up to
+// 511 bytes) wherever the game shows that label, its own labels included, and can change it while it shows; FALSE when
+// the text is too long, 256 labels are set already, or this game build's text lookup wasn't found (getHookFeature).
+// textLabelClear gives the game's own text back. A plugin's labels are cleared when it is reloaded. textLabelGet copies
+// the text the game would show for LABEL now (a plugin's or the game's own) into OUT, and returns its length, 0 for a
+// label the game doesn't have. Any thread; newer than 0.15.0 (look them up with GetProcAddress).
+VH_API BOOL textLabelSet(uint32_t label, const char* text);
+VH_API void textLabelClear(uint32_t label);
+VH_API int textLabelGet(uint32_t label, char* out, int cap);
+
+// For a launcher or loader that maps the game itself, where the module list doesn't show it: BASE is the mapped game
+// executable and SIZE its SizeOfImage (64 MB or more). Call it once, after loading ViceHook.dll and before the game's
+// first code; ViceHook then uses that image instead of looking for one. FALSE when BASE is no image of SIZE or the
+// game image was already found (ViceHook.log says which). Any thread; newer than 0.16.0 (GetProcAddress).
+VH_API BOOL gameImageSet(void* base, uint64_t size);
 // ---- Outfits, time-cycle and money ---------------------------------------
 // Since ViceHook 0.14.0 (GetProcAddress for older ones). Script thread only: from a script fiber.
 // A copy of what PED wears now, kept by the game until outfitRelease: an outfit id, or 0 when the game gave none.
@@ -331,8 +468,16 @@ VH_API void outfitRelease(uint32_t outfit);
 // it on (a frame or two) and is FALSE when the game has no modifier of that name; off one it is TRUE at once.
 VH_API BOOL timecycleSet(uint32_t modifier, float strength);
 VH_API void timecycleClear();
+// One time-cycle variable (joaat of its name, as in GTA V's timecycle files: "postfx_exposure", "light_dir_mult"):
+// timecycleVarGet reads this frame's value; timecycleVarSet holds a variable at VALUE every frame, over the weather and
+// the modifiers, until timecycleVarClear (0 clears them all) or a reload of the plugins. FALSE for a name this game
+// doesn't have, or a build where ViceHook can't find the time cycle (getHookFeature). Newer than 0.17.0.
+VH_API BOOL timecycleVarGet(uint32_t var, float* value);
+VH_API BOOL timecycleVarSet(uint32_t var, float value);
+VH_API void timecycleVarClear(uint32_t var);
 // Money in story mode: the wallet (cash on hand, the current character's), Jason's stash, and the two bank accounts
-// (BuckMe checking and Family Savings). -1 when it can't be read (a build ViceHook doesn't know). Build 1.0.2.1.
+// (BuckMe checking and Family Savings), as the game totals them. -1 when it can't be read (a build ViceHook doesn't
+// know). Build 1.0.2.1.
 #define VH_MONEY_WALLET 0
 #define VH_MONEY_STASH 1
 #define VH_MONEY_CHECKING 2
@@ -340,7 +485,9 @@ VH_API void timecycleClear();
 VH_API int64_t moneyGet(int which);
 // Pays AMOUNT (1 to 999,999,999) into the wallet the way the game pays money in, as a transaction of its own; a
 // negative AMOUNT takes it out the way the game takes it (FALSE when the wallet has less). Into the stash it is a
-// deposit as the game makes one (positive amounts only). The bank accounts are not done yet (FALSE).
+// deposit as the game makes one (positive amounts only). Into BuckMe checking it is the game's own deposit, up to
+// $16,777,216 at once, from a script fiber, and only once the save has the account (the game opens it at Buck Me, in
+// chapter 1; FALSE before that); newer than 0.18.0. Family Savings and taking out of the bank are not done yet (FALSE).
 // FALSE when it can't; ViceHook.log says why. Build 1.0.2.1.
 VH_API BOOL moneyAdd(int which, int64_t amount);
 
@@ -489,6 +636,27 @@ VH_API int autosaveRunning();
 typedef void (*NativeWatcher)(uint64_t id, const uint64_t* args, int argc, const uint64_t* ret);
 VH_API BOOL nativeWatch(uint64_t id, NativeWatcher watcher);
 
+// ---- Script access -------------------------------------------------------
+// The game's running scripts (story mode), from a script fiber; build 1.0.2.1. Newer than 0.18.0.
+// scriptList: the running script threads' ids and their scripts' 32-bit name hashes (HASHES may be null), up to CAP;
+// returns how many are running (more than CAP when some didn't fit), -1 off a script fiber or on a build ViceHook
+// doesn't know.
+VH_API int scriptList(uint32_t* ids, uint32_t* hashes, int cap);
+// Where a running script's statics are: those of MODULE (a program's 32-bit name hash) as the thread THREADID sees
+// them, or with MODULE 0 those of the thread's own script. NULL when the thread isn't running or doesn't use MODULE.
+// The memory is the game's and changes as the script runs: read it on a script fiber. Any thread.
+VH_API void* scriptStatics(uint32_t threadId, uint32_t module);
+// Calls the script function at OFFSET (its code offset) in PROGRAM (a program's 32-bit name hash, which the script
+// ViceHook runs in must import) with ARGC argument cells, and copies RETC result cells (up to 16) to RET. FALSE when it
+// can't, or the function faulted or didn't return; after that ViceHook refuses every later script call (the game's
+// script thread may be left mid-call: reload the game). Script fiber only.
+VH_API BOOL scriptFunctionCall(uint32_t program, uint32_t offset, const uint64_t* args, int argc, uint64_t* ret, int retc);
+// Runs one native as if the script thread THREADID called it (natives that ask "which script is this", such as
+// GET_HASH_OF_THIS_SCRIPT_NAME and GET_ID_OF_THIS_THREAD, answer for that thread), with ARGC argument cells (up to 32)
+// and RETC result cells (up to 4). FALSE when the thread isn't running, the native isn't in this build, or it faulted.
+// Script fiber only.
+VH_API BOOL scriptNativeAs(uint32_t threadId, uint64_t native, const uint64_t* args, int argc, uint64_t* ret, int retc);
+
 // ---- The in-game phone ------------------------------------------------------
 // A tile of the plugin's own on the phone's home screen, after the game's, each time the phone is opened from now
 // on (a phone that is open shows it the next time). ID is the app id the tile carries: the game sends it on the
@@ -532,6 +700,9 @@ VH_API int audioPlaying(int id);
 // How many samples it has played and the volume it plays at now (for audioPlayAt, after the distance). FALSE when ID
 // isn't a sound.
 VH_API BOOL audioState(int id, uint64_t* samplesPlayed, float* volume);
+// Moves a sound from audioPlayAt to POS, heard from there from the next frame. FALSE when ID isn't a sound or is
+// one from audioPlay. Any thread. Newer than ViceHook 0.15.0 (GetProcAddress for older ones).
+VH_API BOOL audioMove(int id, Vector3 pos);
 
 // ---- The game's frame ------------------------------------------------------
 // Drawing with Direct3D 12 in the game's own frame, before it is presented: what a game capture records. Since
@@ -598,6 +769,31 @@ VH_API int hookInstall(HMODULE module, void* target, void* detour, void** origin
 VH_API BOOL hookRemove(int id);
 VH_API void* patternFind(const char* pattern, int* count);
 VH_API void* getGameImage(size_t* size);
+// Game functions and fields by name, so a plugin keeps no offsets of one build. Newer than ViceHook 0.19.0
+// (GetProcAddress for older ones). gameFn gives an engine function or global by a name that stays the same when its
+// pattern changes ("uilog.objective.set", "world.pool.vehicles"; the list is in docs/PLUGINS.md), or null when this
+// build doesn't have it. Any thread. A field ("vehicle.top_speed_modifier") is read out of the code of a native that
+// uses it, with the bytes around it checked, the first time one is asked for: gameFieldInfo says what it is in OUT
+// and returns 1, or 0 with the reason when this build's code differs ("unavailable: ..."), or -1 for a name that isn't
+// a field. Any thread. gameFieldGet and gameFieldSet read and write it in entity E (a vehicle or a ped, as its name
+// says); FALSE when the field is unavailable or E isn't one. A write is the raw field: the game's own checks don't run.
+// Script thread (they call the game's lookups).
+VH_API void* gameFn(const char* name);
+VH_API int gameFieldInfo(const char* name, char* out, int cap);
+VH_API BOOL gameFieldGet(Entity e, const char* name, double* value);
+VH_API BOOL gameFieldSet(Entity e, const char* name, double value);
+// Keys and pad combos in use, so two mods that want the same keys are told. Newer than ViceHook 0.19.0
+// (GetProcAddress for older ones). Any thread. inputClaim says MODULE uses KEYS (1 to 3 virtual-key codes held
+// together, a pad button as VK_GAMEPAD_*; Alt, Shift and Ctrl are VK_MENU, VK_SHIFT and VK_CONTROL) for LABEL, as
+// OWNER (null for the module's file name; a Lua host gives the mod's). It returns an id over 0, or 0 for bad keys.
+// Claiming takes no key from anyone: when another claim, ViceHook's own keys or the running runner's have exactly
+// the same keys, ViceHook.log says so. inputConflicts gives how many there are for claim ID, with who in OUT (-1 for
+// no such claim). inputClaimsText is every claim, then ViceHook's and this runner's keys, then the other runners',
+// one a line, sections apart by a "--" line (ViceMenu's Keys in use page). A plugin's claims go when it is unloaded.
+VH_API int inputClaim(HMODULE module, const char* owner, const int* keys, int count, const char* label);
+VH_API void inputRelease(int id);
+VH_API int inputConflicts(int id, char* out, int cap);
+VH_API int inputClaimsText(char* out, int cap);
 // For a bug report, since ViceHook 0.9.0: the natives bound in this game; the layer ("larp (larp.exe; game image
 // larp-image-....dll)"); ViceHook.log's full path. The texts are UTF-8 into OUT, cut to CAP bytes; they return the
 // whole length.

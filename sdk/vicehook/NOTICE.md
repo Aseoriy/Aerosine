@@ -2,8 +2,8 @@
 
 ViceHook's own code is MIT ([LICENSE](LICENSE)). The binaries and the SDK also contain the material below, each
 under its own licence: MinHook (in `ViceHook.dll`), names from the GTA VI NativeDB (the console and tracer's table in
-`ViceHook.dll`, `sdk/inc/natives.h`, and the Lua tables `menu/luanatives.h` and `tools/natives.lua`) and Lua (in
-`ViceMenu.asi`). Ship this file with `LICENSE` wherever you ship the binaries. The paths below are those of the
+`ViceHook.dll`, `sdk/inc/natives.h`, and the Lua tables `menu/luanatives.h` and `tools/natives.lua`), Lua (in
+`ViceMenu.asi` and `ViceLua.asi`) and Luau (in `ViceLuau.asi`). Ship this file with `LICENSE` wherever you ship the binaries. The paths below are those of the
 source repository, https://github.com/0x000NULL/vicehook: a release zip holds only `bin/`, `SDK/` (`natives.h` as
 `SDK/inc/natives.h`), the installer and the documents.
 
@@ -33,6 +33,24 @@ No code from ScriptHook VI is used. `docs/SPAWNING.md` cites findings from its d
 wrote for the ScriptHook VI interface, from https://github.com/letilav0/VISE (Copyright (c) 2026 letilav0, MIT:
 `sdk/compat/vise/LICENSE`, `sdk/compat/shvi/LICENSE`). ViceHook's hosts for those plugins (`src/visehost.cpp`,
 `src/shvihost.cpp`) are built from them.
+
+## gta6-mod-sdk's header (MIT)
+
+`sdk/compat/victory/victory_mod_sdk.h` is the C ABI header of https://github.com/KillianG/gta6-mod-sdk (Copyright (c)
+2026 KillianG, MIT: `sdk/compat/victory/LICENSE`). `ViceModSdk.asi` (`modsdk/modsdk.cpp`), the host for its mods, is
+built from it. None of that SDK's own host code is used.
+
+## QuickJS (MIT)
+
+`ViceJS.asi` links [quickjs-ng](https://github.com/quickjs-ng/quickjs) v0.18.0 (Copyright (c) 2017-2026 Fabrice Bellard,
+2017-2024 Charlie Gordon, 2023-2026 Ben Noordhuis and the others its LICENSE names, MIT), fetched at build time: its engine only, not its `qjs` program or
+libc module.
+
+## Roslyn (MIT)
+
+The .NET zip ships `Microsoft.CodeAnalysis.dll` and `Microsoft.CodeAnalysis.CSharp.dll` from
+[Roslyn](https://github.com/dotnet/roslyn) (Copyright (c) .NET Foundation and Contributors, MIT), unchanged, as NuGet
+gives them. `ViceHook.NET.dll` compiles the C# scripts with them.
 
 ## MinHook (BSD 2-Clause)
 
@@ -126,7 +144,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Lua 5.4.7 (MIT)
 
-ViceMenu.asi contains [Lua](https://www.lua.org) 5.4.7, fetched as source at build time and compiled unchanged (as
+ViceMenu.asi and ViceLua.asi contain [Lua](https://www.lua.org) 5.4.7, fetched as source at build time and compiled unchanged (as
 C++); the build's `lua.exe` is the stock interpreter from the same source. Its licence:
 
 ```
@@ -150,6 +168,36 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
 CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## Luau 0.750 (MIT)
+
+ViceLuau.asi contains [Luau](https://github.com/luau-lang/luau) 0.750 by Roblox, its VM and compiler, fetched as
+source at build time and compiled unchanged. The host around it, `lua/luauhost.cpp`, is ViceHook's own. Its licence:
+
+```
+MIT License
+
+Copyright (c) 2019-2026 Roblox Corporation
+Copyright (c) 1994–2019 Lua.org, PUC-Rio.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## Game

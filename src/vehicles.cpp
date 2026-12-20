@@ -7,6 +7,7 @@
 // Translations (0.10.0): vehicle, version and category names in the selected language, by xuanwoa (github.com/xuanwoa,
 // pull request #15).
 #include "kerosene.h"
+#include "drivetrain.h"
 
 #include <map>
 
@@ -270,7 +271,10 @@ std::string modelDesc(const models::Model& m) {
 constexpr uint64_t kGetModelDimensions = 0x2FAB58182347222Aull;
 constexpr float kGap = 1.2f;  // clear space kept between two vehicles' boxes
 
-struct Footprint { float halfLen = 2.6f, halfWid = 1.15f, bottom = 1.0f; };  // bottom: origin height above the model's lowest point
+struct Footprint {
+    float halfLen = 2.6f, halfWid = 1.15f, bottom = 1.0f;
+    Vector3 lo{-1.15f, -2.6f, -1.f}, hi{1.15f, 2.6f, 1.5f};
+};
 struct Box { float x, y, z, heading, halfLen, halfWid; };
 struct Spot { Vector3 pos; float heading = 0.f; float ground = 0.f; bool level = false; };
 
@@ -293,6 +297,8 @@ Footprint footprint(uint64_t key) {
         f.halfWid = std::max(std::fabs(mn[0]), std::fabs(mx[0]));
         f.halfLen = std::max(std::fabs(mn[1]), std::fabs(mx[1]));
         f.bottom = -mn[2];
+        f.lo = game::vec(mn[0], mn[1], mn[2]);
+        f.hi = game::vec(mx[0], mx[1], mx[2]);
     }
     if (reported < 3) {  // enough to see in ViceHook.log whether the game answers
         ++reported;
@@ -871,6 +877,12 @@ std::string placementProbe(const std::string& model) {
 
 float baseHeight(const Entity& v) { return footprint(game::modelOf(v)).bottom; }
 
+void bodyBounds(const Vehicle& v, Vector3& lo, Vector3& hi) {
+    const Footprint f = footprint(game::modelOf(v));
+    lo = f.lo;
+    hi = f.hi;
+}
+
 int buildSpawner() {
     int id = ui::create("Vehicle Spawner", "vehicle_spawner");
     g_catMenu = ui::create("Category", "vehicle_category");
@@ -1012,12 +1024,16 @@ int buildSpawner() {
     return id;
 }
 
+// #211: Drivetrain & Sound drives a car's gearbox only in road vehicles (not boats, aircraft or trains).
+bool drivetrainSupported(uint64_t model) { return roadVehicle(model); }
+
 int buildOptions() {
     // 0.11.0: Vehicle (was Vehicle Options). The two things reached for in a hurry on top, then a page per kind of
     // thing: Auto Drive, what a mod shop changes (Vehicle Modifications: paint, presets, the tracker, nitrous), how it
     // drives (Performance), Vehicle Jump, keeping it in one piece, fuel and keys, the Speedometer. The pages split off
     // keep their rows' remembered values under vehicle_options.
     int id = ui::create("Vehicle", "vehicle_options");
+    const int drivetrain = drive::buildMenu();
     const int speedo = speedometer::buildMenu();
     const int shop = vshop::buildMenu();
     const int wheels = vshop::wheelsMenu();
@@ -1083,12 +1099,16 @@ int buildOptions() {
         .val([] { return vautodrive::active() ? i18n::tr("Driving") : std::string(); })
         .link("Vehicle Modifications", mods, "Custom paint in any color, the game's presets (police and taxi "
               "versions too), the tracker, a police siren and nitrous.")
+        .link("Drivetrain & Sound", drivetrain, "Transmission, launch control, exhaust, controller bindings and tachometer.")
+        .val([] { return i18n::tr(!drive::settings.enabled ? "Off" : drive::settings.mode ? "Automatic" : "Manual"); })
+        .markNew("0.14.0")  // Daniel210191's #211
         .link("Performance", perfM, "Engine power, top speed, grip, Max Performance, a speed boost and a dead stop.")
         .link("Vehicle Jump", jumpM, "The vehicle you drive hops 1-10 m on a key you pick, the same height on a bike or a truck.")
         .link("Protection & Repair", protM, "Indestructible, kept repaired, and fixed tyres.")
         .val([] { return g_god ? i18n::tr("Indestructible") : std::string(); })
         .link("Fuel & Keys", fuelM, "Refuel, Infinite Fuel, and starting any car without the Key Cloner.")
-        .link("Speedometer", speedo, "Your vehicle's speed on screen: units, position, peak speed and an accuracy check.")
+        .link("Speedometer", speedo, "Your vehicle's speed on screen: units, position, peak speed and an accuracy check. Drivetrain & "
+              "Sound's tachometer takes its place while it shows.")
         .val([] { return i18n::tr(speedometer::enabled() ? "On" : "Off"); })
         .action("Delete Current Vehicle", "Removes the vehicle you're in (you're put on foot first).", [] {
             Vehicle v = needVehicle();

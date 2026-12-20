@@ -519,6 +519,17 @@ void mergeStick(SHORT& x, SHORT& y, SHORT nx, SHORT ny) {
 }
 }  // namespace
 
+bool util::onPluginUnload(void (*handler)()) {
+    using Register = void (*)(HMODULE, void (*)());
+    static const Register add = [] {
+        const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+        return vh ? reinterpret_cast<Register>(reinterpret_cast<void*>(GetProcAddress(vh, "unloadHandlerRegister"))) : nullptr;
+    }();
+    if (!add || !handler || !g_module) return false;
+    add(g_module, handler);
+    return true;
+}
+
 bool util::padState(Pad* out) {
     static_assert(sizeof(Pad) == sizeof(XINPUT_GAMEPAD), "Pad has XINPUT_GAMEPAD's layout");
     static GetPadStateFn hook = nullptr;

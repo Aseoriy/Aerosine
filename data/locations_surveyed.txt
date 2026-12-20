@@ -1,0 +1,16 @@
+# Kerosene: the doors of walk-in hotels, from the game's map data (tools/gen_surveyed.py). Do not edit by hand.
+# id | x | y | z (the floor) | heading (degrees, facing the door)
+# Grand Majestic Aparthotel, Tequesta
+L240|-1077.47|-1303.59|2.74|250.0
+# Eden Grove / The Atoll, Ocean Beach
+L21|1941.14|1154.59|4.14|270.0
+# Sunlite Motel, Ocean Beach
+L46|1914.60|414.80|6.14|352.5
+# Big Day Motel, Ambrosia
+L1199|-2787.78|4520.15|22.86|255.0
+# Easy Inn Motel, Port Gellhorn
+L309|-6105.68|4371.84|15.34|250.0
+# Plaza Island Motel, Watson Bay
+L3587|-5141.28|-3120.52|2.78|130.0
+# X Hotel, Vice City
+L565|-1778.33|-512.96|2.99|347.5

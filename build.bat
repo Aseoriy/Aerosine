@@ -4,8 +4,8 @@ rem
 rem   Double-click this file. That's it.
 rem
 rem You need Visual Studio 2022 or newer (Community is free) or the Build Tools, with the
-rem "Desktop development with C++" workload. The ViceHook SDK ships in sdk\vicehook, so nothing
-rem else has to be downloaded. To build against a different ViceHook SDK, set VICEHOOK_SDK to the
+rem "Desktop development with C++" workload. The first build fetches pinned SafetyHook sources.
+rem For offline builds see docs/DEVELOPING.md. To build against a different ViceHook SDK, set VICEHOOK_SDK to the
 rem folder that contains inc\natives.h (and optionally ViceHook.lib).
 rem
 rem   build.bat lab   a developer build with the lab in it (src\lab.cpp: lab.run commands, screenshots, key presses).
@@ -101,7 +101,24 @@ if errorlevel 1 (
 if defined LAB_FLAG (echo Building Aerosine.asi WITH THE DEVELOPER LAB ^(not for release^)...) else echo Building Aerosine.asi...
 rem /Brepro: the same source always builds the same Kerosene.asi, byte for byte (no time stamps), so a build checked
 rem (or sent to an antivirus vendor) before a release is the very file the release ships.
-cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS %LAB_FLAG% /I"%VICEHOOK_SDK%\inc" /Isrc /Fobuild\ src\*.cpp %RES% /link /Brepro /LIBPATH:"%VHLIBDIR%" ViceHook.lib user32.lib gdi32.lib /OUT:build\Aerosine.asi > build\cl.log 2>&1
+rem Drivetrain & Sound (#211): its game callbacks (src\drivetrain\vehicle_audio.cpp) use SafetyHook 0.7.0, which needs
+rem C++23; the rest of Kerosene stays C++17. tools\get_safetyhook.cmd unpacks the pinned, hash-checked release into
+rem build\safetyhook-0.7.0 (downloaded once; put the zip in build\ to build offline). SafetyHook and Zydis are compiled
+rem once into that folder and kept (Zydis.c alone is 12 MB): a new pin is a new folder, so it's compiled again then.
+call tools\get_safetyhook.cmd
+if errorlevel 1 goto fail
+set "SH=build\safetyhook-0.7.0"
+if not exist "%SH%\Zydis.obj" (
+  cl /nologo /TC /O2 /MT /Brepro /w /c /I"%SH%" /Fo"%SH%\Zydis.obj" "%SH%\Zydis.c"
+  if errorlevel 1 goto fail
+)
+if not exist "%SH%\safetyhook.obj" (
+  cl /nologo /std:c++latest /O2 /EHsc /MT /Brepro /utf-8 /c /D_CRT_SECURE_NO_WARNINGS /I"%SH%" /Fo"%SH%\safetyhook.obj" "%SH%\safetyhook.cpp"
+  if errorlevel 1 goto fail
+)
+cl /nologo /std:c++latest /O2 /EHsc /MT /Brepro /utf-8 /c /D_CRT_SECURE_NO_WARNINGS /I"%SH%" /I"%VICEHOOK_SDK%\inc" /Isrc /Fobuild\vehicle_audio.obj src\drivetrain\vehicle_audio.cpp
+if errorlevel 1 goto fail
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS %LAB_FLAG% /I"%VICEHOOK_SDK%\inc" /Isrc /Fobuild\ src\*.cpp "%SH%\safetyhook.obj" "%SH%\Zydis.obj" build\vehicle_audio.obj %RES% /link /Brepro /LIBPATH:"%VHLIBDIR%" ViceHook.lib user32.lib gdi32.lib /OUT:build\Aerosine.asi > build\cl.log 2>&1
 set "CL_ERR=%errorlevel%"
 rem The compiler's output is kept in build\cl.log (what failed, for a report), and shown here as before.
 type build\cl.log

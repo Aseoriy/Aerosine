@@ -2113,11 +2113,45 @@ int connectedFamily() {
 
 void padSeen() { g_padSeen = true; }
 
+// Drivetrain & Sound (#211, Daniel210191): the shift, clutch and range buttons the drivetrain has taken, kept from the
+// game while it holds them. Renewed every frame on the script fiber, so they come back 95 ms after it stops asking (the
+// game's pause menu, leaving the car, Kerosene going away). The menu and the camera modes come first: while the menu is
+// open or a camera mode keeps the pad, this keeps nothing and says so (false: the drivetrain doesn't shift from the pad).
+// For the 0.4 s the menu's keep lasts after it closes, the menu's own buttons (d-pad, A, B) stay kept beside the
+// drivetrain's, so the press that closed the menu still doesn't reach the game (the PR's version replaced them after
+// 110 ms).
+bool drivingMask(unsigned int hide) {
+    static bool owned = false;
+    const ULONGLONG now = GetTickCount64();
+    const bool menuOpen = g_lastKeep && now - g_lastKeep < 110;
+    const bool camera = g_camKeepAt && now - g_camKeepAt < 100;
+    if (!g_filterEnabled || g_stubs.empty() || menuOpen || camera) {
+        owned = false;
+        return false;
+    }
+    if (!hide && !owned) return true;
+    const bool menuTail = g_lastKeep && now - g_lastKeep < 410;  // keepFromGame's until: 400 ms past the last frame
+    for (StubData* d : g_stubs) {
+        d->keep = ~(hide | (menuTail ? kGiNav : 0u));
+        if (hide) {
+            const ULONGLONG until = d->until;
+            d->until = std::max<ULONGLONG>(until, now + 95);
+        } else if (!menuTail) {
+            d->until = 0;
+        }
+    }
+    owned = hide != 0;
+    return true;
+}
+
 void keepFromGame() {
     const ULONGLONG now = GetTickCount64(), until = now + 400;
     g_lastKeep = now;
     if (g_filterEnabled)
-        for (StubData* d : g_stubs) d->until = until;
+        for (StubData* d : g_stubs) {
+            if (!g_camKeepAt) d->keep = ~kGiNav;  // #211: the menu's buttons, not a driving mask left from before it opened
+            d->until = until;
+        }
     if (g_emu) g_emu->block = until;  // the emulated Xbox pad too
 }
 
@@ -2293,6 +2327,7 @@ bool blockKey(int vk) {
     g_simBlocked.push_back(vk);
     return true;
 }
+bool drivingMask(unsigned int) { return false; }
 void shutdown() {}
 }  // namespace pads
 

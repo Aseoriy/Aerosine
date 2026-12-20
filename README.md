@@ -1,4 +1,4 @@
-# Kerosene v0.13.5-alpha
+# Kerosene v0.14.0-alpha
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/eb4a60bf-39e7-4843-a749-6da4acd803c0" alt="Kerosene.gg" width="55%">
@@ -30,6 +30,33 @@ Which download: Kerosene runs on GTA VI 1.0.2.1, the Xbox Series build. Find you
 | **larp** (CNF) and its forks: GIMZZY's build, **larp-amd**, **larp-more-better**, **Nerr**, **MiniXS**, LarpCity, **bandaid**; also **Vodka**, **vodka-rdna** and **SHADDER** | `Kerosene-<version>-larp.zip` from [kerosene.gg/download](https://kerosene.gg/download/) |
 
 Not sure? Download either one and run `install.bat`: it finds your game and tells you if it's the wrong zip.
+
+## New in 0.14.0
+
+- **Drivetrain & Sound** (Vehicle > Drivetrain & Sound, [#211](https://github.com/ACDevkit/Kerosene/pull/211) by
+  [Daniel210191](https://github.com/Daniel210191)): a manual gearbox or a quicker automatic, launch control, traction
+  and stability control, exhaust pops and flames, and a tachometer. All off until you turn it on; the
+  [driving guide](docs/DRIVETRAIN.md) has the controls.
+- **No Restricted Areas** (World > Restricted Areas, EXP, [#290](https://github.com/ACDevkit/Kerosene/pull/290) by
+  [artinMirzay](https://github.com/artinMirzay)): weapons, fighting anyone and car theft around story houses, each on
+  its own switch.
+- **Sprint Indoors** (Player > Movement, [#296](https://github.com/ACDevkit/Kerosene/pull/296) by
+  [Daniel210191](https://github.com/Daniel210191)): run and sprint in shops, rooms and walk-only areas.
+- **Wear Their Look holds after the prison chapter**: no more flickering back to Jason's or Lucia's own face and body,
+  and Revert brings them back as themselves.
+- **Bodyguards** ([#90](https://github.com/ACDevkit/Kerosene/pull/90) by [atatotata](https://github.com/atatotata)):
+  they carry the loadout you pick, follow you again after a fight, work with aim assist, and can go after hostiles,
+  wait at the door while you're inside and climb when stuck.
+- **Auto Drive follows the GPS route** ([#229](https://github.com/ACDevkit/Kerosene/pull/229) by
+  [D-E-N-U](https://github.com/D-E-N-U), [#181](https://github.com/ACDevkit/Kerosene/pull/181) by
+  [chendaleiQ](https://github.com/chendaleiQ)).
+- **Locations land on the street, not the roof**, and walk-in hotels at their door
+  ([#84](https://github.com/ACDevkit/Kerosene/pull/84) by [MaximiliumM](https://github.com/MaximiliumM)).
+- **Super Punch throws on contact** ([#227](https://github.com/ACDevkit/Kerosene/pull/227) by
+  [codeApe-7](https://github.com/codeApe-7)).
+- **Put Clothes Back puts back every piece**, and Wearing Now keeps what you take off to put back
+  ([#83](https://github.com/ACDevkit/Kerosene/pull/83) by [MaximiliumM](https://github.com/MaximiliumM)).
+- **Aim Assist works with the menu open**, and **theme pictures stay still** while you scroll.
 
 ## New in 0.13.5
 
@@ -72,7 +99,7 @@ folder.
 
 ## Features
 
-- **Player:** God Mode, health regeneration, armour, No Ragdoll, No Vehicle Ejection, Run Speed up to 5x, Super Jump (and Explosive Landing), Unlimited Focus,
+- **Player:** God Mode, health regeneration, armour, No Ragdoll, No Vehicle Ejection, Run Speed up to 5x, Sprint Indoors, Super Jump (and Explosive Landing), Unlimited Focus,
   invisibility, wanted level (6 stars, lock), Heat, Criminal Profile, Training Levels and Relationship, Swap Character,
   Noclip, First Person, cash and BuckMe (with locks)
 - **Model Changer:** become any of 2,540 peds in 27 categories (304 animals, with controls to attack, jump, call and fly), Wear Their
@@ -83,12 +110,13 @@ folder.
 - **Weapons:** every weapon in the game (130, from its own item catalog, by category or maker, with the 130 unique variants), Customize Weapons (every part, finish, color and camo, with stats, setups and the game's own builds), Saved Weapons (200, 1:1), No Spread and No Recoil with spread and bloom sliders, infinite ammo, Remove All Ammo, Aim Assist (silent aim), explosive / incendiary rounds, one-hit kills, Loadouts (200 saved, 1:1)
 - **Vehicles:** all 327 models by their real names with each one's own picture from the game, every version and preset (police, taxi, lifeguard, special kits),
   a Mod Shop with every slot and part, Wheels & Tires, Saved Vehicles (1:1, up to 200), Brake Power, repair and
-  performance, custom paint, nitrous, Police Siren, Auto Drive, Grip, Vehicle Jump, fuel and keys, no trackers
+  performance, custom paint, nitrous, Police Siren, Auto Drive, Grip, Vehicle Jump, fuel and keys, no trackers;
+  Drivetrain & Sound: manual gearbox and clutch, launch control, TCS and ESC, exhaust pops and burble, a tachometer
 - **Spawner:** vehicles, peds and bodyguards that follow you and fight for you; Spawn by Hash: any vehicle, ped, object,
   clothing piece, vehicle part, weapon, preset or inventory item by its hash or name (Ctrl+V pastes); Item Spawner: 1,627
   items (every STAKS card, treasure, magazine, book, membership, valuable and story item) into your inventory, Missing Only
 - **Teleport:** waypoint, undo, saved spots, 1,414 named places, coordinates; always lands on the ground
-- **World:** time and every weather type, falling snow (EXP), Fix Game Weather (the game's stuck weather on 1.0.2.1), Clear Area, Reveal Map, traffic and ped density, riots, gravity
+- **World:** time and every weather type, falling snow (EXP), Fix Game Weather (the game's stuck weather on 1.0.2.1), No Restricted Areas (EXP: weapons, shooting or fighting anyone, throwing and car theft where the game won't let you, each on its own switch), Clear Area, Reveal Map, traffic and ped density, riots, gravity
 - **Director tools:** freecam, Ghost Observer, Clean Recording Mode, slow motion, speedometer, ESP and minimap blips,
   1,424 animations, NPC Inspector
 - **Spooner:** place, drag, rotate, freeze and attach objects, vehicles and peds from a free camera (Spooner Mode has
@@ -157,8 +185,9 @@ reasons: [docs/KNOWN-LIMITS.md](docs/KNOWN-LIMITS.md).
 Install Visual Studio 2022+ (or the Build Tools) with **Desktop development with C++** and double-click `build.bat`: it
 writes `build\Kerosene.asi` (the ViceHook SDK ships in `sdk\vicehook`). `release.bat` makes the two zips and their
 SHA-256 list in `dist\`. On Linux or macOS, `make` builds the same `Kerosene.asi` with clang-cl and
-[xwin](https://github.com/Jake-Shadle/xwin) (saucecode's #118). Details, the code layout and the research notes:
-[docs/DEVELOPING.md](docs/DEVELOPING.md).
+[xwin](https://github.com/Jake-Shadle/xwin) (saucecode's #118). The first build downloads the pinned SafetyHook 0.7.0
+source zip that Drivetrain & Sound's game callbacks use (hash-checked; put it in `build\` to build offline). Details,
+the code layout and the research notes: [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Credits
 
@@ -168,7 +197,11 @@ SHA-256 list in `dist\`. On Linux or macOS, `make` builds the same `Kerosene.asi
   tool. [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs) by Ahmet Dedeler (MIT OR Apache-2.0): Vehicle
   Pictures' reader of the game's texture store (`src/ttpf.cpp` is a C++ port), with Microsoft's
   [silicon-rans](https://github.com/microsoft/silicon-rans) (MIT) rANS tables. [GTA VI Landmarks Data](https://map.gtadb.org) (CC BY 4.0) by gtadb.org and contributors: the positions in
-  `locations.txt` (reformatted, regions and categories added).
+  `locations.txt` (reformatted, regions and categories added). [SafetyHook](https://github.com/cursey/safetyhook) by
+  cursey (BSL-1.0), with [Zydis](https://github.com/zyantific/zydis) and [Zycore](https://github.com/zyantific/zycore-c)
+  (MIT): Drivetrain & Sound's game callbacks. [VIper Manual Transmission](https://github.com/viper-mods/mod-manual-transmission)
+  by viper-community (GPL-3.0-or-later): the research Drivetrain & Sound's gearbox, clutch, truck equipment and exhaust
+  build on (no code of it is in Kerosene); it credits bobinson for the request, tuning and playtesting.
 - Everyone who sent code, research, translations and reports, and the research Kerosene builds on:
   **[docs/CREDITS.md](docs/CREDITS.md)**. Thank you.
 

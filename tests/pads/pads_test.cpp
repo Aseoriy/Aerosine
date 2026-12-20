@@ -154,6 +154,34 @@ int main(int argc, char** argv) {
     CHECK(padNow() == (0xFFFFu & ~0x3CCu), "menu open: d-pad, A and B left out, the rest kept");
     Sleep(450);
     CHECK(padNow() == 0xFFFF, "0.4 s after the last frame: every button again (Kerosene stopped)");
+
+    // ---- Drivetrain & Sound's buttons (#211): pads::drivingMask beside the menu and the camera modes ------------
+    printf("-- drivetrain buttons\n");
+    {
+        const uint32_t rb = 0x800, lb = 0x400, nav = 0x3CC;  // GameInput's RB, LB; the menu's d-pad, A and B
+        CHECK(pads::drivingMask(rb) && padNow() == (0xFFFFu & ~rb), "drivetrain: RB kept from the game while it holds it");
+        Sleep(130);
+        CHECK(padNow() == 0xFFFF, "drivetrain: RB back by itself 95 ms after it stops asking (pause menu, Kerosene gone)");
+        CHECK(pads::drivingMask(rb) && pads::drivingMask(0) && padNow() == 0xFFFF, "drivetrain: let go at once when it asks for nothing");
+        pads::drivingMask(rb);
+        pads::keepFromGame();
+        CHECK(!pads::drivingMask(rb) && padNow() == (0xFFFFu & ~nav),
+              "menu open: the menu's buttons only, the drivetrain gets none (it doesn't shift from the pad)");
+        Sleep(150);  // the menu closed 0.15 s ago: its keep lasts 0.4 s
+        CHECK(pads::drivingMask(lb) && padNow() == (0xFFFFu & ~(nav | lb)),
+              "0.15 s after the menu closed: its d-pad, A and B still kept, beside the drivetrain's LB");
+        Sleep(300);
+        pads::drivingMask(lb);
+        CHECK(padNow() == (0xFFFFu & ~lb), "past the menu's 0.4 s: only the drivetrain's LB");
+        pads::drivingMask(0);
+        CHECK(padNow() == 0xFFFF, "drivetrain lets go: every button");
+        pads::keepCameraPad(false);
+        CHECK(!pads::drivingMask(rb) && padNow() == 0, "a camera mode keeps the whole pad: the drivetrain keeps nothing of its own");
+        Sleep(450);
+        pads::g_camKeepAt = 0;  // as tick() does once no camera mode asks
+        for (pads::StubData* d : pads::g_stubs) d->keep = ~pads::kGiNav;
+        CHECK(padNow() == 0xFFFF, "camera mode over: every button");
+    }
     // A second Kerosene (hot reload) finds the stub and shares it instead of stacking another.
     void* before = g_readingVtbl[22];
     pads::g_stubs.clear();

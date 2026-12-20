@@ -116,12 +116,29 @@ void transformTick(double now);               // UI fiber, every frame: visibili
 
 bool deleteEntity(Entity& e);                 // mission entity + DELETE_*; true if it is gone
 bool spawnedByKerosene(const Entity& e);      // made by createPed / createVehicle this session (World's Clear Area clears these)
+bool streetEntity(const Entity& e);           // the street's own (population types 1-5) or Kerosene's: not a mission's or a scene's
 bool createVehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out);  // worker fiber only (waits)
 bool createPed(uint64_t key, Vector3 pos, float heading, Ped* out);          // worker fiber only (waits)
 bool createHelperPed(uint64_t key, Vector3 pos, float heading, Ped* out);    // the same, addons not told (a ped Kerosene uses and deletes)
 bool createObject(uint64_t key, Vector3 pos, Object* out);                    // worker fiber only (waits); 0.12.0, Spawn by Hash
 bool groundZ(Vector3 at, float* z);
-Entity aimedEntity();                          // what the player is free-aiming at
+// What the last aimedPed() probe saw. `how` is the winner: 0 none, 1 free-aim, 2 lock-on, 3 cone.
+struct AimInfo {
+    BOOL free = FALSE;
+    Entity freePed;
+    BOOL lock = FALSE;
+    Entity lockPed;
+    BOOL cone = FALSE;
+    Entity conePed;
+    Entity nearestPed;
+    float nearestDist = 60.f;                  // metres from the camera; cone range until a nearest ped is seen
+    float nearestAngle = 0.f;                  // degrees from the camera's forward direction
+    Entity ped;                                // the first valid ped in the chain
+    int how = 0;
+};
+Entity aimedEntity();                          // what the player is free-aiming at (any entity)
+Entity aimedPed(int* how, bool cone);          // a ped: free aim, then lock-on, then (cone) a narrow cone; #90
+const AimInfo& lastAim();                      // diagnostics from the last aimedPed() probe
 void trackAim(double now);                     // every frame: remembers the last live ped you aimed at
 Ped recentAimedPed(double maxAge);             // the ped you're aiming at, or aimed at within maxAge seconds
 std::vector<Ped> nearbyPeds(float radius, int max);
@@ -177,10 +194,13 @@ struct State {
     float jumpHeight = 5.0f;                      // metres a super jump reaches
     bool explosiveLanding = false;                // a super jump lands with a blast, bigger the higher it's set (0.12.1, #138)
     float runSpeed = 1.0f;
+    bool indoorSprint = false;
     int wanted = 0;
 };
+void initIndoorSprint(HMODULE module);
 void runBoost(const Ped& p, float mult, float dt);  // Run Speed, every frame (dt: seconds since the last call)
 State& state();
+bool isRidingBike(const Ped& p);  // includes bikes recognized by model when the native misses a seat
 void applyOffs(const State& before);  // switch off, once, what was on in `before` but is off now
 bool walletRecord(uint64_t guid[2], uint32_t* qty);  // story wallet (read only): its GUID and the cash it holds
 int buildMenu(int wardrobeM, int modelChangerM, int animsM);  // the Player page; the other three are built first and linked from it
@@ -413,6 +433,7 @@ void spawnWith(uint64_t key, const std::string& label, const std::string& setup,
 uint32_t presetOf(const Vehicle& v);  // the preset Kerosene put on a vehicle (0: none it knows of)
 void spawnKey(uint64_t key, const std::string& label);  // Spawn by Hash (0.12.0): as the Spawner spawns (its rules)
 float baseHeight(const Entity& v);  // its origin's height above its wheels' base (the model's own size; 1 m when unknown)
+void bodyBounds(const Vehicle& v, Vector3& lo, Vector3& hi);  // cached model-space box, typical car on failure
 }  // namespace vehicles
 namespace peds {
 int buildMenu();      // Player > Model Changer (0.11.0; the Peds page before)
@@ -486,6 +507,8 @@ void pieceOn(const Ped& p, const metaped::Worn& piece);       // a piece put on 
 void pieceOff(const Ped& p, uint32_t item);                   // a piece taken off p (one put on over the look, or the look's own)
 bool customized();                                            // the lead you are wears a look you changed
 bool lookOn(const Ped& p);                                    // lead p wears a look (0.13.1)
+void recordBack(int w);                                       // 0.14.0: lead w's own head and body written back into what the game keeps for them (worker fiber)
+bool recordHolds(const Ped& p);                               // 0.14.0: what the game keeps for lead p still holds a look
 bool bake(const Ped& p);                    // worker fiber: a change to the look's clothes was made: the look built again as a whole (false: it didn't hold, the look is back as it was)
 bool applying();                                              // the look is being put on now
 void resetLook();                                             // your changes dropped, the look on again as the game makes it (a job)
@@ -515,6 +538,8 @@ namespace weather   { void addItems(int menu); void apply(int i); bool applyName
 namespace weatherfix { void addItems(int timeMenu); void tick(double now); bool on(); void logState(); void letGoNow(); void shutdown();
                        void testUseImage(void* base); void holdSeason(int rank);
                        int missionNow(); }  // 0.13.1: 1 a mission or activity runs, 0 none, -1 can't tell (not 1.0.2.1)
+// No Restricted Areas (World > Restricted Areas, EXP): the neighbourhood's limits on you lifted (src/restricted.cpp)
+namespace restricted { void addItems(int worldMenu); void tick(double now); void off(); void shutdown(bool processExit); }
 namespace world     { int buildWorld(int timeM); int buildTime(); int buildMission(); void tick(double now); void reset(); void labArea(float r, uint32_t flags); }
 namespace freecam {
 int buildMenu();
@@ -601,11 +626,14 @@ struct Request {
     float headingRad = 0.f;
     bool remember = true;       // Undo Last Teleport comes back to where you were
     bool quiet = false;         // no "Teleported to" notification (the log line is still written)
+    bool onSurface = false;     // Exact: to.z is a floor (a hotel's door, #84): the mover's own height above it is added
+    bool street = false;        // Ground: a roof gives way to the street beside the building (a Locations place's pin, #84)
+    bool streetBelow = false;   // street: a walkable roof (the safe spot is on it) is asked again from below; not on hills
 };
 struct Result {
     bool ok = false;     // landed (false: nothing solid there, you were put back where you started)
     bool water = false;  // on a water surface
-    float ground = 0.f;  // the ground found (Exact: the spot's height)
+    float ground = 0.f;  // the ground stood on (Exact: the spot's height; a roof that gave way: the street)
     float z = 0.f;       // where the entity was put
     int ms = 0;          // how long finding the ground took
 };
@@ -692,6 +720,9 @@ namespace weapons  {
 int buildMenu();
 std::vector<uint32_t> carriedList(const Ped& p);  // the weapons on p's body (what its wheel shows)
 bool giveTo(const Ped& p, uint32_t weapon);        // worker fiber: one weapon onto p's body (no swap, nothing thrown)
+bool longGun(uint32_t weapon);                     // carried as a long gun (rifle, shotgun, SMG...), not a handgun
+bool equip(const Ped& p, uint32_t weapon);         // worker fiber: into p's hands, waiting until it's there (false: it isn't)
+bool clearGuns(const Ped& p);                      // worker fiber: every gun on p's body taken off (no drops); false: some stayed
 void tick(double now);
 std::string inventory(const Ped& p);
 void testImpact(int mode);

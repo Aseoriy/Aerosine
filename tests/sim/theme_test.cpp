@@ -561,6 +561,33 @@ void styleTest(WsHarness& h) {
         h.check(left, "banner_image_fit = left: at the banner's left edge");
         h.check(count(d, 'M') >= 2 && count(d, 'M') == count(d, 'E'), "every mask is closed");
     }
+
+    // 5. A picture behind the whole menu stays still while you scroll (0.14.0): the description box keeps the height of the page's
+    // longest description, so the menu (and its picture) doesn't grow and shrink with each row's line count.
+    writeFile(dir + "whole_menu.ini", "name = Whole Menu Picture\nmenu_image = test_banner.png\n");
+    ui::reloadThemes();
+    ui::settings.accent = ui::themeByFile("whole_menu.ini");
+    h.frames(4);
+    for (int i = 0; i < 12 && h.title() != "Main Menu"; ++i) { h.tap(VK_BACK); h.frames(2); }
+    {
+        std::set<std::string> places;  // where the menu's picture is drawn, row by row
+        int rows = 0;
+        for (int i = 0; i < 14; ++i, ++rows) {
+            h.frames(3);
+            const std::string name = "theme_wholemenu_row" + std::to_string(i);
+            h.shot(name);
+            for (const auto& l : drawing(name)) {
+                char path[512];
+                float x, y, w, hh, o;
+                if (l.empty() || l[0] != 'I' || sscanf(l.c_str(), "I %511s %f %f %f %f %f", path, &x, &y, &w, &hh, &o) != 6) continue;
+                if (std::string(path).find("test_banner.png") == std::string::npos) continue;
+                places.insert(util::fmt("%.4f %.4f %.4f %.4f", x, y, w, hh));
+                break;  // the first one: the picture behind the whole menu
+            }
+            h.tap(VK_DOWN);
+        }
+        h.check(places.size() == 1, util::fmt("menu_image stays in one place while scrolling %d rows (%zu places)", rows, places.size()));
+    }
 }
 
 }  // namespace
@@ -835,7 +862,16 @@ void effectsTest(WsHarness& h) {
     h.shot("fx_bubbles");
     {
         const auto d = drawing("fx_bubbles");
-        h.check(colourCount(d, 'P', "2266ff") >= 12, util::fmt("particles = bubbles over the menu: round (polygons), 12 of them (%d)", colourCount(d, 'P', "2266ff")));
+        // A bubble right at the top or bottom edge has faded to nothing on that frame (edge()): it's drawn again a few
+        // frames on. Two moments apart, so the count doesn't hang on where the clock stands (0.14.0's earlier theme
+        // checks moved it onto such a frame: 11).
+        int bubbles = colourCount(d, 'P', "2266ff");
+        if (bubbles < 12) {
+            h.frames(4);
+            h.shot("fx_bubbles2");
+            bubbles = std::max(bubbles, colourCount(drawing("fx_bubbles2"), 'P', "2266ff"));
+        }
+        h.check(bubbles >= 12, util::fmt("particles = bubbles over the menu: round (polygons), 12 of them (%d)", bubbles));
         h.check(ui::themeValue("animation_fps") == "10", "animation_fps = 10 is read");
     }
     // On a 10-a-second clock the bubbles stand still between steps: two frames 1/60 s apart draw the same.

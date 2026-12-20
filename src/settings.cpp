@@ -7,6 +7,7 @@
 #include "aero_filter.h"
 #include "aero_filter_kits.h"
 #include "aero_road.h"
+#include "drivetrain.h"
 
 extern bool g_unloaded;  // main.cpp
 
@@ -523,6 +524,7 @@ int buildMenu() {
             sandbox::reset();
             visuals::reset();
             npc::reset();
+            drive::off();
             vautodrive::reset();
             aimassist::off();
             bodyshape::off();
@@ -584,6 +586,7 @@ int buildMenu() {
             sandbox::reset();
             visuals::reset();
             npc::reset();
+            drive::off();
             vautodrive::reset();
             aimassist::off();
             util::notify("All Aerosine effects off");

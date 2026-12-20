@@ -5,7 +5,10 @@ their licences, are in the [README](../README.md#credits) and `release\THIRD-PAR
 each one is in.
 
 - Code and pull requests: [D-E-N-U](https://github.com/D-E-N-U) (#159, Wardrobe: Preview and Keep In Save: the game's
-  outfit calls that keep a look for the save, and the copy of everything a ped wears that Wear Their Look's clothes use),
+  outfit calls that keep a look for the save, and the copy of everything a ped wears that Wear Their Look's clothes use;
+  #229, Auto Drive along the GPS route: the driving flag the game's own auto drive uses),
+  [chendaleiQ](https://github.com/chendaleiQ) (#181, Auto Drive along the GPS route: the recovery when the route doesn't
+  take the car closer, and the drive loop's checks after backing out and on a style change),
   [xuanwoa](https://github.com/xuanwoa) (#15, the translation system and Chinese),
   [ReSerendipity](https://github.com/ReSerendipity) (#189, the Chinese for everything 0.12.0 added; #223, the game's
   purchase transaction for adding items, which the Item Spawner gives through),
@@ -24,13 +27,24 @@ each one is in.
   #114: Heat during a chase; #133: the game's part lists behind the Mod Shop; #121: Ctrl+V pastes; #174: the Sandbox; #138: Super Jump's Explosive Landing; #120: Remove All Ammo through the ammo records; #242: No Spread and No Recoil, their translations and the recoil research;
   #236: the purchase transaction filling the pockets slot, the proof the Item Spawner needed; #200 and #202: a menu
   search and text boxes that keep deleting while Backspace is held, the same ideas as Search All's and the text boxes'),
-  [Daniel210191](https://github.com/Daniel210191) (#134, Training Levels),
+  [Daniel210191](https://github.com/Daniel210191) (#134, Training Levels; #296, Sprint Indoors: the game's own outdoor
+  movement and speed in rooms and walk-only areas; #211, Drivetrain & Sound: the manual gearbox and
+  clutch, the quicker automatic, launch control, traction and stability control, exhaust pops, burble, flames and turbo
+  spool from the car's own sounds, the tachometer with its gauges and performance timers, and its 22 tests),
+  [artinMirzay](https://github.com/artinMirzay) (#290, No Restricted Areas: weapons, shooting and fighting anyone,
+  throwing and car theft where the game won't let you, each on its own switch, and muting the peds it lets you hurt),
+  [atatotata](https://github.com/atatotata) (#90, Bodyguards: following after a fight, the aimed orders with aim assist,
+  Ped ESP auto-attack, pursuit, Formation Spacing, When You Go Inside, Climb & Vault and the weapon loadouts),
   [TRYINGTHINGSYO](https://github.com/TRYINGTHINGSYO) (#161, No Vehicle Ejection) and [menger288](https://github.com/menger288)
   (#107, the same idea first),
   [realKarasu](https://github.com/realKarasu) (#98, BuckMe paid in through the game's own transaction) and
   [AC-Storm-YT](https://github.com/AC-Storm-YT) (#125, the same transaction's call details; reported in #53 by
   [fulltunn101](https://github.com/fulltunn101), with Dantasstic's report and Nihtmaere's Kerosene-VN notes),
-  [codeApe-7](https://github.com/codeApe-7) (#160, max health and stamina and the reward per training level),
+  [MaximiliumM](https://github.com/MaximiliumM) (#83, Wearing Now's Off rows and Put Clothes Back after Take Off
+  Everything; #84, Locations on the street beside a building instead of its roof, and the walk-in hotels' doors from
+  the game's map data),
+  [codeApe-7](https://github.com/codeApe-7) (#160, max health and stamina and the reward per training level; #227, Super Punch on contact,
+  grapples left to the game and vehicle hits from any side),
   [fraustiz](https://github.com/fraustiz) (#128, Full Upgrade and the part lists' method),
   [SixEyedVixen](https://github.com/SixEyedVixen) (#68, health regeneration and armour),
   [nathanielpj90-ctrl](https://github.com/nathanielpj90-ctrl) (#116, #117: the Wear Their Look stutter's diagnosis and first fix,
@@ -87,7 +101,7 @@ each one is in.
   (GPL-3.0-or-later, used with permission; KLVS and Z-ROX's research) for Body Shape; SixNG by holdmysocks (body-control
   names); the [Protagonist Swap Mod](https://github.com/Sweet-Victory/protagonist-swap-mod) by Sweet-Victory;
   VISE by
-  letilav0 and [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) (MIT); [VIper](https://github.com/viper-community/viper);
+  letilav0 and [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) (MIT); [VIper](https://github.com/viper-community/viper), and viper-community's [VIper Manual Transmission](https://github.com/viper-mods/mod-manual-transmission) (GPL-3.0-or-later; bobinson's request, tuning and playtesting) behind Drivetrain & Sound's gearbox, clutch and exhaust (#211);
   [DurtyFree's GTA VI data dumps](https://github.com/DurtyFree/gta-vi-data-dumps) (also the check that all 327 vehicles are listed,
   the ped categories, and the field names that opened up the game's weapon data for Game Builds and About This Weapon);
   worldsmith by worldsmithh (also the idea of switching
@@ -95,6 +109,8 @@ each one is in.
   for Fix Game Weather, [lowbit's ps5-gta6-weather](https://github.com/lowbit/ps5-gta6-weather) (GPL-3.0), VI-Patch by
   ZiZc3, TaPiOn- and idarius (the story points of each season), [larp-weather-fix](https://github.com/sov87/larp-weather-fix)
   by sov87 / maxdoorman (GPL-3.0-or-later) and larp's own weather fix;
+  for No Restricted Areas (#290), [bbc-mods](https://github.com/fxceless/bbc-mods) by fxceless (GPL-3.0, its Classic
+  Mode's findings);
   [first-person-native](https://github.com/ChuangHoward902/first-person-native) (MIT); [openrage](https://github.com/ragetools/openrage)
   (MIT); [oakboat/gta6master](https://github.com/oakboat/gta6master) (MIT); and the emulators' own sources (LarpCity,
   larp-amd, MiniXS, Vodka, larp-dilih, foxhound, kilo-nvidia, darner, Ocean Drive).

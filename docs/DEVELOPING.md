@@ -21,10 +21,11 @@ How Kerosene is built and where its data comes from. For install and use, see th
 | `scenarios.txt` | `Label|0xHASH` for NPC scenarios |
 | `settings.ini` | menu position, colours, hotkeys (`menu_key`, `clean_key`, `ghost_key`, `noclip_key`, `first_person_key`, `spooner_key`; the Spooner's own `spooner_*` settings), First Person in vehicles (`first_person_vehicles`), Christmas snow on / off (`snow2`: Snow, off by default since 0.11.1, when it was `snow`), noclip speed and transparency, the selected theme (`theme_file`), speedometer (`speedo_*`), Visuals (`vis_*`), experimental lock, the freecam camera hash once found, and the pads (0.10.2): `pad_game_filter=0` (the game's GameInput isn't filtered while the menu is open) , `pad_emulation=0` (a pad the layer doesn't read isn't shown to it as an Xbox pad; `=2`, 0.11.0: shown even when the layer's program has its own reader for that kind) and `menu_keys_only=0` (the open menu keeps the whole keyboard from the game, not only its own keys), `keyboard_driving=0` (W and S aren't added as the throttle and brake in the driver's seat), and Remember Options (0.11.0): `remember_options=0` switches it off (on when missing), and each remembered row is `remember.<page>.<row>=<value>` (the page's title image id or English title, the row's English label; a list as `index\|option text`), Key Bindings (0.11.0, Gamen0ut's #109): `keybind.N=<[Ctrl+][Alt+][Shift+]key or none>\|<pad combo or none>\|<when: 0 always, 1 on foot, 2 in a vehicle>\|<keep from game 0/1>\|<page id name>\|<row's English label>\|<page's English title>` (#109's `key\|when\|keep\|title\|row` is read too), hotkeys set to no key as `none` (0.11.0, Esc on the row; never `menu_key`), `perf_log=1` (0.11.1: every per-frame step timed, the slowest written to ViceHook.log every 10 s as `perf:` lines, and ViceHook 0.3.4's own timings switched on through `setPerfLog`), `sdl3_note=1` (0.11.1, #108: the one notification that `SDL3.dll` in the layer's folder keeps a PlayStation pad's adaptive triggers off was shown), and `reload_plugins_pad` (Reload Plugins' pad combo; its key is ViceHook's, in `ViceHook.ini` beside `ViceHook.dll`: `[keys] reload_key=Insert`, `console_key=`, a key name, `0x2D` or `none`); 0.13.5: the Workshop's `workshop_*`, HUD widgets' `hud_enabled`, `hud_scale` and `hud_widget.<addon>.<widget>=on,anchor,x,y,scale,opacity,menu,clean` (only widgets the player moved), addons' hotkeys `addon_hotkey.<addon>.<hotkey>=<[Ctrl+][Alt+][Shift+]key or none>\|<pad combo or none>` (only ones the player changed), and Addon Settings' `addon_max_huds`, `addon_max_textures`, `addon_max_hotkeys` |
 | `banner.png` | header logo; `titles\<menu>.png` (1024x128, transparent) adds per-menu title art. `pricedown\` holds the heading letters |
-| `outfits.ini` | saved Wardrobe outfits: `jason_N` / `lucia_N` = worn item ids (hex) and `live:ID` for live-look pieces; `slot.N` = `<model name>|<outfit>`, ten outfits of any model: `look:N` (its character look), `LO:HI` piece keys, `-ID` look pieces not worn, `?ID` pieces that can't be saved (0.10.0; `model.<model name>_N` entries from earlier 0.10.0 builds move into free slots); 0.11.0: after either kind, `=item:category[:key lo:key hi:gender]` for every piece worn when it was saved (put back 1:1), `wear:<model>:<look>` on a story outfit saved in Wear Their Look; `count.slots` / `count.jason` / `count.lucia`: how many slots each list has (15 at first, Add More Slots adds 5) |
+| `outfits.ini` | saved Wardrobe outfits: `jason_N` / `lucia_N` = worn item ids (hex) and `live:ID` for live-look pieces; `slot.N` = `<model name>|<outfit>`, ten outfits of any model: `look:N` (its character look), `LO:HI` piece keys, `-ID` look pieces not worn, `?ID` pieces that can't be saved (0.10.0; `model.<model name>_N` entries from earlier 0.10.0 builds move into free slots); 0.11.0: after either kind, `=item:category[:key lo:key hi:gender]` for every piece worn when it was saved (put back 1:1), `wear:<model>:<look>` on a story outfit saved in Wear Their Look; `count.slots` / `count.jason` / `count.lucia`: how many slots each list has (15 at first, Add More Slots adds 5); 0.14.0 (#83): `jason_undressed` / `lucia_undressed` = what they wore at Take Off Everything, as a story outfit (Put Clothes Back wears it, then it's removed), and `jason_wearing_off` / `lucia_wearing_off` = the `=item:category[:key]` pieces taken off in Wearing Now (its Off rows) |
 | `bodyshape.ini` | Body Shape (0.10.0): `jason.` / `lucia.` + `body.<control>`, `size`, `face.<slider>`, `fit.<slider>`, `bounce.<slider>` (percent, or cm for fit), `stand=0` when Stand Straight When Taller is off, and each character's own values (`base.<control id>`, `own_size`), read once; only what differs from the start is written |
 | `locations.txt` | the 1,414 named places of Locations (region, district, category, flags); add your own lines |
 | `locations_fixes.txt` | exact spots saved with Locations > Fix Last Location (they also calibrate the rest) |
+| `locations_surveyed.txt` | (0.14.0, #84) `id \| x \| y \| z \| heading`: a walk-in hotel's street door from the game's map data, z the floor, heading in degrees facing the door; written by `tools/gen_surveyed.py` from a survey JSON; a fix for the same place wins, and they don't calibrate the map |
 | `themes\*.ini` | custom themes (colours, sizes, PNG images, frame, effects); see `themes\README.txt` |
 | `locales\*.ini` | translations (0.10.0, by xuanwoa): `zh-CN.ini` is Simplified Chinese, `en-US.ini` the English key list translators work from; see [TRANSLATING.md](TRANSLATING.md) |
 | `look_items.ini` | the pieces of each look of a model, learned by Saved NPCs (0.10.1): `<model key hex>.<look> = item,item,...`; delete it to learn them again |
@@ -122,8 +123,9 @@ records laid out in test memory as the game has them (`ammo::setTestMemory`). `K
 game that lets you out of the car late, or never (0.11.1, #112). Controllers (`src/pads.cpp`) are tested
 without the game on Windows by `tests\pads\run-pads-test.cmd` (`live` shows what Kerosene reads from your pads);
 `tools\get_sdl3.cmd` puts the pinned SDL 3 in `build\sdl3\` for the larp zip. `KEROSENE_SIM_TP=1` runs the teleports (`teleport.cpp`) against simulated
-terrain (hills, a river, the sea, a place off the map) and collision that only streams in around the player: every
-place in `locations.txt` has to land and hold. In game, `tpcheck nature` in `lab.run` does the same for real and logs
+terrain (hills, a river, the sea, a place off the map, 0.14.0: buildings with roofs, a road beside them, navigation
+data that streams in late) and collision that only streams in around the player: every place in `locations.txt` has to
+land and hold. In game, `tpcheck nature` in `lab.run` does the same for real and logs
 each place to ViceHook.log.
 
 `Menu::markNew("0.11.1")` tags a row or page NEW. A tag shows for its whole release series up to this build (0.11.0's and 0.11.1's rows in 0.11.1, never 0.10.x's or a later one's), until it's seen; what's seen is kept in `settings.ini` (`new_seen=`, by series, so it carries over from one 0.11.x to the next), and Mark All as Seen covers each version on its own. `perf_log=1` in `settings.ini` times every per-frame step (`PERF(name, call)` in `main.cpp`) and logs the slowest every 10 s as `perf:` lines in ViceHook.log (0.11.1).
@@ -134,6 +136,29 @@ folders). Two rules keep them working on every PC: a path goes to a CALL as `"%%
 doubles every `^` in its text, so a folder like `C:\Games^1` would break; a FOR variable or `%1` goes into a variable
 first), and PowerShell is called with `-NoProfile -NonInteractive -Command` only, never `-ExecutionPolicy Bypass`
 (`release.bat` refuses it: antivirus engines flag it, and it does nothing for `-Command`).
+
+## Vehicle audio dependency (Drivetrain & Sound, #211)
+
+The Windows build links [SafetyHook 0.7.0](https://github.com/cursey/safetyhook/releases/tag/v0.7.0)
+and its bundled Zydis and Zycore into the ASI. Only the audio translation unit and SafetyHook use the latest
+MSVC language mode. The rest of the trainer still builds as C++17.
+
+For an offline build, put [the pinned source zip](https://github.com/cursey/safetyhook/releases/download/v0.7.0/safetyhook-amalgamated-zydis.zip)
+in `build\safetyhook-amalgamated-zydis.zip` before running `build.bat`. Otherwise the build
+downloads it once. `tools\get_safetyhook.cmd` verifies the archive's SHA-256 before unpacking it into
+`build\safetyhook-0.7.0`; a mismatched file stops the build. SafetyHook and Zydis are compiled once into that folder and
+kept, so a rebuild only compiles `src\drivetrain\vehicle_audio.cpp` with them (a new pin is a new folder). The simulator uses stand-ins for vehicle data and audio.
+
+The Makefile builds the same audio module when the Microsoft C++ headers include `<expected>` (C++23).
+Use Python 3 and recent Visual Studio 2022 headers for full audio. The Makefile accepts the same local
+archive or a path supplied with `SH_ZIP=...` and verifies it against the Windows pin. With VS 2019 headers
+or `make AUDIO=0`, it prints a notice and builds the driving controls and HUD without the vehicle
+audio and wheel callbacks. Custom exhaust sounds, smoke, TCS, ESC and wheel telemetry require the full
+build. The normal game sound remains available. Checked on 2026-12-18: xwin 0.10.0 downloads Visual Studio 2022's
+headers (MSVC 14.4x, SDK 10.0.26100) without `--manifest-version 16`, and clang 18 builds the full Kerosene.asi with
+them given `make EXTRA_CXXFLAGS=-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH` (those headers ask for clang 19).
+
+See [Drivetrain & Sound](DRIVETRAIN.md) for vehicle support, settings and a test procedure.
 
 ## Research notes (what this build relies on)
 
@@ -153,6 +178,10 @@ first), and PowerShell is called with `-NoProfile -NonInteractive -Command` only
   a DLL as remote-control malware for, so `release.bat` refuses a `Kerosene.asi` that imports `SendInput`, `PrintWindow`
   or `StretchBlt`. Never share a lab build. Use `lab::` code only from `lab.cpp` (main.cpp's `lab::tick` call stays: in
   a build without the lab it's the one-time check above).
+- Wear Their Look (0.14.0): a lab build also logs every look's head, body and hair every 0.1 s for 12 s after it lands
+  (`wear look [lab]` lines), what its record holds against what landed, and every put-back: send that log when a look
+  won't hold. `/DKEROSENE_NO_LOOK_RECORD` builds without writing looks into the outfits the game keeps (0.13.5's
+  behaviour).
 - Version info (0.12.0): `src/Kerosene.rc` gives `Kerosene.asi` a publisher, product, version, license and source link
   (Properties > Details), all from `src/version.h`: bump the version there and nothing else. `build.bat` compiles it
   with the Windows SDK's `rc.exe` and links `build\Kerosene.res` in (without `rc.exe` it still builds, with a warning,
@@ -165,9 +194,9 @@ first), and PowerShell is called with `-NoProfile -NonInteractive -Command` only
   To have Explorer show it for `.asi` on your own PC, double-click `tools/show_asi_version_info.reg` (admin; it points
   `.asi` at Windows' own version reader, as Microsoft documents for other extensions). It's never shipped or run by the installer.
 - ViceHook (0.13.5): Kerosene builds against ViceHook's official release and ships it as built from
-  `ACDevkit/vicehook` `larp-support`, which is upstream's release tag merged and nothing else in its code (0.13.5: ViceHook 0.15.0
-  at bed5c23, tagged `kerosene-vicehook-0.15.0` by the release script; `build_and_publish_vicehook.cmd` there builds it
-  into `build\`). `update_vicehook.cmd`
+  `ACDevkit/vicehook` `larp-support`, which is upstream's release tag merged and nothing else in its code (0.14.0: ViceHook 0.20.0
+  at 9e98fa5, tagged `kerosene-vicehook-0.20.0` by the release script; `release_0.14.0_vicehook.cmd` moved the fork and built it,
+  and `build_and_publish_vicehook.cmd` in the ViceHook folder builds it into `build\` after that). `update_vicehook.cmd`
   takes the newest (or `tag vX.Y.Z`): ViceHook.dll and the loader into `build\` (where `test_build.cmd` and
   `release.bat` take them from, the old ones in `build\backup`), each zip checked against the release's SHA-256 and
   ViceHook.dll against its `vicehook-bundle.json`; the SDK's headers, LICENSE and NOTICE.md into `sdk\vicehook`, with

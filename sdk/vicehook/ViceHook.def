@@ -1,4 +1,4 @@
-; ViceHook exports, from sdk/inc/main.h of ViceHook 0.15.0 (the official release, https://github.com/0x000NULL/vicehook),
+; ViceHook exports, from sdk/inc/main.h of ViceHook 0.20.0 (the official release, https://github.com/0x000NULL/vicehook),
 ; for building Kerosene without a ViceHook build of your own. build.bat (lib.exe) and the Makefile (llvm-lib) turn
 ; this into ViceHook.lib. Written by update_vicehook.cmd.
 LIBRARY ViceHook.dll
@@ -39,6 +39,23 @@ EXPORTS
     getTextWidthFont
     getImageInfo
     drawImageFrame
+    drawImagePart
+    gameAtlas
+    gameAtlasError
+    gameAtlasFont
+    gameAtlasGlyph
+    gameAtlasIcon
+    gameAtlasIconName
+    gameAtlasAt
+    gameAtlasAtError
+    gameAtlasAtGlyph
+    gameAtlasAtIcon
+    gameAtlasSdf
+    gameAtlasSdfError
+    gameAtlasSdfGlyph
+    drawImagePartSdf
+    pedBoneRotationSet
+    pedBoneRotationClear
     spawnObject
     spawnVehicle
     spawnPed
@@ -51,8 +68,20 @@ EXPORTS
     mapMarkerColour
     mapMarkerScale
     mapMarkerInfo
+    pictureDictionaryLoad
+    mapSpriteAdd
+    mapSpriteSwap
+    mapSpriteRestore
+    uiPictureSwap
+    uiPictureRestore
     giveWeapon
     giveItem
+    itemCount
+    itemAwardGrant
+    shopItemAdd
+    shopItemRemove
+    shopItems
+    streamFiles
     worldGetAll
     spawnPedOutfit
     hudObjective
@@ -67,14 +96,22 @@ EXPORTS
     hudNotice
     hudNoticeClear
     hudPrompt
+    hudPromptFor
     hudPromptPressed
     hudPromptShown
     hudPromptDelete
+    textLabelSet
+    textLabelClear
+    textLabelGet
+    gameImageSet
     outfitSave
     outfitApply
     outfitRelease
     timecycleSet
     timecycleClear
+    timecycleVarGet
+    timecycleVarSet
+    timecycleVarClear
     moneyGet
     moneyAdd
     getVehicleParts
@@ -102,6 +139,10 @@ EXPORTS
     dropHeldSaves
     autosaveRunning
     nativeWatch
+    scriptList
+    scriptStatics
+    scriptFunctionCall
+    scriptNativeAs
     phoneAppAdd
     phoneAppRemove
     phoneAppShown
@@ -112,6 +153,7 @@ EXPORTS
     audioVolume
     audioPlaying
     audioState
+    audioMove
     presentRegister
     presentUnregister
     presentSeen
@@ -128,6 +170,14 @@ EXPORTS
     hookRemove
     patternFind
     getGameImage
+    gameFn
+    gameFieldInfo
+    gameFieldGet
+    gameFieldSet
+    inputClaim
+    inputRelease
+    inputConflicts
+    inputClaimsText
     getNativeCount
     getLayerName
     getLogPath

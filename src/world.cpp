@@ -285,6 +285,7 @@ void reset() {
     if (g_gravity != 0) { g_gravity = 0; MISC::SET_GRAVITY_LEVEL(0); }
     if (std::fabs(g_speed - 1.f) > 0.001f) { g_speed = 1.f; MISC::SET_TIME_SCALE(1.0f); }
     weather::reset();
+    restricted::off();
 }
 
 // 0.11.0: World holds Time & Weather (on the main menu before), and its own rows are grouped: Clear Area with its
@@ -346,6 +347,7 @@ int buildWorld(int timeM) {
                 "Clears the fog from the whole pause map. Press twice: it's saved with your game and can't be "
                 "undone.",
                 [] { revealMap(); });
+    restricted::addItems(id);
     return id;
 }
 

@@ -18,6 +18,23 @@
 // saved location, or any of the named places; or none (Cruise Around: TASK_VEHICLE_DRIVE_WANDER). Boats
 // (TASK_BOAT_MISSION), helicopters (TASK_HELI_MISSION, lands at the end) and planes (TASK_PLANE_MISSION) get the game's
 // own pilot tasks with GTA V's arguments: not yet checked in game (the menu says so).
+//
+// 0.14.0: a car follows the GPS route to the waypoint, the line the map draws, turns included (before, the drive task
+// was given only the road node by the waypoint and took its own way there, the wrong way at times). Two pull requests
+// fixed this: D-E-N-U's #229 and chendaleiQ's #181. #229's way is used. The cruise task (TASK_VEHICLE_DRIVE_WANDER) with
+// driving flag 0x4000000 takes the player's GPS route and drives along it: the game's own auto drive (vehicle mission 9;
+// the flag is kept in the task at +0x140, read by the task's update at 0x1449FFB20 on 1.0.2.1). Natives only, checked in
+// game by D-E-N-U (Calm and Fast, as Lucia). #181 read the GPS route out of the game's memory four times a second and
+// aimed a drive task 100 m along it (not run in game by its author, and tied to one build's layout): not taken. Its
+// recovery idea is: the game's route-following has no answer when there's no route (a pin no road reaches: it just
+// cruises) or once it's past the route's end (it cruises on), so the progress is watched (lostWay), and a car that keeps
+// moving without getting closer, or drives off again near the end, goes to the road node by the waypoint the old way.
+// Also from #181: after backing out of a spot it got stuck in, the waypoint and the arrival are checked before the task
+// is given again; a style changed while driving picks the target again (Off-Road goes to the point itself, not its road
+// node). Changes from #229: Off-Road keeps its own way (the shortest, across fields), not the GPS line. In game (0.14.0,
+// 200 km/h in the city) Off-Road's straight line ran into everything and got stuck: stuck twice on a trip, or 45 s of
+// driving without getting closer, and it goes by road for the rest of the way (byRoad), along the GPS route to a
+// waypoint. A speed change goes to the running task instead of giving it again, and a style change is applied once.
 // UI fiber (vehicles::tick, menu actions, the hotkey).
 #include "kerosene.h"
 
@@ -51,6 +68,12 @@ constexpr double kReverseFor = 1.5;
 constexpr double kQueueMax = 45.0;  // behind another vehicle: waited this long, the task is given again (no reversing)
 constexpr int kMaxRetries = 5;
 constexpr double kLandFor = 40.0;    // a helicopter gets this long to land
+// Following the GPS route (0.14.0): moving this long without getting kProgressStep closer means no route to follow; on the
+// last stretch, kPastEnd further than the closest it came means it drove past the route's end.
+constexpr double kNoProgressFor = 45.0;
+constexpr float kProgressStep = 25.f;
+constexpr float kPastEnd = 40.f;
+constexpr int kGpsRoute = 0x4000000;  // driving flag: the cruise task follows the player's GPS route (D-E-N-U, #229; 1.0.2.1)
 
 constexpr uint64_t kClosestNode = 0x34DBCCABDC3002B3ull;
 constexpr uint64_t kDriverAbility = 0xFBD03A3C4E6A0057ull;
@@ -79,6 +102,12 @@ Vector3 g_wp{};                            // the target: the waypoint or the pl
 Vector3 g_dest{};                          // where the task goes: the road node nearest it (cars), else the target
 double g_next = 0, g_since = 0, g_stillSince = -1, g_phaseUntil = 0;
 int g_retries = 0;
+bool g_gpsOff = false;                     // this target: the GPS route didn't take it closer, so the road node instead
+bool g_offRoadOff = false;                 // this target: Off-Road didn't get through, so by road (Fast's way) instead
+int g_stuckTimes = 0;                      // this target: how many times it got stuck (Off-Road gives up on the second)
+double g_restyleAt = 0;                    // a style picked while driving: applied then (once, after the last press)
+float g_closest = 0, g_progressRef = 0;    // the closest it came, and the distance progress is measured from
+double g_noProgress = 0, g_progressAt = 0; // seconds moving without progress, and when that was last counted
 std::string g_query;                       // Drive to a Place: what you typed
 int g_savedMenu = -1, g_placesMenu = -1;
 
@@ -177,8 +206,15 @@ float cruise() {
 
 float arriveAt() { return air() ? kArriveAir : kArrive; }
 
+// By road: a road style, or Off-Road that didn't get through (then with Fast's flags: it keeps your speed, goes round
+// traffic and runs lights, as close to Off-Road's hurry as a road style gets).
+bool roadNow() { return style().road || g_offRoadOff; }
+const Style& driveStyle() { return g_offRoadOff ? kStyles[1] : style(); }
+// The waypoint by its GPS route: cars, by road, until the route stopped taking it closer.
+bool gpsRoute() { return g_kind == Kind::Car && g_target == Target::Waypoint && roadNow() && !g_gpsOff && game::nativeOk(kWander); }
+
 void giveTask(const Ped& me, const Vehicle& v) {
-    const Style& s = style();
+    const Style& s = driveStyle();
     const float speed = cruise();
     const Vector3 zero{};
     if (game::nativeOk(kDriverAbility)) PED::SET_DRIVER_ABILITY(me, 1.0f);
@@ -203,6 +239,15 @@ void giveTask(const Ped& me, const Vehicle& v) {
                                      50.f, -1.f, 300, zero, zero);
             break;
         default:
+            if (gpsRoute()) {  // the game's cruise task along the GPS route (see the top of this file)
+                const int flags = s.flags | kGpsRoute;
+                TASK::TASK_VEHICLE_DRIVE_WANDER(me, v, speed, Hash(flags), TRUE);
+                TASK::SET_DRIVE_TASK_DRIVING_STYLE(me, Hash(flags));
+                TASK::SET_DRIVE_TASK_CRUISE_SPEED(me, speed);
+                util::log("autodrive: Car along the GPS route to %.0f, %.0f at %.0f km/h, style %s (%d | GPS 0x4000000)", g_wp.x, g_wp.y,
+                          speed * 3.6f, s.name, s.flags);
+                return;
+            }
             TASK::TASK_VEHICLE_DRIVE_TO_COORD(me, v, g_dest, speed, 1, 0, s.flags, kArrive * 0.5f, -1.f);
             TASK::SET_DRIVE_TASK_DRIVING_STYLE(me, Hash(s.flags));
             TASK::SET_DRIVE_TASK_CRUISE_SPEED(me, speed);
@@ -214,13 +259,54 @@ void giveTask(const Ped& me, const Vehicle& v) {
 
 void setTarget(const Vector3& wp, const Vector3& carAt) {
     g_wp = wp;
-    g_dest = g_kind == Kind::Car && style().road ? roadNear(wp, carAt.z) : wp;
+    g_offRoadOff = false;  // a new target (or style): the style you picked first
+    g_stuckTimes = 0;
+    g_dest = g_kind == Kind::Car && roadNow() ? roadNear(wp, carAt.z) : wp;
     g_slow = false;
+    g_gpsOff = false;  // and its GPS route first
+    g_closest = g_progressRef = std::min(flatDist(carAt, g_dest), flatDist(carAt, wp));
+    g_noProgress = 0, g_progressAt = 0;
+}
+
+// Following the GPS route or Off-Road's straight line: true when it stopped taking the car closer (#181's recovery, from
+// the distance left rather than a route read from memory). Only time spent moving counts (queues and red lights don't),
+// and only 25 m closer is progress, so a detour (a bridge, a one-way street) is allowed 45 s of driving the wrong way.
+// Near the end, driving 40 m away again from the closest it came is past the route's end (or circling the point).
+bool lostWay(double now, float left, float speed) {
+    const double dt = g_progressAt > 0 ? std::min(now - g_progressAt, 1.0) : 0.0;
+    g_progressAt = now;
+    g_closest = std::min(g_closest, left);
+    if (left < g_progressRef - kProgressStep) g_progressRef = left, g_noProgress = 0;
+    else if (speed >= 3.f) g_noProgress += dt;
+    if (g_noProgress >= kNoProgressFor) {
+        util::log("autodrive: %.0f s driving without getting closer (%.0f m left, %.0f m at best)", g_noProgress, left, g_closest);
+        return true;
+    }
+    if (g_closest < kSlowDown && left > g_closest + kPastEnd) {
+        util::log("autodrive: driving away again near the end (%.0f m left, %.0f m at best)", left, g_closest);
+        return true;
+    }
+    return false;
+}
+
+// Off-Road didn't get through (in a city its straight line runs into buildings, and at speed into everything): by road for
+// the rest of this trip, to the waypoint along its GPS route, else to the road by the target. task: give it now (not when
+// it backs out of where it got stuck first).
+void byRoad(const Ped& me, const Vehicle& v, const Vector3& at, const char* why, bool task) {
+    g_offRoadOff = true;
+    g_dest = roadNear(g_wp, at.z);
+    g_closest = g_progressRef = std::min(flatDist(at, g_dest), flatDist(at, g_wp));
+    g_noProgress = 0, g_progressAt = 0, g_stuckTimes = 0;
+    util::log("autodrive: Off-Road %s: by road for the rest of the way", why);
+    if (task) giveTask(me, v);
+    util::notify(g_target == Target::Waypoint ? "Auto Drive: Off-Road isn't getting through: by road along the GPS route instead"
+                                              : "Auto Drive: Off-Road isn't getting through: by road instead");
 }
 
 void end(const char* why) {
     if (g_phase == Phase::Off) return;
     g_phase = Phase::Off;
+    g_restyleAt = 0;
     const Ped me = game::me();
     if (game::exists(me)) TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);  // not _IMMEDIATELY: that would pull you out of the seat
     g_car = Vehicle();
@@ -247,14 +333,23 @@ bool driveKeyDown() {
     return false;
 }
 
-// Speed or style changed in the menu: at once while driving.
-void applyChange() {
+// Speed or style changed in the menu, while driving. A car's speed goes to the task it has (0.14.0: holding Right gave
+// the task again every 10 km/h, 12 times in a second, in game, and each one made the driver start over). A style is
+// applied once, half a second after the last press (tick), and picks the target again (#181): Off-Road goes to the
+// point itself, the others to its road node, the waypoint by its GPS route. Boats and aircraft get their task again.
+void applyChange(bool styleChanged = false) {
     saveSettings();
-    if (g_phase != Phase::Driving) return;
+    if (g_phase != Phase::Driving && g_phase != Phase::Reversing) return;
     const Ped me = game::me();
     const Vehicle v = game::vehicle();
     if (!game::exists(me) || !driving(me, v)) return;
-    giveTask(me, v);
+    if (styleChanged) {
+        g_restyleAt = util::now() + 0.5;
+        return;
+    }
+    if (g_phase != Phase::Driving) return;  // backing out: the task after it has the new speed
+    if (g_kind == Kind::Car) TASK::SET_DRIVE_TASK_CRUISE_SPEED(me, cruise());
+    else giveTask(me, v);
 }
 
 // Every start goes through here: the checks, then the task.
@@ -359,7 +454,8 @@ void tick(double now) {
             return end("Auto Drive: you've arrived");
         return;
     }
-    if (g_phase == Phase::Reversing) {  // backing out of where it got stuck
+    const bool resuming = g_phase == Phase::Reversing;
+    if (resuming) {  // backing out of where it got stuck
         if (now < g_phaseUntil && !vehicleNear(game::offset(v, 0.f, -5.5f, 0.f))) {
             VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, -4.f, FALSE);
             return;
@@ -367,8 +463,14 @@ void tick(double now) {
         VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, 0.f, FALSE);
         g_phase = Phase::Driving;
         g_stillSince = -1;
-        giveTask(me, v);
-        return;
+        // the task again below, once the waypoint and the arrival are checked (#181: a waypoint moved or taken away
+        // meanwhile was driven to first)
+    }
+    if (g_restyleAt > 0 && now >= g_restyleAt) {  // a style picked while driving: the target again for it, then the task
+        g_restyleAt = 0;
+        if (g_target != Target::Wander) setTarget(g_wp, game::coords(v));
+        g_stillSince = -1;
+        return giveTask(me, v);
     }
 
     const Vector3 at = game::coords(v);
@@ -391,11 +493,21 @@ void tick(double now) {
     if (g_target != Target::Wander) {
         const float left = std::min(flatDist(at, g_dest), flatDist(at, g_wp));
         if (left < arriveAt()) return arrive(me, v, now);
+        const bool offRoad = g_kind == Kind::Car && !roadNow();
+        if ((gpsRoute() || offRoad) && lostWay(now, left, speed)) {
+            g_stillSince = -1;
+            if (offRoad) return byRoad(me, v, at, "isn't getting closer", true);
+            g_gpsOff = true;
+            util::log("autodrive: the GPS route isn't taking it closer: to the road node instead");
+            giveTask(me, v);
+            return util::notify("Auto Drive: no GPS route to follow from here: driving to the road by the waypoint");
+        }
         if (!air() && !g_slow && left < kSlowDown && g_speedKmh > kSlowKmh) {  // the last stretch
             g_slow = true;
             TASK::SET_DRIVE_TASK_CRUISE_SPEED(me, cruise());
         }
     }
+    if (resuming) return giveTask(me, v);
     // Standing still. Waiting behind another vehicle (a red light, a queue) isn't stuck: the timer only runs with nothing
     // just ahead, and then it backs up only when nothing is just behind (it backed into the car behind at red lights in
     // testing); otherwise it only gives the task again. After kMaxRetries in a row, give up. Aircraft: the task again.
@@ -408,6 +520,9 @@ void tick(double now) {
         const double wait = air() ? kStuckAfter * 2 : ahead ? kQueueMax : g_style == 0 ? kStuckAfterCalm : kStuckAfter;
         if (now - g_stillSince > wait) {
             if (++g_retries > kMaxRetries) return end("Auto Drive off: the car isn't moving (no road route?)");
+            // Off-Road stuck a second time on this trip: by road from here (after backing out, below)
+            if (g_kind == Kind::Car && !roadNow() && g_target != Target::Wander && ++g_stuckTimes >= 2)
+                byRoad(me, v, game::coords(v), "got stuck twice", false);
             const bool behind = !air() && vehicleNear(game::offset(v, 0.f, -6.5f, 0.f));
             util::log("autodrive: standing still for %.0f s (%s ahead, %s behind), trying again (%d)", now - g_stillSince,
                       ahead ? "a vehicle" : "nothing", behind ? "a vehicle" : "nothing", g_retries);
@@ -462,8 +577,8 @@ int buildMenu() {
     };
 
     ui::get(id)
-        .action("Drive to Waypoint", "Your vehicle drives itself to the map waypoint and stops there. Set a "
-                "waypoint, sit in the driver's seat, then press. Steer or brake to take over.",
+        .action("Drive to Waypoint", "Your vehicle drives itself to the map waypoint and stops there; a car follows the "
+                "GPS route, the line on the map. Set a waypoint, sit in the driver's seat, then press. Steer or brake to take over.",
                 [] { start(); })
         .val([] {
             if (!active()) return i18n::tr("Off");
@@ -480,7 +595,7 @@ int buildMenu() {
         .integer("Auto Drive Speed", &g_speedKmh, 30, 200, 10, "%d km/h", "The speed Auto Drive keeps (it slows for "
                  "corners and the end). Changes at once and is remembered.", [] { applyChange(); })
         .list("Driving Style", &g_style, styles, "Calm obeys traffic rules, Fast weaves and runs red lights, "
-              "Aggressive goes flat out, Off-Road cuts across fields. Changes at once.", [] { applyChange(); })
+              "Aggressive goes flat out, Off-Road cuts across fields. Changes at once.", [] { applyChange(true); })
         .info("Vehicle Type", "What Auto Drive treats your vehicle as: Car, Boat, Helicopter (lands at the end) or "
               "Plane (hands you control at the end).", [] {
             const Vehicle v = game::vehicle();

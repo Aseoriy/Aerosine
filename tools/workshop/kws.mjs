@@ -218,7 +218,8 @@ function checkThemeIni(text, file, have, warnings) {
       else if (THEME.comingProperties.includes(pk.prop)) warnings.push(`${file}: ${k}: drawn by a later Kerosene (read, not drawn yet)`);
       continue;
     }
-    if (THEME.comingKeys.includes(k) || k.startsWith('$')) warnings.push(`${file}: ${k} is for a later Kerosene (ignored for now)`);
+    if (k.startsWith('$')) { styleKeys = true; continue; }  // a colour variable ($gold = #D4AF37): read since 0.13.5
+    if (THEME.comingKeys.includes(k)) warnings.push(`${file}: ${k} is for a later Kerosene (ignored for now)`);
     else warnings.push(`${file}: unknown key ${k} (Kerosene ignores it)`);
   }
   // Every picture, font and sound a key names is in the upload (a font named without a file ending is an installed one).

@@ -299,6 +299,7 @@ bool eligible(const Ped& me, std::string* why) {
                      : CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() ? "a fade or a switch"
                      : game::transformed() || game::restorable()                              ? "not in their own body"
                      : wearlook::active()                                                     ? "wearing a character's look"
+                     : wearlook::recordHolds(me)                                              ? "a look still held for them by the game"
                                                                                               : nullptr;
     if (no) *why = no;
     return !no;
@@ -444,6 +445,7 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     }
     // 2. their wardrobe as at the point, the held outfit cleared, one fresh build from their story record
     if (!s.empty()) wardrobeBack(w, s);
+    wearlook::recordBack(w);  // 0.14.0: a look written as the outfits the game keeps for them: their own head and body first
     wardrobe::clearHeldOutfit();
     const bool built = game::rebuildStoryCharacter(w ? kJason : kLucia);
     util::log("failsafe: %s built afresh from their story record: %s", whoName(w), built ? "ok" : "FAILED");

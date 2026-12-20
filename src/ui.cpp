@@ -4363,6 +4363,7 @@ void activate(Item& it) {
         }
         break;
     case Type::Toggle: adjust(it, +1); break;
+    case Type::Int:
     case Type::List:
         if (it.enter && gateExperimental(it)) {
             auto action = it.enter;  // a copy, as for actions
@@ -4524,6 +4525,7 @@ bool runRow(int menu, int index) {
         break;
     }
     case Type::Int: {
+        if (it.enter) { activate(it); break; }
         if (!gateExperimental(it)) break;
         const int step = std::max(1, it.istep);
         adjust(it, *it.i + step > it.imax ? -((it.imax - it.imin) / step + 1) : +1);
@@ -4902,11 +4904,19 @@ float drawValue(const Item& it, float right, float rowY, float cy, bool sel) {
         // slider_*: the track (and the value's text: slider_text); slider_fill: how far along; slider_knob: a knob at the
         // fill's end (none unless the theme gives it a colour, size or visible = 1). slider_size: the track's thickness.
         const Style &sl = S(PSlider), &sf = S(PSliderFill), &sk = S(PSliderKnob);
-        float bw = sl.width >= 0.f ? PX(px1080(sl.width)) : th::SliderBoxW, bx = right - bw, t = fraction(it);
+        // #211: a value in words (a gear, a mode, a pressure) widens the box to fit it, then shrinks the text if it must.
+        const std::string label = valueText(it);
+        float bw = sl.width >= 0.f ? PX(px1080(sl.width)) : th::SliderBoxW, font = th::TextRow;
+        if (it.type == Type::Int && it.value) {
+            const float width = estW(label, font);
+            bw = std::clamp(width + PX(32), bw, std::max(bw, th::ListBoxW + PX(32)));
+            if (width > bw - PX(28)) font *= (bw - PX(28)) / width;
+        }
+        float bx = right - bw, t = fraction(it);
         uint32_t chev = arrowColour(sel, acc);
         arrow("<", bx, cy, t <= 0.0001f ? WithA(chev, 0x40) : chev, 0);
         arrow(">", right, cy, t >= 0.9999f ? WithA(chev, 0x40) : chev, 2);
-        text(valueText(it), bx + bw * 0.5f, cy, th::TextRow, sl.has(QText) ? sl.text : sel ? th::TextSel : th::Text, 1);
+        text(label, bx + bw * 0.5f, cy, font, sl.has(QText) ? sl.text : sel ? th::TextSel : th::Text, 1);
         float barX = bx + PX(14), barW = bw - PX(28), barY = rowY + th::RowH - PY(5), barH = PY(2);
         if (sl.size >= 0.f) barH = PY(std::max(1.f, std::round(px1080(sl.size)))), barY = rowY + th::RowH - PY(3) - barH;
         if (sl.visible) {
@@ -5547,44 +5557,90 @@ void drawMenu() {
     if (searchBar) yDesc += barH;
     else if (sCrumb.visible) yDesc += th::CrumbH;
     yDesc += listH;
-    // The description: every line of it, never cut with "..." (0.11.0): the box grows to the text. If it would run past
-    // the bottom of the screen (under the footer), the text gets a little smaller, down to 80%, and if even that is too
-    // tall it's all shown anyway. Wrapped once per text, width, size and room, not every frame.
+    // The description: every line of it, never cut with "..." (0.11.0). The box is as tall as the page's longest
+    // description (0.14.0), so it keeps one height while you scroll: the menu's height, a picture behind the whole menu, the
+    // description's own picture and the footer stay still instead of moving with each row's line count (a shorter text
+    // leaves room under it). If the longest would run past the bottom of the screen (under the footer), the page's text
+    // gets a little smaller, down to 80%, and if even that is too tall it's all shown anyway. Worked out once per page
+    // (its rows, width, size and room), and each row's text wrapped once per text, not every frame.
     const Item* cur = n > 0 ? &m.items[size_t(f.sel)] : nullptr;
-    std::string desc = cur ? cur->desc : i18n::tr("Nothing here yet.");
-    if (cur && tagsOn() && thisVersion(cur->newIn)) desc = util::fmt(i18n::tr("New in %s.").c_str(), cur->newIn) + " " + desc;
-    if (cur && cur->badge == Badge::Exp)
-        desc += settings.experimental ? "  [" + i18n::tr("EXP: built on natives not yet checked in game") + "]"
+    auto rowDesc = [&](const Item* it) {  // a row's description as the box shows it (before the theme's case)
+        std::string d = it ? it->desc : i18n::tr("Nothing here yet.");
+        if (it && tagsOn() && thisVersion(it->newIn)) d = util::fmt(i18n::tr("New in %s.").c_str(), it->newIn) + " " + d;
+        if (it && it->badge == Badge::Exp)
+            d += settings.experimental ? "  [" + i18n::tr("EXP: built on natives not yet checked in game") + "]"
                                        : "  [" + i18n::tr("EXP: locked, see Settings") + "]";
+        return d;
+    };
+    std::string desc = rowDesc(cur);
     if (jobs::busy()) desc = i18n::tr("Working: ") + i18n::tr(jobs::current()) + "...   " + desc;
     desc = cased(desc, sDesc.textCase);
-    static std::string s_descKey;
-    static float s_descW = -1.f, s_descRoom = -1.f, s_descSize = 0.f, s_descBase = 0.f, s_descPad = 0.f;
-    static int s_descFont = 0;
-    static std::vector<std::string> s_lines;
     const float descPadX = sDesc.padX >= 0.f ? sDesc.padX : th::PadX, descPadY = sDesc.padY >= 0.f ? sDesc.padY : PY(6);
     const float descW = w - descPadX * 2.f - PX(6);
     const float footerH = settings.showHints && sFooter.visible ? th::FooterRowH * 2.f + PY(4) : 0.f;
     const float room = 1.f - PY(6) - footerH - yDesc;
-    if (desc != s_descKey || descW != s_descW || std::fabs(room - s_descRoom) > 0.002f || s_descBase != th::TextDesc || s_descPad != descPadY ||
-        s_descFont != sDesc.font) {
-        TextScope ts(sDesc);  // measured in the description's font
-        s_descFont = sDesc.font;
-        for (const float k : {1.f, 0.93f, 0.87f, 0.8f}) {
-            s_descSize = th::TextDesc * k;
-            s_lines = wrap(desc, descW, s_descSize, size_t(-1));
-            if (descPadY * 2.f + s_descSize * 1.38f * float(std::max<size_t>(s_lines.size(), 1)) <= room) break;
+    // The page: its text size and the most lines any of its rows' descriptions take. Its rows are hashed every frame (a
+    // page can rebuild with new text), and only a change wraps them again.
+    static size_t s_pageSig = 0, s_pageLines = 1;
+    static float s_pageW = -1.f, s_pageRoom = -1.f, s_pageBase = 0.f, s_pagePad = 0.f, s_pageSize = 0.f;
+    static int s_pageFont = 0;
+    {
+        auto mix = [](size_t h, size_t v) { return h ^ (v + size_t(0x9E3779B97F4A7C15ull) + (h << 6) + (h >> 2)); };
+        size_t sig = mix(mix(mix(std::hash<int>{}(f.menu), size_t(n)), size_t(tagsOn()) | size_t(settings.experimental) << 1),
+                         mix(size_t(sDesc.textCase), size_t(g_allSeenPatches)));
+        for (const Item& it : m.items)
+            sig = mix(sig, mix(std::hash<std::string>{}(it.desc), size_t(reinterpret_cast<uintptr_t>(it.newIn)) ^ size_t(it.badge)));
+        if (sig != s_pageSig || descW != s_pageW || std::fabs(room - s_pageRoom) > 0.002f || s_pageBase != th::TextDesc ||
+            s_pagePad != descPadY || s_pageFont != sDesc.font) {
+            TextScope ts(sDesc);  // measured in the description's font
+            std::vector<std::string> texts;  // each different text once
+            texts.reserve(m.items.size() + 1);
+            for (const Item& it : m.items) texts.push_back(cased(rowDesc(&it), sDesc.textCase));
+            if (texts.empty()) texts.push_back(cased(rowDesc(nullptr), sDesc.textCase));
+            std::sort(texts.begin(), texts.end());
+            texts.erase(std::unique(texts.begin(), texts.end()), texts.end());
+            // A long list (Search All, the catalogs): the widest 64 texts, which are the ones that take the most lines.
+            if (texts.size() > 64) {
+                std::vector<std::pair<float, size_t>> wide;
+                wide.reserve(texts.size());
+                for (size_t i = 0; i < texts.size(); ++i) wide.emplace_back(estW(texts[i], th::TextDesc), i);
+                std::partial_sort(wide.begin(), wide.begin() + 64, wide.end(), [](const auto& l, const auto& r) { return l.first > r.first; });
+                std::vector<std::string> top;
+                for (size_t i = 0; i < 64; ++i) top.push_back(std::move(texts[wide[i].second]));
+                texts.swap(top);
+            }
+            for (const float k : {1.f, 0.93f, 0.87f, 0.8f}) {
+                s_pageSize = th::TextDesc * k;
+                s_pageLines = 1;
+                for (const std::string& t : texts) s_pageLines = std::max(s_pageLines, wrap(t, descW, s_pageSize, size_t(-1)).size());
+                if (descPadY * 2.f + s_pageSize * 1.38f * float(s_pageLines) <= room) break;
+            }
+            s_pageSig = sig;
+            s_pageW = descW;
+            s_pageRoom = room;
+            s_pageBase = th::TextDesc;
+            s_pagePad = descPadY;
+            s_pageFont = sDesc.font;
         }
+    }
+    // The selected row's text, at the page's size.
+    static std::string s_descKey;
+    static float s_descW = -1.f, s_descSize = 0.f;
+    static int s_descFont = 0;
+    static std::vector<std::string> s_lines;
+    if (desc != s_descKey || descW != s_descW || s_descSize != s_pageSize || s_descFont != sDesc.font) {
+        TextScope ts(sDesc);
+        s_lines = wrap(desc, descW, s_pageSize, size_t(-1));
         s_descKey = desc;
         s_descW = descW;
-        s_descRoom = room;
-        s_descBase = th::TextDesc;
-        s_descPad = descPadY;
+        s_descSize = s_pageSize;
+        s_descFont = sDesc.font;
     }
     const std::vector<std::string>& lines = s_lines;
     const float descSize = s_descSize;
     const float lineH = descSize * 1.38f;
-    float descH = descPadY * 2.f + lineH * float(std::max<size_t>(lines.size(), 1));
+    // Never shorter than the page's longest (a "Working: ..." note or a text past the widest 64 can be longer).
+    float descH = descPadY * 2.f + lineH * float(std::max<size_t>(std::max<size_t>(lines.size(), 1), s_pageLines));
     if (sDesc.height >= 0.f) descH = std::max(descH, sDesc.height);
     float yEnd = yDesc;
     if (sDesc.visible) yEnd += descH;

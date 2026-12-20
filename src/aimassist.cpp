@@ -20,6 +20,8 @@
 //    and doesn't block every lock if the game gives no answer;
 //  - "Police & Gangs" uses the ped list's real categories (police, SWAT, military, security, gangs, criminals);
 //  - the log says when it starts and what a fallback did, not every shot.
+// 0.14.0: shots with the menu open count (they were skipped, so it seemed to do nothing while you set it up), and the
+// log says when Mode is changed.
 // Not taken: "Force Native Lock-On (Pad)" (SET_PLAYER_TARGETING_MODE changes the game's own targeting setting, with no
 // way back from the menu, and its arguments aren't confirmed for GTA VI).
 #include "core.h"
@@ -322,7 +324,13 @@ int buildMenu() {
         .list("Mode", &g_mode, {"Off", "Silent Aim (Bullet)", "Silent Aim (Direct Hit)"},
               "Your shots hit the person nearest the crosshair inside the circle. Bullet fires a real bullet at "
               "them; Direct Hit takes the damage straight off.",
-              [] { clearTracking(); })
+              [] {
+                  clearTracking();
+                  g_logged = false;  // the next shot says it went through
+                  util::log("aim assist: %s (filter %d, circle %d%%, %d m, line of sight %s)",
+                            g_mode == kOff ? "off" : g_mode == kDirect ? "on, direct hit" : "on, bullet", g_filter, g_fov,
+                            g_maxDist, g_los ? "on" : "off");
+              })
         .list("Aim Part", &g_part, {"Head", "Chest"}, "Where the shots go. Head shots deal double damage.")
         .list("Target Filter", &g_filter, {"Hostile Only", "Hostile, Police & Gangs", "All Living Peds"},
               "Who it can lock on to: people fighting you, also police and gangs, or anyone. Never you, your guards, "
@@ -358,7 +366,9 @@ void tick(double now) {
         g_lock = {};
         return;
     }
-    const bool shot = !ui::isOpen() && now >= g_nextShot && eng::world::playerShooting();
+    // A shot counts with the menu open too (0.14.0): IS_PED_SHOOTING says the game fired your gun, so the menu didn't
+    // take that press, and skipping it made Aim Assist look dead while you set it up.
+    const bool shot = now >= g_nextShot && eng::world::playerShooting();
     if (!shot && !g_showFov && !g_showLock) {
         g_lock = {};
         return;

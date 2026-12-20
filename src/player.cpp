@@ -8,6 +8,8 @@
 // (github.com/lemonteaau, pull request #16). No Vehicle Ejection (0.12.1): TRYINGTHINGSYO (pull request #161), first
 // proposed by menger288 (pull request #107).
 #include "kerosene.h"
+#include <cstring>
+#include <cmath>
 
 namespace player {
 namespace {
@@ -335,6 +337,8 @@ Boost g_boost;
 
 void boostIdle(Boost& b) { b.integ = 0.f; b.ramp = 0.f; }
 }  // namespace
+
+#include "indoor_sprint.inl"
 
 void runBoost(const Ped& p, float mult, float dt) {
     Boost& b = g_boost;
@@ -733,6 +737,7 @@ void recoverStuckFall(const Ped& p, double now) {
 }  // namespace
 
 State& state() { return S; }
+bool isRidingBike(const Ped& p) { return ridingBike(p); }
 
 // Super Jump (Player; 0.11.0, from Gamen0ut's pull request #67). No super-jump native in this build (only IS_PED_JUMPING, TASK_JUMP), so the jump is the game's own
 // and Kerosene shapes it (all of it found in game on 1.0.2.1 under larp, 2026-12-10, from per-frame logs):
@@ -949,6 +954,7 @@ void superJump(const Ped& p, float height, float dt) {
 
 
 void applyOffs(const State& b) {
+    if (b.indoorSprint && !S.indoorSprint) indoorSprint::release();
     if (b.noVehicleEjection && !S.noVehicleEjection) protectRider(Ped{});  // whoever was held: the game's default again
     Ped p = game::me();
     if (!p.valid()) return;
@@ -1164,6 +1170,12 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
                                                                     "fast sprint, 5x keeps up with traffic). Jumps "
                                                                     "keep your speed but don't add to it.",
               [] { if (std::fabs(S.runSpeed - 1.f) <= 0.001f) PED::SET_PED_MOVE_RATE_OVERRIDE(game::me(), 1.0f); })
+        .toggle("Sprint Indoors", &S.indoorSprint,
+                "Use normal outdoor movement indoors. Keep your sprint binding and stick sensitivity. Scripted actions can still restrict movement.",
+                changed(&State::indoorSprint))
+        .markNew("0.14.0");  // Daniel210191's #296
+    if (!indoorSprint::supported) ui::get(movementM).na();
+    ui::get(movementM)
         .toggle("Super Jump", &S.superJump, "Jump to the height set below and keep your run. You can't be hurt by "
                 "the jump or the landing.", changed(&State::superJump))
         .markNew("0.11.0")
@@ -1321,6 +1333,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
 void tick(double now) {
     Ped p = game::me();
     if (S.noVehicleEjection && ejectionSupported()) protectRider(p.valid() && ridingBike(p) ? p : Ped{});
+    if (S.indoorSprint || indoorSprint::held.valid() || indoorSprint::speed::owner.valid()) indoorSprint::tick(p, now);
     if (!p.valid()) return;
     wantedLockTick(p, now);
     moneyLockTick(now);

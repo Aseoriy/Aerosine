@@ -236,7 +236,7 @@ void save() {
 }
 
 // ---- scan (4 times a second) ------------------------------------------------------------------
-struct PedEntry { Handle h; int cat = OTHER; bool hostile = false, dead = false, inVeh = false; std::string name; float d = 0; };
+struct PedEntry { Handle h; int cat = OTHER; bool hostile = false, dead = false, inVeh = false, shooting = false; std::string name; float d = 0; };
 struct VehEntry { Handle h; int cat = CARS; std::string name; float d = 0; };
 std::vector<PedEntry> g_peds;
 std::vector<PedEntry> g_mmPeds;  // the minimap's own list: its filters, not the ESP's (dead, in vehicles, hostile only)
@@ -410,6 +410,14 @@ void scan() {
     auto nearer = [](const PedEntry& a, const PedEntry& b) { return a.d < b.d; };
     std::sort(g_peds.begin(), g_peds.end(), nearer);
     std::sort(g_mmPeds.begin(), g_mmPeds.end(), nearer);
+    // Bodyguards' auto-attack and pursuit also use "firing" as a reason to engage. Read it once per ped per scan,
+    // for every ped in the ESP range, using the same engine helper the shooting tag would use. No new native.
+    if (S.ped) {
+        for (PedEntry& e : g_peds) {
+            if (e.dead || e.d > float(S.pedDist)) continue;
+            e.shooting = engine::ped::isShooting(e.h);
+        }
+    }
     for (const Handle& v : g_knownVehs) {
         VehEntry e;
         e.h = v;
@@ -1375,5 +1383,20 @@ int buildMenu() {
         });
     return id;
 }
+
+// Bodyguards reads the same snapshot the ESP draws: nearest first, already filtered by the category, dead and
+// hostile-only settings, capped, and re-checked against vis_ped_dist because scan() widens its radius for counts.
+void forPeds(std::function<void(const PedFlags&)> cb) {
+    if (!cb || !S.ped) return;
+    int n = 0;
+    for (const PedEntry& e : g_peds) {
+        if (e.d > float(S.pedDist)) continue;
+        PedFlags p{e.h, e.d, e.hostile, e.shooting, e.dead, e.inVeh, e.cat};
+        cb(p);
+        if (++n >= 64) break;
+    }
+}
+bool pedEspOn() { return S.ped; }
+int pedEspRange() { return S.pedDist; }
 
 }  // namespace visuals

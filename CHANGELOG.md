@@ -9,7 +9,7 @@ Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-b
 
 ## 1.0.0-alpha (2026-12-20)
 
-**The first Aerosine release: Kerosene 0.13.5-alpha with Saltline's features, a Content Filter and its own updates.**
+**The first Aerosine release: Kerosene 0.14.0-alpha with Saltline's features, a Content Filter and its own updates.**
 
 ### Added
 
@@ -27,6 +27,169 @@ Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-b
 - **Release zips named Aerosine**: Aerosine-<version>-larp.zip, -victory-darner.zip and -SHA256SUMS.txt.
 - **Kerosene's licence and credit kept**: licenses\Kerosene-LICENSE.txt beside Aerosine's own.
 - **install.bat moves a Kerosene.asi out**: in the same mods folder both would open on F4 and run twice.
+
+## 0.14.0-alpha (2026-12-19)
+
+**Drivetrain & Sound, No Restricted Areas and Sprint Indoors; Wear Their Look that holds after the prison chapter;
+Bodyguards that carry the loadout you pick and follow you after a fight; Auto Drive along the GPS route; Locations on
+the street, not the roof; Super Punch on contact; Put Clothes Back that puts every piece back.**
+
+<!-- highlights: Drivetrain & Sound: a manual gearbox, launch control, TCS and ESC, exhaust pops and a tachometer (Daniel210191, #211) | No Restricted Areas: weapons, fighting anyone and car theft where the game won't let you (artinMirzay, #290) | Sprint Indoors: run and sprint in shops, rooms and walk-only areas (Daniel210191, #296) | Wear Their Look holds after the prison chapter, and Revert brings Jason and Lucia back as themselves | Bodyguards carry the loadout you pick, follow you after a fight and go after your enemies (atatotata, #90) | Auto Drive follows the GPS route to the waypoint (D-E-N-U #229, chendaleiQ #181) | Locations land on the street beside a building, walk-in hotels at their door (MaximiliumM, #84) | Super Punch throws on contact and leaves grapples to the game (codeApe-7, #227) | Put Clothes Back puts back every piece, and Wearing Now keeps what you take off (MaximiliumM, #83) | Aim Assist works with the menu open | Theme pictures stay still while you scroll -->
+
+Nine pull requests from seven people are in this release: Drivetrain & Sound and Sprint Indoors from
+[Daniel210191](https://github.com/Daniel210191), No Restricted Areas from [artinMirzay](https://github.com/artinMirzay),
+the bodyguards' update from [atatotata](https://github.com/atatotata), Super Punch's rework from
+[codeApe-7](https://github.com/codeApe-7), Auto Drive's GPS route from [D-E-N-U](https://github.com/D-E-N-U) and
+[chendaleiQ](https://github.com/chendaleiQ), and the Locations and Wardrobe fixes from
+[MaximiliumM](https://github.com/MaximiliumM). Thank you all (the list is at the end).
+
+### Added
+
+- **Drivetrain & Sound** (Daniel210191, #211; Vehicle > Drivetrain & Sound, everything starts off):
+  - **Gearbox**: a quicker automatic (fast shifts, hold gear, your own shift points) or a manual with an automatic or
+    manual clutch, stalling, neutral revs, throttle cut and over-rev guard; low range and a splitter for trucks, an
+    engine brake, motorcycles too.
+  - **Launch control** (Classic, Sport, Aggressive), **traction control** (TCS) and **stability control** (ESC, with a
+    Monitor Only mode).
+  - **Exhaust**: pops, lift-off burble, flames and smoke from the car's own sounds and effects.
+  - **Tachometer** (Classic, Sport, Compact) with the gauges you pick, 0-100 / 0-200 times, eighth- and quarter-mile
+    runs and braking distance. Shift on the pad (R1 / L1, d-pad, Circle / Square) or keyboard presets. The
+    [driving guide](docs/DRIVETRAIN.md) has every control.
+  - **Works in game** (Vodka, DualSense): the automatic, TCS and the tachometer; Daniel210191 drove the rest.
+- **No Restricted Areas** (artinMirzay, #290; World > Restricted Areas, EXP, off by default): around a story house, its
+  rooms and stairs, for you only, each on its own switch: **Use Weapons**, **Attack Anyone** (a tenant or story
+  character you hurt is muted), **Spare Story Characters** (on: the other lead and your group keep their protection)
+  and **Steal Cars**. **Works in game** (Vodka and larp-more-better: all 47 of the game's checks lifted).
+- **Sprint Indoors** (Daniel210191, #296; Player > Movement, off by default): walk, run and sprint in shops, rooms and
+  walk-only areas at your outdoor speed. **Works in game** (a hotel's pool deck at about 7 m/s instead of 2).
+- **Wearing Now keeps what you take off** (MaximiliumM, #83): a piece you take off stays on its row as Off, to put
+  back from there, also after Take Off Everything and a restart (`outfits.ini`).
+- **Bodyguards: targets, pursuit, stations and climbing** (atatotata, #90; Spawner > Bodyguards, regrouped with the
+  rows you use most first): Formation Spacing; Auto-attack Ped ESP Hostiles; Pursue Hostiles and Pursue Gang Peds (EXP);
+  When You Go Inside: wait at the door or patrol (EXP); Climb & Vault when stuck (EXP); and two new Weapons choices,
+  Melee and Own Weapons.
+
+### Fixed
+
+- **Wear Their Look holds after the prison chapter**: from there on the game redresses Jason or Lucia from their
+  saved outfits a moment after a look goes on, so their own face and body flickered back and Wear Their Look paused
+  (reported on Discord, LarpCity and Vodka, chapters 1 and 2). The look is now written as the outfits the game keeps
+  for them once all of it shows, and put on again if the game's refill came first. The first time a look is used in a
+  session it takes 2 to 4 seconds. **Works in game** (Vodka, an early-chapter save: five looks on Lucia, one on Jason).
+- **Revert and Restore Original Character bring their own face and body back**: with a look written as their outfits,
+  rebuilding Jason or Lucia gave them the look's head and body again. Their own is now written back first, the same
+  way, and the failsafe does it too and takes no restore point while a look is still held. **Works in game** (Revert
+  from a look on Lucia and from a model).
+- **Locations: the street beside a building, not its roof** (MaximiliumM, #84): towers included, and on the road beside
+  it in a vehicle. A waypoint or coordinates on a roof still mean the roof. Checked in game on twenty buildings.
+- **Walk-in hotels land at their door** (MaximiliumM, #84): seven of them, facing the door (in a vehicle, on the road
+  by it).
+- **Auto Drive follows the GPS route to the waypoint** (D-E-N-U, #229; chendaleiQ, #181), turns included, the way the
+  game's own auto drive does. With no route, or driving off near the end, it falls back to the road by the waypoint.
+- **Off-Road no longer rams the same wall until it gives up**: stuck twice, or 45 s without getting closer, it goes by
+  road for the rest of the trip.
+- **Auto Drive Speed while driving doesn't restart the drive**: the new speed goes to the running drive.
+- **Put Clothes Back puts back everything Take Off Everything took off** (MaximiliumM, #83): story outfit clothes and
+  pieces outside the catalog included (Lucia got 2 of 9 back before), after a restart too. **Works in game**.
+- **Bodyguards carry the loadout you pick**: the game's loadouts give an NPC nothing, so every guard kept its own guns.
+  Each loadout is now real weapons (Basic, Gunslinger, Heavy, Stealth), re-armed if the game takes them.
+- **Bodyguards follow you again the moment a fight is over** (atatotata, #90): an Attack Aimed Target order is dropped
+  once the target is far off or out of sight.
+- **Attack Aimed Target and Recruit Aimed Ped work with aim assist** (atatotata, #90): lock-on counts, not only free aim.
+- **Melee bodyguards close in and fight**: they walked behind their target and never hit it.
+- **Super Punch throws on contact** (codeApe-7, #227): on the frame the hit lands, not half a second later. Slaps and a
+  vehicle's every side count; grabs, takedowns, crashes and brushing past a car don't. **Works in game**.
+- **Aim Assist works with the menu open**: shots fired with the menu open were left alone.
+- **Theme pictures stay still while you scroll**: the description box keeps one height on each page, so a theme's
+  picture behind the menu no longer jumps.
+
+### Changed
+
+- **ViceHook 0.20.0 in the zips** (was 0.15.0): ViceHook's newest release. Its log is written on a thread of its own,
+  so heavy logging no longer holds up the game; a plugin that hangs or faults is named in ViceHook.log; and it no
+  longer stays off at times under larp-more-better.
+- **Back Up Your Shots with aim assist**: bodyguards join the fight of the ped you hit with lock-on aiming too.
+
+### Known limits
+
+- **Wear Their Look in a mission**: the look isn't written as the outfits the game keeps during a mission, so after the
+  prison chapter it can still flicker back there; it holds again once the mission ends.
+
+### Developer notes
+
+- **Wear Their Look after the prison chapter** (`wearlook.cpp`, `failsafe.cpp`): the lab build's 0.1 s sampler showed
+  the game refilling the lead's head, body and hair from the stored outfits 0.1 to 0.3 s after any landing, with what
+  it read before the write. `ownLook` reads the look's own pieces once a session (a hidden ped of its model);
+  `holdInRecord` waits until its head and all but two pieces are on for three reads, writes them with
+  `wardrobe::keepInSave`, watches a second and goes again (up to 3 rounds). `<lead>_record` in `wear_look.ini` marks a
+  look held there; `ownRecordBack` writes the lead's own model look 0 (head and body pieces only) the same way, up to
+  4 rounds, before every rebuild, and `failsafe` calls it (`recordBack`) and refuses a restore point meanwhile
+  (`recordHolds`). The watcher keeps the pieces learned for each look this session (`g_learned`), so a re-pick is still
+  watched by its head. Build with `/DKEROSENE_NO_LOOK_RECORD` to leave the writing out. Lab builds also log the
+  sampler, the record against what landed, and every put-back. The simulator checks the re-pick (0.13.5's watcher
+  fails it); it can't play the game's refill, so the rest is checked in game.
+- **No Restricted Areas (#290)**: `src/restricted.cpp` (35 detoured routines and 12 IsFriendly call sites, each one's
+  bytes checked against 1.0.2.1 first, other threads held while the jumps go in), ported as written; the hooks now also
+  come out in ViceHook's unload handler, or a hot reload found the old copy's jumps and gave up. Its sprint isn't in
+  (#296 does it).
+- **Sprint Indoors (#296)**: `src/indoor_sprint.inl` and `src/indoor_gait.inl`, as written. `util::onPluginUnload`, the
+  shared unload handler, comes from it; No Restricted Areas and Drivetrain & Sound use it too. Simulator:
+  `KEROSENE_SIM_INDOOR=1`, 28 checks.
+- **Drivetrain & Sound (#211)**: 17 commits (+12,526 lines, 22 tests, `docs/DRIVETRAIN.md`), ported from 0.13.0:
+  - the menu's closing d-pad / A / B press no longer reaches the game through the drivetrain's pad mask
+    (`tests/pads/pads_test.cpp`);
+  - a hot reload while driving keeps the gearbox's stock values (`Local\Kerosene.Drivetrain.<pid>`, `adopt` /
+    `keepsRecord`), so the car isn't left stuck in one gear;
+  - GCC 13 builds the tests and the simulator; SafetyHook and Zydis are compiled once into `build\safetyhook-0.7.0`;
+  - its keys give way to Kerosene's hotkeys, and L, K and Y work only once Range & Splitter is on;
+  - the PR's 22 tests pass, the simulator 929/0. VIper Manual Transmission (GPL-3.0-or-later) is credited as research:
+    what's shared is the game's own data, the code is Daniel210191's.
+- **Bodyguards (#90)**: 15 commits, reworked: the loadouts are catalog weapons given with `weapons::giveTo` after
+  `weapons::clearGuns` (`_GIVE_WEAPON_COLLECTION_TO_PED` gives an NPC nothing on 1.0.2.1); arming runs on the worker
+  fiber; `game::aimedPed(how, cone)` beside an unchanged `game::aimedEntity()`; auto-attack foes are plain foes, not
+  orders; natives not checked in game sit in `KEROSENE_TRY` / `KEROSENE_EXCEPT`; rows keep their Remember Options names.
+- **Super Punch (#227)**: the hit rules are `src/punch_rules.h` with their own test (run by `run_sim.sh`). Changed in
+  the port: a street ped is `game::streetEntity` (`IS_ENTITY_A_MISSION_ENTITY` is true for every ambient ped in GTA VI,
+  so none was ever knocked down), the knockdown's health is given back on whichever frame it drops, and vehicles come
+  from a 24 m scan 5 times a second.
+- **Wardrobe (#83)**: rebuilt on today's Wardrobe (17 conflicts with 0.10.1). Take Off Everything keeps
+  `storySaveList()` as `<lead>_undressed`, and Put Clothes Back wears it through the saved-outfit path (`wearOutfit`);
+  the Off rows are `<lead>_wearing_off`. The single combined row is left out.
+- **Auto Drive (#229, #181)**: #229's way (`TASK_VEHICLE_DRIVE_WANDER` with flag `0x4000000` follows the GPS route) plus
+  #181's recovery (`lostGps`: 45 s without getting 25 m closer, or driving off near the end); #181's route reader isn't
+  taken. Speed changes use `SET_DRIVE_TASK_CRUISE_SPEED`. Simulator: `KEROSENE_SIM_DRIVE=1`, 36 checks.
+- **Locations (#84)**: `streetBeside` asks for the nearest road node first (a street-level place stays put), asks
+  `GET_SAFE_COORD_FOR_PED` again for up to 1.5 s while the navigation data streams in, and for towers asks at the road's
+  height; vehicles get the road node. `locations_surveyed.txt` and `tools/gen_surveyed.py` as in #84. Simulator:
+  `KEROSENE_SIM_TP=1`, 47 checks.
+- **ViceHook 0.20.0**: upstream's v0.20.0 merged into `ACDevkit/vicehook` `larp-support` (9e98fa5, tagged
+  `kerosene-vicehook-0.20.0` by the release script), which was v0.15.0 plus KEROSENE.md and nothing else; every other
+  branch of ours is upstream already. `sdk\vicehook`: only `main.h` changed (50 new exports, none removed or changed),
+  and every source compiles against it. `release_0.14.0_vicehook.cmd` moves the fork, builds the DLLs and puts them in
+  `build\`.
+- `ui.cpp`: the page's text size and description height are worked out once per page, not every frame.
+  `docs/menu.json` regenerated: 679 pages. Every session of `run_sim.sh` passes.
+
+### Pull requests in this release
+
+- [#211](https://github.com/ACDevkit/Kerosene/pull/211), [Daniel210191](https://github.com/Daniel210191): Drivetrain &
+  Sound. Thank you!
+- [#296](https://github.com/ACDevkit/Kerosene/pull/296), [Daniel210191](https://github.com/Daniel210191): Sprint
+  Indoors. Thank you!
+- [#290](https://github.com/ACDevkit/Kerosene/pull/290), [artinMirzay](https://github.com/artinMirzay): No Restricted
+  Areas. Thank you!
+- [#90](https://github.com/ACDevkit/Kerosene/pull/90), [atatotata](https://github.com/atatotata): Bodyguards: follow
+  fixes, loadouts, ESP auto-attack, pursuit, stations and climbing. Thank you!
+- [#227](https://github.com/ACDevkit/Kerosene/pull/227), [codeApe-7](https://github.com/codeApe-7): Super Punch on
+  contact. Thank you!
+- [#229](https://github.com/ACDevkit/Kerosene/pull/229), [D-E-N-U](https://github.com/D-E-N-U): Auto Drive along the
+  GPS route. Thank you!
+- [#181](https://github.com/ACDevkit/Kerosene/pull/181), [chendaleiQ](https://github.com/chendaleiQ): Auto Drive's GPS
+  route and its recovery (the recovery is in). Thank you!
+- [#84](https://github.com/ACDevkit/Kerosene/pull/84), [MaximiliumM](https://github.com/MaximiliumM): Locations on the
+  street, hotels at their door. Thank you!
+- [#83](https://github.com/ACDevkit/Kerosene/pull/83), [MaximiliumM](https://github.com/MaximiliumM): Wearing Now's Off
+  rows and Put Clothes Back. Thank you!
 
 ## 0.13.5-alpha (2026-12-18)
 

@@ -1292,6 +1292,27 @@ void tick(double now) {
 // The ped you become (asplayer.cpp, 0.11.0): your carried weapons go with you.
 std::vector<uint32_t> carriedList(const Ped& p) { return game::exists(p) ? carriedAll(p) : std::vector<uint32_t>{}; }
 bool giveTo(const Ped& p, uint32_t w) { return game::exists(p) && give(p, w, false); }
+bool longGun(uint32_t w) { return kindOf(w) == kLong; }
+// Into p's hands, waiting until it's there: right after a give, or while a gun is being put away, the game ignores the
+// first SET_CURRENT_PED_WEAPON (bodyguards, 0.14.0: the first guard of every arming, and every melee guard, stayed
+// unarmed in game). Asked again every 15 frames, half a second at most. Worker fiber.
+bool equip(const Ped& p, uint32_t w) {
+    if (!game::exists(p) || !carried(p, w)) return false;
+    for (int i = 0; i < 4; ++i) {
+        WEAPON::SET_CURRENT_PED_WEAPON(p, w, TRUE, 0, FALSE, FALSE, 0);
+        for (int f = 0; f < 15; ++f) {
+            if (currentWeapon(p) == w) return true;
+            WAIT(0);
+        }
+    }
+    return currentWeapon(p) == w;
+}
+// Bodyguards' loadouts (0.14.0): the guns a ped carries taken off, the way a loadout clears a kind (no drops). Worker fiber.
+bool clearGuns(const Ped& p) {
+    if (!game::exists(p)) return false;
+    const bool longOff = clearKind(p, kLong, nullptr);
+    return clearKind(p, kHand, nullptr) && longOff;
+}
 // Spawn by Hash (0.12.0): any weapon the game has, by its hash; named when Kerosene's list has it.
 bool valid(uint32_t w) { return w && w != kUnarmed && WEAPON::IS_WEAPON_VALID(w); }
 std::string label(uint32_t w) {
