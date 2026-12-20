@@ -1,27 +1,27 @@
 @echo off
 rem =================================================================================================
-rem  Kerosene {VERSION} - updater
+rem  Aerosine {VERSION} - updater
 rem
-rem  Double-click this file to update Kerosene on this PC to the newest release. Close the game first.
+rem  Double-click this file to update Aerosine on this PC to the newest release. Close the game first.
 rem
 rem  What it does, and nothing else:
-rem   - finds every copy of Kerosene the way install.bat [1] finds your layers, plus the folders install.bat
-rem     installed into before (%LOCALAPPDATA%\Kerosene\installs.txt). Only mods folders that already have
-rem     Kerosene.asi count, so it never installs anywhere new (unless you paste a folder yourself);
-rem   - reads each copy's version from its Kerosene.asi;
-rem   - asks GitHub for the newest release (git.kerosene.gg, Kerosene's mirror, when GitHub doesn't answer);
+rem   - finds every copy of Aerosine the way install.bat [1] finds your layers, plus the folders install.bat
+rem     installed into before (%LOCALAPPDATA%\Aerosine\installs.txt). Only mods folders that already have
+rem     Aerosine.asi count, so it never installs anywhere new (unless you paste a folder yourself);
+rem   - reads each copy's version from its Aerosine.asi;
+rem   - asks GitHub for the newest release (Aseoriy/Aerosine);
 rem   - for older copies only: downloads the zip(s) they need over HTTPS, and checks each against the release's
-rem     SHA-256 list (Kerosene-<version>-SHA256SUMS.txt): a download that doesn't match installs nothing;
+rem     SHA-256 list (Aerosine-<version>-SHA256SUMS.txt): a download that doesn't match installs nothing;
 rem   - runs the new release's own install.bat for each of those copies, so the files go where that version puts
 rem     them. Your settings, bookmarks, outfits, saved NPCs and themes stay (they aren't in the zip), and what it
-rem     replaces is saved in the Kerosene-backup folder, as install.bat always does;
+rem     replaces is saved in the Aerosine-backup folder, as install.bat always does;
 rem   - never installs an older version over a newer one, and changes nothing when everything is up to date.
-rem  Downloads go to %LOCALAPPDATA%\Kerosene\update, through curl.exe (part of Windows 10 1803 and newer, and
+rem  Downloads go to %LOCALAPPDATA%\Aerosine\update, through curl.exe (part of Windows 10 1803 and newer, and
 rem  Windows 11), and are deleted when it's done. Nothing about you or your PC is sent anywhere: it only downloads.
 rem
 rem  Options (double-clicking needs none):
-rem    update.bat "D:\Games\larp"   only the Kerosene for this folder (the one you start the game from, or the mods
-rem                                 folder Kerosene is in); installs it there if it isn't there yet
+rem    update.bat "D:\Games\larp"   only the Aerosine for this folder (the one you start the game from, or the mods
+rem                                 folder Aerosine is in); installs it there if it isn't there yet
 rem    /check      only show what would be updated (downloads nothing, changes nothing)
 rem    /y          don't ask
 rem    /nopause    don't wait for a key at the end
@@ -30,9 +30,9 @@ rem ============================================================================
 setlocal EnableExtensions DisableDelayedExpansion
 set "VER={VERSION}"
 if "%VER:~0,1%"=="{" set "VER=dev"
-set "UTMP=%LOCALAPPDATA%\Kerosene\update"
-if not defined LOCALAPPDATA set "UTMP=%USERPROFILE%\AppData\Local\Kerosene\update"
-rem This file, and its folder. The update can replace this file while it runs (in the Kerosene folder): see
+set "UTMP=%LOCALAPPDATA%\Aerosine\update"
+if not defined LOCALAPPDATA set "UTMP=%USERPROFILE%\AppData\Local\Aerosine\update"
+rem This file, and its folder. The update can replace this file while it runs (in the Aerosine folder): see
 rem :install_next and :end for how it carries on reading the same file until it's done.
 set "SELF=%~f0"
 for %%I in ("%~dp0.") do set "HERE=%%~fI"
@@ -56,10 +56,10 @@ set "WANT=%~1"
 shift
 goto args
 :args_done
-title Kerosene updater
+title Aerosine updater
 
 echo.
-echo  Kerosene updater
+echo  Aerosine updater
 echo  ================
 echo.
 
@@ -73,8 +73,8 @@ set "CURL=%SystemRoot%\System32\curl.exe"
 if not exist "%CURL%" set "CURL="
 if not defined CURL for %%C in (curl.exe) do set "CURL=%%~$PATH:C"
 
-rem The installer that finds Kerosene's copies: the one beside this file (in the zip), or the copy in the Kerosene
-rem folder (Kerosene\updater\install.bat, beside Kerosene\update.bat). Only one that knows /list and /which counts.
+rem The installer that finds Aerosine's copies: the one beside this file (in the zip), or the copy in the Aerosine
+rem folder (Aerosine\updater\install.bat, beside Aerosine\update.bat). Only one that knows /list and /which counts.
 set "DET="
 if exist "%HERE%\install.bat" call :det_ok "%%HERE%%\install.bat"
 if not defined DET if exist "%HERE%\updater\install.bat" call :det_ok "%%HERE%%\updater\install.bat"
@@ -93,10 +93,10 @@ rem ---- 1. The newest release -------------------------------------------------
 echo  Asking GitHub for the newest release...
 call :release
 if not defined REL_VER goto offline
-echo    Newest release: Kerosene %REL_VER% (from %REL_FROM%)
+echo    Newest release: Aerosine %REL_VER% (from %REL_FROM%)
 echo.
 
-rem ---- 2. Kerosene's copies, and which are older -------------------------------------------------
+rem ---- 2. Aerosine's copies, and which are older -------------------------------------------------
 rem Moved out of its folder (no installer beside it): the new release's installer finds them.
 if not defined DET call :fetch vd
 if "%RC%"=="1" goto failed
@@ -104,7 +104,7 @@ if not defined DET call :det_ok "%%Z_VD%%\install.bat"
 if not defined DET goto bad_zip
 set /a N=0
 if defined WANT echo  Looking at "%WANT%"...
-if not defined WANT echo  Looking for Kerosene on this PC (where install.bat puts it, and where it installed before)...
+if not defined WANT echo  Looking for Aerosine on this PC (where install.bat puts it, and where it installed before)...
 call :find "%%DET%%"
 if %N%==0 goto none_found
 call :states
@@ -157,9 +157,9 @@ if %I% GTR %N% goto report_done
 call :get_copy %I%
 call :menu_key "%K%"
 if "%S%"=="done" if not "%V%"=="-" echo  Updated %KN%: %VSHOW% to %REL_VER% (menu %KEY%, unless you set your own)
-if "%S%"=="done" if "%V%"=="-" echo  Installed %KN%: Kerosene %REL_VER% (menu %KEY%)
+if "%S%"=="done" if "%V%"=="-" echo  Installed %KN%: Aerosine %REL_VER% (menu %KEY%)
 if "%S%"=="done" echo      "%M%"
-if "%S%"=="failed" echo  FAILED %KN%: "%M%" (install.bat says why above; anything it replaced is in Kerosene-backup)
+if "%S%"=="failed" echo  FAILED %KN%: "%M%" (install.bat says why above; anything it replaced is in Aerosine-backup)
 if "%S%"=="same" echo  Up to date: %KN% ("%M%")
 if "%S%"=="newer" echo  Left alone: %KN% has %V%, newer than the newest release ("%M%")
 goto report_next
@@ -167,8 +167,8 @@ goto report_next
 echo.
 if %NFAIL% GTR 0 set "RC=1"
 if %NFAIL% GTR 0 echo  Not everything was updated. Close the game and run update.bat again, or download the newest zip
-if %NFAIL% GTR 0 echo  from https://kerosene.gg/download/ and run its install.bat. Help: https://kerosene.gg/support/
-if %NFAIL%==0 echo  Done: Kerosene %REL_VER%. Start the game: a message says "Kerosene v%REL_VER% ready".
+if %NFAIL% GTR 0 echo  from https://github.com/Aseoriy/Aerosine/releases and run its install.bat. Help: https://github.com/Aseoriy/Aerosine/issues
+if %NFAIL%==0 echo  Done: Aerosine %REL_VER%. Start the game: a message says "Aerosine v%REL_VER% ready".
 goto end
 
 :all_current
@@ -176,7 +176,7 @@ echo.
 call :show
 echo.
 echo  Everything is up to date: nothing was downloaded or changed.
-echo  Kerosene somewhere else too? Run update.bat again and pick [2], or: update.bat "<folder>"
+echo  Aerosine somewhere else too? Run update.bat again and pick [2], or: update.bat "<folder>"
 goto end
 
 :show_check
@@ -189,9 +189,9 @@ goto end
 
 :none_found
 echo.
-if defined WANT echo  "%WANT%" isn't a folder Kerosene installs into: paste the folder you start the game from (with
-if defined WANT echo  its .exe), or the mods folder Kerosene is in.
-if not defined WANT echo  Couldn't find Kerosene on this PC (in the places install.bat puts it, or where it installed before).
+if defined WANT echo  "%WANT%" isn't a folder Aerosine installs into: paste the folder you start the game from (with
+if defined WANT echo  its .exe), or the mods folder Aerosine is in.
+if not defined WANT echo  Couldn't find Aerosine on this PC (in the places install.bat puts it, or where it installed before).
 if defined YES set "RC=1" & goto end
 if defined CHECK set "RC=1" & goto end
 choice /c PQ /n /m " P = paste the folder, Q = quit: "
@@ -213,26 +213,26 @@ if "%RC%"=="1" goto failed
 goto plan
 
 :offline
-echo    Couldn't get the newest release from GitHub or git.kerosene.gg: no internet, both are down right
+echo    Couldn't get the newest release from GitHub: no internet, GitHub is down right
 echo    now, or no release there has its SHA-256 list yet.
-echo  Nothing was changed. Try again later, or download the newest zip from https://kerosene.gg/download/
+echo  Nothing was changed. Try again later, or download the newest zip from https://github.com/Aseoriy/Aerosine/releases
 echo  and run its install.bat.
 set "RC=1"
 goto end
 
 :check_needs_det
 echo  update.bat /check needs install.bat beside it (as in the zip) or in its updater folder (as in the
-echo  Kerosene folder). Run update.bat without /check, or from one of those.
+echo  Aerosine folder). Run update.bat without /check, or from one of those.
 set "RC=1"
 goto end
 
 :bad_zip
-echo    The release's zip has no install.bat that can find Kerosene's copies. Nothing was changed.
+echo    The release's zip has no install.bat that can find Aerosine's copies. Nothing was changed.
 set "RC=1"
 goto end
 
 :failed
-echo  Nothing was changed. Help: https://kerosene.gg/support/
+echo  Nothing was changed. Help: https://github.com/Aseoriy/Aerosine/issues
 set "RC=1"
 goto end
 
@@ -264,7 +264,7 @@ rem ============================================================================
 rem  Subroutines
 rem =================================================================================================
 
-rem ---- An installer that can find Kerosene's copies (/list and /which, since 0.10.2)? Sets DET. -------
+rem ---- An installer that can find Aerosine's copies (/list and /which, since 0.10.2)? Sets DET. -------
 :det_ok
 findstr /l /c:":which_layer" "%~1" >nul 2>&1 && set "DET=%~f1"
 exit /b 0
@@ -274,16 +274,16 @@ exit /b 0
 
 rem ---- Double-clicked: what to update. MODE: auto, paste or quit ------------------------------------
 :start_menu
-echo  Updates Kerosene to the newest release wherever it's installed on this PC.
+echo  Updates Aerosine to the newest release wherever it's installed on this PC.
 echo  Close the game first. Nothing is changed until you say yes.
 echo.
 echo    [1] Update every copy it finds   (recommended)
-echo        Looks for Kerosene where install.bat puts it and where it installed before, and shows
+echo        Looks for Aerosine where install.bat puts it and where it installed before, and shows
 echo        you what it found and which version each copy has before changing anything.
 echo.
 echo    [2] I'll paste the folder
-echo        Only the Kerosene for the folder you paste: the one you start the game from (with its
-echo        .exe), or the mods folder Kerosene is in.
+echo        Only the Aerosine for the folder you paste: the one you start the game from (with its
+echo        .exe), or the mods folder Aerosine is in.
 echo.
 echo    [Q] Quit
 echo.
@@ -296,7 +296,7 @@ exit /b 0
 
 :ask_folder
 echo.
-echo  Paste the folder you start the game from (the one with its .exe), or the mods folder Kerosene is
+echo  Paste the folder you start the game from (the one with its .exe), or the mods folder Aerosine is
 echo  in, then press Enter. Or drag the folder onto this window and press Enter. An empty line quits.
 echo.
 set "P="
@@ -312,39 +312,38 @@ exit /b 0
 rem ---- The game must be closed: its files can't be replaced while it runs ---------------------------
 :closed
 set "PROCS=victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe larp-znver5.exe vodka.exe MiniXS.exe bandaid.exe Shadder.exe shadder-v10-engine.exe"
-if defined KEROSENE_UPDATE_PROCS set "PROCS=%KEROSENE_UPDATE_PROCS%"
+if defined AEROSINE_UPDATE_PROCS set "PROCS=%AEROSINE_UPDATE_PROCS%"
 set "RUNNING="
 for %%E in (%PROCS%) do tasklist /nh /fi "imagename eq %%~E" 2>nul | find /i ".exe" >nul && set "RUNNING=%%~E"
 if not defined RUNNING exit /b 0
-echo  %RUNNING% is running. Close the game first: Kerosene's files can't be replaced while it runs.
+echo  %RUNNING% is running. Close the game first: Aerosine's files can't be replaced while it runs.
 if defined YES set "RC=1" & exit /b 1
 echo  Close it, then press a key here to go on (or close this window to stop).
 pause >nul
 echo.
 goto closed
 
-rem ---- The newest release with both zips and its SHA-256 list (REL_*): GitHub, else git.kerosene.gg -------
+rem ---- The newest release with both zips and its SHA-256 list (REL_*): GitHub (Aseoriy/Aerosine) ------------
 rem Releases are listed (not just "latest", which leaves out pre-releases), and the highest version wins.
 :release
 for %%V in (VER FROM VD_URL VD_SIZE VD_NAME LARP_URL LARP_SIZE LARP_NAME SUMS_URL SUMS_SIZE SUMS_NAME) do set "REL_%%V="
-call :release_from GitHub "https://api.github.com/repos/ACDevkit/Kerosene/releases?per_page=20" github.json
+call :release_from GitHub "https://api.github.com/repos/Aseoriy/Aerosine/releases?per_page=20" github.json
 if defined REL_VER exit /b 0
-call :release_from "git.kerosene.gg (the mirror)" "https://git.kerosene.gg/api/v1/repos/ACDevKit/Kerosene/releases?limit=20" forgejo.json
 exit /b 0
 
-rem %1 the server's name   %2 its list of releases   %3 that list's file in KEROSENE_UPDATE_FEED (the tests)
+rem %1 the server's name   %2 its list of releases   %3 that list's file in AEROSINE_UPDATE_FEED (the tests)
 :release_from
 set "KS_JSON=%WORK%\releases.json"
 set "KS_FROM=%~1"
 if exist "%KS_JSON%" del /f /q "%KS_JSON%" >nul 2>&1
-if defined KEROSENE_UPDATE_FEED goto release_feed
+if defined AEROSINE_UPDATE_FEED goto release_feed
 call :curl "%~2" "%%KS_JSON%%" json
 goto release_read
 :release_feed
-copy /y "%KEROSENE_UPDATE_FEED%\%~3" "%KS_JSON%" >nul 2>&1
+copy /y "%AEROSINE_UPDATE_FEED%\%~3" "%KS_JSON%" >nul 2>&1
 :release_read
 if not exist "%KS_JSON%" exit /b 0
-powershell -NoProfile -Command "function K($v) { $m=[regex]::Match([string]$v,'^v?(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z]+)(\d*))?$'); if (-not $m.Success) { return $null }; $t=$m.Groups[4].Value.ToLowerInvariant(); $r=9; if ($t -eq 'alpha') { $r=1 } elseif ($t -eq 'beta') { $r=2 } elseif ($t -eq 'rc') { $r=3 } elseif ($t) { $r=0 }; $n=0; if ($m.Groups[5].Value) { $n=[int]$m.Groups[5].Value }; '{0:D6}.{1:D6}.{2:D6}.{3}.{4:D6}' -f [int]$m.Groups[1].Value,[int]$m.Groups[2].Value,[int]$m.Groups[3].Value,$r,$n }; $feed=$env:KEROSENE_UPDATE_FEED; try { $j=([IO.File]::ReadAllText($env:KS_JSON) | ConvertFrom-Json) } catch { exit }; $best=$null; foreach ($r in @($j)) { if ($r.draft) { continue }; $v=([string]$r.tag_name) -replace '^v',''; $k=K $v; if (-not $k) { continue }; $as=@{}; foreach ($x in @($r.assets)) { if ($x.name) { $as[([string]$x.name).ToLowerInvariant()]=$x } }; $vd=$as[('kerosene-'+$v+'-victory-darner.zip').ToLowerInvariant()]; $lp=$as[('kerosene-'+$v+'-larp.zip').ToLowerInvariant()]; $sm=$as[('kerosene-'+$v+'-sha256sums.txt').ToLowerInvariant()]; if (-not ($vd -and $lp -and $sm)) { continue }; $ok=$true; foreach ($x in @($vd,$lp,$sm)) { if (-not $feed -and -not ([string]$x.browser_download_url).StartsWith('https://')) { $ok=$false } }; if (-not $ok) { continue }; if ((-not $best) -or ([string]::CompareOrdinal($k,$best.k) -gt 0)) { $best=@{k=$k;v=$v;vd=$vd;lp=$lp;sm=$sm} } }; if ($best) { 'REL_VER='+$best.v; 'REL_FROM='+$env:KS_FROM; 'REL_VD_URL='+$best.vd.browser_download_url; 'REL_VD_SIZE='+$best.vd.size; 'REL_VD_NAME='+$best.vd.name; 'REL_LARP_URL='+$best.lp.browser_download_url; 'REL_LARP_SIZE='+$best.lp.size; 'REL_LARP_NAME='+$best.lp.name; 'REL_SUMS_URL='+$best.sm.browser_download_url; 'REL_SUMS_SIZE='+$best.sm.size; 'REL_SUMS_NAME='+$best.sm.name }" > "%WORK%\release.txt" 2>nul
+powershell -NoProfile -Command "function K($v) { $m=[regex]::Match([string]$v,'^v?(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z]+)(\d*))?$'); if (-not $m.Success) { return $null }; $t=$m.Groups[4].Value.ToLowerInvariant(); $r=9; if ($t -eq 'alpha') { $r=1 } elseif ($t -eq 'beta') { $r=2 } elseif ($t -eq 'rc') { $r=3 } elseif ($t) { $r=0 }; $n=0; if ($m.Groups[5].Value) { $n=[int]$m.Groups[5].Value }; '{0:D6}.{1:D6}.{2:D6}.{3}.{4:D6}' -f [int]$m.Groups[1].Value,[int]$m.Groups[2].Value,[int]$m.Groups[3].Value,$r,$n }; $feed=$env:AEROSINE_UPDATE_FEED; try { $j=([IO.File]::ReadAllText($env:KS_JSON) | ConvertFrom-Json) } catch { exit }; $best=$null; foreach ($r in @($j)) { if ($r.draft) { continue }; $v=([string]$r.tag_name) -replace '^v',''; $k=K $v; if (-not $k) { continue }; $as=@{}; foreach ($x in @($r.assets)) { if ($x.name) { $as[([string]$x.name).ToLowerInvariant()]=$x } }; $vd=$as[('aerosine-'+$v+'-victory-darner.zip').ToLowerInvariant()]; $lp=$as[('aerosine-'+$v+'-larp.zip').ToLowerInvariant()]; $sm=$as[('aerosine-'+$v+'-sha256sums.txt').ToLowerInvariant()]; if (-not ($vd -and $lp -and $sm)) { continue }; $ok=$true; foreach ($x in @($vd,$lp,$sm)) { if (-not $feed -and -not ([string]$x.browser_download_url).StartsWith('https://')) { $ok=$false } }; if (-not $ok) { continue }; if ((-not $best) -or ([string]::CompareOrdinal($k,$best.k) -gt 0)) { $best=@{k=$k;v=$v;vd=$vd;lp=$lp;sm=$sm} } }; if ($best) { 'REL_VER='+$best.v; 'REL_FROM='+$env:KS_FROM; 'REL_VD_URL='+$best.vd.browser_download_url; 'REL_VD_SIZE='+$best.vd.size; 'REL_VD_NAME='+$best.vd.name; 'REL_LARP_URL='+$best.lp.browser_download_url; 'REL_LARP_SIZE='+$best.lp.size; 'REL_LARP_NAME='+$best.lp.name; 'REL_SUMS_URL='+$best.sm.browser_download_url; 'REL_SUMS_SIZE='+$best.sm.size; 'REL_SUMS_NAME='+$best.sm.name }" > "%WORK%\release.txt" 2>nul
 for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b /l /c:"REL_" "%WORK%\release.txt"`) do set "%%A=%%B"
 exit /b 0
 
@@ -357,11 +356,11 @@ if not defined CURL exit /b 1
 :curl_again
 if exist "%~2" del /f /q "%~2" >nul 2>&1
 if /i "%~3"=="json" goto curl_json
-"%CURL%" -fsSL %CURL_X% --proto =https --proto-redir =https --connect-timeout 20 --retry 2 --max-time 900 -A "Kerosene-updater" -o "%~2" "%~1" 2>"%WORK%\curl.txt"
+"%CURL%" -fsSL %CURL_X% --proto =https --proto-redir =https --connect-timeout 20 --retry 2 --max-time 900 -A "Aerosine-updater" -o "%~2" "%~1" 2>"%WORK%\curl.txt"
 set "CURL_RC=%ERRORLEVEL%"
 goto curl_done
 :curl_json
-"%CURL%" -fsSL %CURL_X% --proto =https --proto-redir =https --connect-timeout 20 --retry 2 --max-time 60 -A "Kerosene-updater" -H "Accept: application/json" -o "%~2" "%~1" 2>"%WORK%\curl.txt"
+"%CURL%" -fsSL %CURL_X% --proto =https --proto-redir =https --connect-timeout 20 --retry 2 --max-time 60 -A "Aerosine-updater" -H "Accept: application/json" -o "%~2" "%~1" 2>"%WORK%\curl.txt"
 set "CURL_RC=%ERRORLEVEL%"
 :curl_done
 if "%CURL_RC%"=="0" exit /b 0
@@ -382,8 +381,8 @@ setlocal EnableDelayedExpansion
 if defined WANT cmd /d /c ""!KS_I!" /which "!WANT!" /nopause" > "%LISTF%" 2>nul
 if not defined WANT cmd /d /c ""!KS_I!" /list /nopause" > "%LISTF%" 2>nul
 endlocal
-for /f "usebackq tokens=1-6 delims=|" %%A in ("%LISTF%") do if "%%A"=="KEROSENE-INSTALL" set "KS_1=%%B" & set "KS_2=%%C" & set "KS_3=%%D" & set "KS_4=%%E" & set "KS_5=%%F" & call :add_copy
-title Kerosene updater
+for /f "usebackq tokens=1-6 delims=|" %%A in ("%LISTF%") do if "%%A"=="AEROSINE-INSTALL" set "KS_1=%%B" & set "KS_2=%%C" & set "KS_3=%%D" & set "KS_4=%%E" & set "KS_5=%%F" & call :add_copy
+title Aerosine updater
 exit /b 0
 
 :add_copy
@@ -452,7 +451,7 @@ exit /b 0
 
 rem ---- What was found, and what happens to each -----------------------------------------------------------
 :show
-echo  Kerosene on this PC:
+echo  Aerosine on this PC:
 set /a I=0
 :show_next
 set /a I+=1
@@ -461,7 +460,7 @@ call :get_copy %I%
 echo.
 echo    %KN%: "%M%"
 if "%S%"=="older" echo      %VSHOW%: update to %REL_VER%
-if "%S%"=="new" echo      Kerosene isn't there yet: this installs %REL_VER%
+if "%S%"=="new" echo      Aerosine isn't there yet: this installs %REL_VER%
 if "%S%"=="same" echo      %V%: up to date
 if "%S%"=="newer" echo      %V%: newer than the newest release, left alone
 goto show_next
@@ -500,18 +499,18 @@ for /f "delims=" %%R in ('powershell -NoProfile -Command "function Say($t) { ([s
 if not "%GOT%"=="ok" echo    Couldn't unpack it. %GOT%
 if not "%GOT%"=="ok" set "RC=1" & exit /b 1
 if not exist "%KS_DIR%\install.bat" goto fetch_bad
-if not exist "%KS_DIR%\mods\Kerosene.asi" goto fetch_bad
+if not exist "%KS_DIR%\mods\Aerosine.asi" goto fetch_bad
 rem The zip must hold the version the release says it is.
-set "KS_ASI=%KS_DIR%\mods\Kerosene.asi"
+set "KS_ASI=%KS_DIR%\mods\Aerosine.asi"
 set "ZV="
-for /f "delims=" %%R in ('powershell -NoProfile -Command "function KV($a) { $t=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($a)); $m=[regex]::Match($t,'KEROSENE-VERSION:([0-9A-Za-z.+-]+):'); if ($m.Success) { return $m.Groups[1].Value }; $m=[regex]::Match($t,'\x00v(\d+\.\d+\.\d+(?:-[A-Za-z]+\d*)?)\x00'); if ($m.Success) { return $m.Groups[1].Value }; '?' }; try { KV $env:KS_ASI } catch { '?' }" 2^>nul') do set "ZV=%%R"
-if /i not "%ZV%"=="%REL_VER%" echo    Its Kerosene.asi is version %ZV%, not %REL_VER%: not used.
+for /f "delims=" %%R in ('powershell -NoProfile -Command "function KV($a) { $t=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($a)); $m=[regex]::Match($t,'AEROSINE-VERSION:([0-9A-Za-z.+-]+):'); if ($m.Success) { return $m.Groups[1].Value }; $m=[regex]::Match($t,'\x00v(\d+\.\d+\.\d+(?:-[A-Za-z]+\d*)?)\x00'); if ($m.Success) { return $m.Groups[1].Value }; '?' }; try { KV $env:KS_ASI } catch { '?' }" 2^>nul') do set "ZV=%%R"
+if /i not "%ZV%"=="%REL_VER%" echo    Its Aerosine.asi is version %ZV%, not %REL_VER%: not used.
 if /i not "%ZV%"=="%REL_VER%" set "RC=1" & exit /b 1
 if /i "%~1"=="vd" set "Z_VD=%KS_DIR%"
 if /i "%~1"=="larp" set "Z_LARP=%KS_DIR%"
 exit /b 0
 :fetch_bad
-echo    It isn't a Kerosene release zip (no install.bat or mods\Kerosene.asi): not used.
+echo    It isn't an Aerosine release zip (no install.bat or mods\Aerosine.asi): not used.
 set "RC=1"
 exit /b 1
 
@@ -530,7 +529,7 @@ rem %1 where to save KS_URL (KS_SIZE: its size; KS_SUMS: the SHA-256 list to che
 set "KS_OUT=%~1"
 set "GOT="
 if exist "%KS_OUT%.part" del /f /q "%KS_OUT%.part" >nul 2>&1
-if defined KEROSENE_UPDATE_FEED goto get_feed
+if defined AEROSINE_UPDATE_FEED goto get_feed
 call :curl "%KS_URL%" "%%KS_OUT%%.part"
 if "%CURL_RC%"=="0" goto get_check
 echo    Download failed: %KS_NAME%
@@ -564,7 +563,7 @@ echo.
 echo  ---- %KN% ------------------------------------------------------------
 set "KS_I=%ZD%\install.bat"
 set "KS_ARG=%A%"
-rem The installer may replace this very file (when it's the Kerosene folder's update.bat), while Windows still reads
+rem The installer may replace this very file (when it's the Aerosine folder's update.bat), while Windows still reads
 rem it line by line. So this block, read whole before it runs, keeps the new one aside and puts this one back;
 rem :end puts the new one in place. The installer runs as in :find: no CALL (it doubles every ^ in a path), its
 rem command line in variables.
@@ -576,9 +575,9 @@ rem command line in variables.
   fc /b "%SELF%" "%WORK%\update-running.bat" >nul 2>&1 || copy /y "%SELF%" "%WORK%\update-new.bat" >nul 2>&1
   fc /b "%SELF%" "%WORK%\update-running.bat" >nul 2>&1 || copy /y "%WORK%\update-running.bat" "%SELF%" >nul 2>&1
 )
-title Kerosene updater
+title Aerosine updater
 rem Installed only if the copy there is now the release's, byte for byte.
-fc /b "%ZD%\mods\Kerosene.asi" "%M%\Kerosene.asi" >nul 2>&1 || set "IRC=1"
+fc /b "%ZD%\mods\Aerosine.asi" "%M%\Aerosine.asi" >nul 2>&1 || set "IRC=1"
 if "%IRC%"=="0" set "C_STATE%I%=done"
 if "%IRC%"=="0" set /a NOK+=1
 if not "%IRC%"=="0" set "C_STATE%I%=failed"

@@ -1,5 +1,9 @@
-Third-party material in Kerosene
+Third-party material in Aerosine
 ================================
+
+Aerosine is a fork of Kerosene (MIT) - https://github.com/ACDevkit/Kerosene
+  Most of Aerosine is Kerosene's code and data, by ACDevkit and the Kerosene contributors.
+  Licence: Kerosene-LICENSE.txt. What follows is Kerosene's own list, which Aerosine inherits.
 
 ViceHook (MIT) - https://github.com/0x000NULL/vicehook
   ViceHook.dll and, in the larp zip, bin\xinput1_4.dll (ViceHook's loader for larp, Nerr, Vodka and the other
@@ -12,13 +16,13 @@ SDL 3 (zlib) - https://libsdl.org, https://github.com/libsdl-org/SDL
   Licence: SDL3-LICENSE.txt.
 
 GTA VI NativeDB from ScriptHook VI (CC BY 4.0) - https://github.com/modpapi/scripthook-vi
-  Native names and signatures, through ViceHook's natives.h, compiled into Kerosene.asi.
+  Native names and signatures, through ViceHook's natives.h, compiled into Aerosine.asi.
   https://creativecommons.org/licenses/by/4.0/
 
 Wallet method (MIT) - KillianG/gta6-mod-sdk (src/game/wallet.cpp) and letilav0/VISE
   (plugins/vise-menu/src/scarlett_runtime.cpp). Add Cash / Set Cash follow their finding of how to reach the cash
   inventory item through the game's own functions: the item, the buckets and the function addresses for game build
-  1.0.2.1, and KillianG's byte checks before any call. Kerosene's code (src/wallet.cpp) is its own.
+  1.0.2.1, and KillianG's byte checks before any call. Aerosine's code (src/wallet.cpp) is its own.
   https://github.com/KillianG/gta6-mod-sdk  https://github.com/letilav0/VISE
 
 Fix Game Weather (used as research; 0.13.0) - the launch build's stuck weather
@@ -30,7 +34,7 @@ Fix Game Weather (used as research; 0.13.0) - the launch build's stuck weather
     timed-weather patch (mov r8b,1 -> mov r8b,bl in SET_WEATHER_TYPE), and the free-roam timings it is based on.
   - larp (larpcity 1.3.1's experimental weather fix): the hold check and the season switch it calls.
   Each address was found again in game_scarlett_master.exe 1.0.2.1 and is checked in the running game before use
-  (research/weather/FIX-NOTES.md). No code of theirs is in Kerosene: src/weatherfix.cpp is its own.
+  (research/weather/FIX-NOTES.md). No code of theirs is in Aerosine: src/weatherfix.cpp is its own.
 
 Paying a character (GPL-3.0-or-later, used as research) - worldsmith by worldsmithh and the worldsmith contributors.
   Also research for Criminal Profile: worldsmith's core/src/character.rs names the profile condition 3 Irredeemable
@@ -38,22 +42,22 @@ Paying a character (GPL-3.0-or-later, used as research) - worldsmith by worldsmi
   Add Cash (0.10.1) pays the character you control the way worldsmith documented: the character's own inventory,
   credited through the game's own transaction call, which creates the cash item when there is none (so it works from
   $0). The addresses for game build 1.0.2.1 were found by woxa99 (github.com/woxa99, pull request #20). No worldsmith
-  code is included; Kerosene's code (src/wallet.cpp) is its own.
+  code is included; Aerosine's code (src/wallet.cpp) is its own.
   Body Layers (0.12.1, Wardrobe, from Syarx's pull request #66) takes the idea of worldsmith's Skin pieces: every layer
   of the body that is not clothing, each switched off and on, and worldsmith's list of the 8 pubic hair items
-  (core/src/outfit.rs), which names their rows. No worldsmith code is included: Kerosene's code (src/wardrobe.cpp) is
+  (core/src/outfit.rs), which names their rows. No worldsmith code is included: Aerosine's code (src/wardrobe.cpp) is
   built on its own MetaPed reads.
 
 Vehicle unlock without the Key Cloner (MIT) - oakboat/gta6master (src/vehicle_spawn.cpp); letilav0/VISE does the same
   (unlock_and_clear_hotwire). No Key Needed and Unlock (No Key) (0.10.1, from Gamen0ut's pull request #54) make the
   calls gta6master's unlocked spawn makes: lock state 1 through 0xF8A2AA2669087595, then 0xE0EF4FFB6A7C23C7 and
-  0xEF7185CF3B34C7C6 with FALSE to clear the two immobilizer bits. Kerosene's code (src/nokey.cpp) is its own.
+  0xEF7185CF3B34C7C6 with FALSE to clear the two immobilizer bits. Aerosine's code (src/nokey.cpp) is its own.
   https://github.com/oakboat/gta6master
 
 Fuel natives (MIT) - letilav0/VISE (docs/re-deep/vehicle-physics-controls-1.0.2.1.md)
   Refuel and Infinite Fuel (0.10.1, pull request #54) use the natives and argument meanings VISE records for game build
   1.0.2.1: _SET_PETROL_LEVEL_FRACTION 0x27AF2B2CB362AC7B, _SET_MIN_PETROL_LEVEL_FRACTION 0x6B5AE56CDDA2D72A and
-  _GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL 0x9D3825FF88C2ACF0. Kerosene's code (src/fuel.cpp) is its own.
+  _GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL 0x9D3825FF88C2ACF0. Aerosine's code (src/fuel.cpp) is its own.
   https://github.com/letilav0/VISE
 
 Vehicle Mods: paint catalog and nitrous (MIT) - letilav0/VISE (docs/re-deep/vehicle-paints-cosmetics-1.0.2.1.md,
@@ -61,12 +65,12 @@ Vehicle Mods: paint catalog and nitrous (MIT) - letilav0/VISE (docs/re-deep/vehi
   Custom paint and nitrous (0.10.2, from Marek-Codex's pull request #23) use the mod-item catalog offsets, slot hashes
   and nitrous natives VISE records for game build 1.0.2.1: g_ModItemCatalog 0x0AB83EB8, g_ItemDatabaseBase 0x0AB83EC0,
   _GET_PURCHASABLE_PAINT_RGB 0xCC9674C536710C5C, _HAS_NITROUS 0xCAC43A3DF62352DD, _SET_NITROUS_LEVEL 0xF8608BD96BB7A1E7
-  and _OVERRIDE_NITROUS_CAPACITY 0x20040CD6E8318D64. Kerosene's code (src/vehmods.cpp, src/vehcustom.cpp) is its own.
+  and _OVERRIDE_NITROUS_CAPACITY 0x20040CD6E8318D64. Aerosine's code (src/vehmods.cpp, src/vehcustom.cpp) is its own.
   https://github.com/letilav0/VISE
 
 Vehicle Pictures: the picture reader (MIT OR Apache-2.0) - bcpack-rs by Ahmet Dedeler
   src/ttpf.cpp (0.13.0) is a C++ port of bcpack-rs's BCPack BC7 / rANS decoding, Gfx10 mip layout and detiling and
-  BC7 / BC1 block decoding, which Kerosene uses to read the game's own vehicle pictures from its texture store at run
+  BC7 / BC1 block decoding, which Aerosine uses to read the game's own vehicle pictures from its texture store at run
   time (no picture is included or saved). Its RDS5 / ETPF reading follows the SixNG format notes, its detiling and
   mip-tail placement paryzius' ttpf-viewer. Used under the MIT licence.
   https://github.com/Ahmet-Dedeler/bcpack-rs
@@ -78,18 +82,18 @@ Vehicle Pictures: rANS model tables and lane decoder (MIT) - Microsoft silicon-r
 
 MurmurHash3 (public domain) - Austin Appleby: the name hash of the game's texture names (src/ttpf.cpp).
 
-No Spread / No Recoil - Gamen0ut, pull request #242 (Kerosene's own contributor; README, Credits).
+No Spread / No Recoil - Gamen0ut, pull request #242 (Aerosine's own contributor; README, Credits).
 
 Weapon types, checked against (no data included) - DurtyFree/gta-vi-data-dumps (weapons.json, build 1.0.2.1)
   The 112 weapon types the game's weapon archive holds match that dump's list (research/weapons/CATALOG.md). Nothing
-  from it is part of Kerosene.
+  from it is part of Aerosine.
   https://github.com/DurtyFree/gta-vi-data-dumps
 
 Mod Shop part lists (MIT) - menyoo-dx12 v3.1.x (max_out_vehicle_lsc_mods), via fraustiz's issue #128 and Gamen0ut's
   pull request #133
   The Mod Shop (0.11.1) lists a vehicle's slots and the parts each slot accepts with the game's own functions that
   menyoo-dx12 calls for game build 1.0.2.1: 0x03816DB0 (the car's slots), 0x03817190 (the parts for a slot) and
-  0x04D9C130 (the game's free for their data). Kerosene's code (src/vehmods.cpp, src/vehshop.cpp) is its own.
+  0x04D9C130 (the game's free for their data). Aerosine's code (src/vehmods.cpp, src/vehshop.cpp) is its own.
 
 Vehicle list check - DurtyFree/gta-vi-data-dumps (vehicles.json, build 1.0.2.1)
   Used only to confirm that data/vehicles.txt lists every one of the game's 327 vehicle models; no data copied.
@@ -97,30 +101,30 @@ Vehicle list check - DurtyFree/gta-vi-data-dumps (vehicles.json, build 1.0.2.1)
 Relationship and Criminal Profile (MIT) - oakboat/gta6master (src/player_progress.cpp)
   Relationship (0.10.1, pull request #57) sets Jason and Lucia's relationship the way gta6master does: the relationship
   object's range widened for the set call and put back at once, then the matching grade. Criminal Profile (pull requests
-  #35 and #55) picks gta6master's scores for each profile (0, -26, -56, -85). Kerosene's code (src/relationship.cpp,
+  #35 and #55) picks gta6master's scores for each profile (0, -26, -56, -85). Aerosine's code (src/relationship.cpp,
   src/criminal.cpp) is its own. The name of the Irredeemable condition (3) is from worldsmith (above).
 
 Weapon carry limits (MIT) - letilav0/VISE (docs/re-deep/inventory-weapons-combat-1.0.2.1) and KillianG/gta6-cheat-menu.
   Loadouts and the lab's carry commands use VISE's finding of the weapon give request and the carry-limit fields
   for game build 1.0.2.1 (CInventory + 0x190: long guns +0x234, handguns +0x238, the third kind +0x244), and
-  KillianG's notes on what the game does with a weapon past the limit. Rechecked against the game exe; Kerosene's
+  KillianG's notes on what the game does with a weapon past the limit. Rechecked against the game exe; Aerosine's
   code (src/weapons.cpp, src/carry.cpp) is its own. https://github.com/letilav0/VISE  https://github.com/KillianG/gta6-cheat-menu
 
 First-person view method (MIT) - ChuangHoward902/first-person-native
   First Person uses its finding for game build 1.0.2.1: the camera component's view-mode fields (+0x98 current,
   +0xA8 requested, 2 = first person) and the call at RVA 0x4224457 that passes the component to the view-mode
-  switch. Kerosene's code (src/firstperson.cpp) is its own. https://github.com/ChuangHoward902/first-person-native
+  switch. Aerosine's code (src/firstperson.cpp) is its own. https://github.com/ChuangHoward902/first-person-native
 
 Clear Area flags (MIT) - oakboat/gta6master (src/game_features.cpp, src/world_features.cpp)
   World > Clear Area passes CLEAR_AREA the flags 0x0B5C0583 that gta6master passes (taken there from a reference
   trainer), and Pedestrian Density also holds the ambient ped density native 0x1DF591DA54F2AAC0 as gta6master does.
-  Kerosene's code (src/world.cpp) is its own. https://github.com/oakboat/gta6master
+  Aerosine's code (src/world.cpp) is its own. https://github.com/oakboat/gta6master
 
 Character Looks method (GPL-3.0-or-later) - Sweet-Victory/protagonist-swap-mod (alpha 2.0, source/src/wears.rs)
   Character Looks (pull request #26, by dschmidt10) follows its finding of which game routines put a ped into one of
   its model's looks, and in which order, for game build 1.0.2.1: the default look (RVA 0x5B56080), the outfit record
   and its stamp (0x2778940, +0x3D8) and DirectEquipItem in its whole-look mode (0x19E4E60). Rechecked against the game
-  exe; no code of the mod is included. Kerosene's code (src/looks.cpp) is its own.
+  exe; no code of the mod is included. Aerosine's code (src/looks.cpp) is its own.
   https://github.com/Sweet-Victory/protagonist-swap-mod
 
 Body Shape method (GPL-3.0-or-later) - Modmee Character Editor by Modmee, built on the research of KLVS and Z-ROX
@@ -130,7 +134,7 @@ Body Shape method (GPL-3.0-or-later) - Modmee Character Editor by Modmee, built 
   0x0A95DF30, the control list, count and values at +0x20, +0x50 and +0x68), the setter 0x04F95310, the size slots,
   the skeleton-posing routine 0x04DA5740 and its bone, position, rotation and update routines (0x000746E0, 0x04FB4F10,
   0x05129280, 0x04DA4DB0), the pose and copy jobs (0x048AB3F0, 0x048ADB00) behind standing height, and the face, fit and
-  bounce bones. Every routine's first bytes were rechecked against the game exe; Kerosene's code (src/bodyshape.cpp) is
+  bounce bones. Every routine's first bytes were rechecked against the game exe; Aerosine's code (src/bodyshape.cpp) is
   its own.
   Credit: KLVS and Z-ROX. The method and data the Modmee Character Editor is built on (the body-control store chain,
   the setter and the bone look-up) are from Z-ROX, by KLVS and the Z-ROX contributors (GPL-3.0-or-later), whose
@@ -152,7 +156,7 @@ Fight Like Your Character, Wear Their Look and Match Body (0.11.0; research only
     character's look, and that a lead built from another model lacks its brawling style.
   - VIper (GPL-3.0-or-later, https://github.com/viper-community/viper): the ped attribute list its Ped Shared Assets
     copies, behind the attribute ranks Fight Like Your Character copies.
-  Kerosene's code (src/asplayer.cpp, src/wearlook.cpp, src/looks.cpp, src/game.cpp) is its own.
+  Aerosine's code (src/asplayer.cpp, src/wearlook.cpp, src/looks.cpp, src/game.cpp) is its own.
 
 Ped bodies (data) - DurtyFree/gta-vi-data-dumps, https://github.com/DurtyFree/gta-vi-data-dumps
   src/ped_bodies.inc (0.11.0) is generated from its peds.json (game build 1.0.2.1) by tools/re/gen_ped_bodies.py: for
@@ -160,48 +164,48 @@ Ped bodies (data) - DurtyFree/gta-vi-data-dumps, https://github.com/DurtyFree/gt
   look on Lucia and a man's on Jason. Its ped data also showed which brawling style and health config the leads use.
 
 Ped categories (data) - DurtyFree/gta-vi-data-dumps, https://github.com/DurtyFree/gta-vi-data-dumps
-  Kerosene\peds.txt (0.12.0) is sorted by tools/gen_ped_categories.py from its peds.json (game build 1.0.2.1): each
+  Aerosine\peds.txt (0.12.0) is sorted by tools/gen_ped_categories.py from its peds.json (game build 1.0.2.1): each
   ped's personality, relationship group and loadout put mission peds with gangs, police, security, military and the
   rest; 2,164 of its unnamed records were named by matching their hashes against the name list below.
 
 Model names (MIT) - ViceViewerVI / OpenVI-CE public GTA VI name list.
-  Kerosene\vehicles.txt and Kerosene\peds.txt; the drawable names behind the NPC gear names in Extra Pieces (0.12.0).
+  Aerosine\vehicles.txt and Aerosine\peds.txt; the drawable names behind the NPC gear names in Extra Pieces (0.12.0).
 
 Blip natives and names (MIT) - openrage, https://github.com/ragetools/openrage
   Game Minimap Blips use what openrage's GTA VI NativeDB and name lists (assets/gta6_script_names) record for
   game build 1.0.2.1: the blip natives' arguments as the game's scripts pass them, and the blip style, icon and
-  modifier names Kerosene hashes. No openrage code is included.
+  modifier names Aerosine hashes. No openrage code is included.
 
 MinHook (BSD 2-Clause) - https://github.com/TsudaKageyu/minhook
   Linked into ViceHook.dll. Copyright (C) 2009-2017 Tsuda Kageyu.
 
-GTA VI, Grand Theft Auto and Vice City are trademarks of Take-Two Interactive. Kerosene is not
+GTA VI, Grand Theft Auto and Vice City are trademarks of Take-Two Interactive. Aerosine is not
 affiliated with or endorsed by Rockstar Games or Take-Two. No game code, data or assets are included.
 
 GTA VI Landmarks Data (CC BY 4.0)
   Copyright (C) 2025-2026 GTADB.ORG and contributors - https://map.gtadb.org
-  Used for: the positions in Kerosene\locations.txt.
-  Changes: reformatted for Kerosene, regions and categories added, only places with a position kept.
+  Used for: the positions in Aerosine\locations.txt.
+  Changes: reformatted for Aerosine, regions and categories added, only places with a position kept.
   License: https://creativecommons.org/licenses/by/4.0/
 
 Armour Vest - worldsmith by worldsmithh (GPL-3.0-or-later)
   The Armour Vest (0.11.0, from SixEyedVixen's pull request #68) sets the player's armour profile the way worldsmith
   does: the unnamed native 0x3A50383585BB93AA with joaat("standard_player_armour"), after the Wardrobe's Body Armor
-  vest is on. Only that call and its argument are used; Kerosene's code (src/player.cpp) is its own.
+  vest is on. Only that call and its argument are used; Aerosine's code (src/player.cpp) is its own.
   https://github.com/worldsmithh/WorldSmithTrainerVI
 
 Objects (Spawn by Hash, 0.12.0) - ViceHook's spawning notes, with ScriptHook VI's (CC BY 4.0)
   Objects are created the way ViceHook's spawnObject creates them (https://github.com/ACDevkit/vicehook, docs/SPAWNING.md:
   the object create task 0x5A67CA801EB43EC7 and VI_CREATE_OBJECT_ASYNC's cells), which builds on ScriptHook VI's
-  published notes (https://github.com/modpapi/scripthook-vi). Kyuhl wrote the same create for Kerosene first, for his
-  Spooner (github.com/Kyuhl, pull request #106). Kerosene's code (src/spawn.cpp, src/game.cpp) is its own.
+  published notes (https://github.com/modpapi/scripthook-vi). Kyuhl wrote the same create for Aerosine first, for his
+  Spooner (github.com/Kyuhl, pull request #106). Aerosine's code (src/spawn.cpp, src/game.cpp) is its own.
 
 Training Levels: muscle and weight - worldsmith by worldsmithh (core/src/body.rs, GPL-3.0-or-later, used as research)
   Health & Fitness (0.12.0) reads Jason's and Lucia's muscle (stat 29) and weight (stat 14) through the reader
   0x5BEA2E0B99571F5A, the stats worldsmith documents; strength changes set the muscle with 0xC9441974E6FA0BD7, which
-  Syarx found for Kerosene (github.com/Syarx, pull request #100). Max health (30), max stamina (31) and the +10 per
+  Syarx found for Aerosine (github.com/Syarx, pull request #100). Max health (30), max stamina (31) and the +10 per
   level are codeApe-7's research (pull request #160), checked against the 1.0.2.1 Game Modes and Shared script
-  listings on leonidapedia.wiki. Only those numbers are used; no worldsmith code is included, and Kerosene's code
+  listings on leonidapedia.wiki. Only those numbers are used; no worldsmith code is included, and Aerosine's code
   (src/training_data.cpp, src/training_menu.cpp, from Daniel210191's pull request #134) is its own.
   https://github.com/worldsmithh/WorldSmithTrainerVI
 

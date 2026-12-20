@@ -199,20 +199,20 @@ bool launch() {
 
 void finish() {
     Version cur, latest;
-    if (!g_tag[0] || !parse(KEROSENE_VERSION_STRING, &cur) || !parse(g_tag, &latest)) {
+    if (!g_tag[0] || !parse(AEROSINE_VERSION_STRING, &cur) || !parse(g_tag, &latest)) {
         g_state = State::Unknown;
         util::log("updates: no release version could be read (offline, or the servers didn't answer); nothing said");
         return;
     }
     const int c = compare(latest, cur);
     g_state = c > 0 ? State::Outdated : State::UpToDate;
-    util::log("updates: the latest release is %s (from %s), this is v%s: %s", g_tag, g_from, KEROSENE_VERSION_STRING,
+    util::log("updates: the latest release is %s (from %s), this is v%s: %s", g_tag, g_from, AEROSINE_VERSION_STRING,
               c > 0 ? "an update is out" : c == 0 ? "up to date" : "this build is newer");
     if (g_state == State::Outdated && !g_told) {
         g_told = true;
         // Under Wine the Kerosene folder has update.sh for Linux beside update.bat (0.12.1).
         util::notify(wine::scripts(i18n::tr("Aerosine %s is out (you have v%s): see its GitHub releases, or update.bat in the Aerosine folder")).c_str(),
-                     latestText().c_str(), KEROSENE_VERSION_STRING);
+                     latestText().c_str(), AEROSINE_VERSION_STRING);
     }
 }
 }  // namespace

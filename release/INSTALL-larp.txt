@@ -1,8 +1,8 @@
-KEROSENE {VERSION}  -  install guide for larp (CNF)
+AEROSINE {VERSION}  -  install guide for larp (CNF)
 =================================================
 
 A story-mode mod menu for GTA VI (Xbox Series 1.0.2.1). This zip is for larp, the layer listed as
-CNF, and forks of it such as GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER. For VIctory, foxhound or darner, download Kerosene-{VERSION}-victory-darner.zip instead.
+CNF, and forks of it such as GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER. For VIctory, foxhound or darner, download Aerosine-{VERSION}-victory-darner.zip instead.
 Offline only. It never touches online play.
 On Linux (Wine, Proton, Steam Deck)? This zip is for you too: run  bash install.sh  (see LINUX below).
 
@@ -30,9 +30,9 @@ On Vodka it finds the folder with vodka.exe and puts the loader beside vodka.exe
 On MiniXS it installs into %LOCALAPPDATA%\larp\mods, with no loader (see MINIXS below).
 On SHADDER it installs into its engine\mods folder, with no loader (see SHADDER below).
 On larp-more-better it installs into its mods folder, with no loader (see LARP-MORE-BETTER below).
-It copies bin\xinput1_4.dll and the mods folder in, moves any second copy of Kerosene or ViceHook
+It copies bin\xinput1_4.dll and the mods folder in, moves any second copy of Aerosine or ViceHook
 out so nothing runs twice, and asks before replacing another mod's xinput1_4.dll. Whatever it
-replaces is saved in a Kerosene-backup folder in larp's folder. Run it again to update. No admin
+replaces is saved in an Aerosine-backup folder in larp's folder. Run it again to update. No admin
 rights, no internet; open it in Notepad to see what it does.
 
 Rather do it yourself? Follow the steps below.
@@ -49,23 +49,23 @@ INSTALL BY HAND (1 minute)
 3. Copy EVERYTHING in this zip's "bin" and "mods" folders into larp's folder, so you end up with:
 
       larp\bin\xinput1_4.dll         the loader: starts ViceHook when larp starts
-      larp\mods\ViceHook.dll         the script hook Kerosene runs on
-      larp\mods\Kerosene.asi         the menu
-      larp\mods\Kerosene\           its data folder (keep the name)
+      larp\mods\ViceHook.dll         the script hook Aerosine runs on
+      larp\mods\Aerosine.asi         the menu
+      larp\mods\Aerosine\           its data folder (keep the name)
 
    (Dragging the zip's "bin" and "mods" folders onto larp's folder does exactly that. larp
    doesn't ship a file of that name, so nothing of larp's is replaced. Copy only this zip's files:
    another larp's "bin" folder copied over GIMZZY's build replaces its own larp.exe and scripts.)
 
 4. Start the game as usual (series-x.cmd, or play.cmd in GIMZZY's build). A message says
-   "Kerosene ... ready".
+   "Aerosine ... ready".
 
       Open the menu:   F4
       Controller:      RB + d-pad left   (PlayStation: R1 + left)
 
    You can change the keys in Settings > Hotkeys. larp uses F5 (force on-foot: W and S stop
    driving), F6 (lets the mouse go), F7 (its first-person view), F8 (vehicle camera auto-center),
-   F9 and F10 itself (GIMZZY's build also F2), so Kerosene doesn't take those (0.10.2: the menu was
+   F9 and F10 itself (GIMZZY's build also F2), so Aerosine doesn't take those (0.10.2: the menu was
    on F5 before, which turned larp's force on-foot on and off).
    The keyboard works too in GIMZZY's build with keyboard = on.
 
@@ -81,18 +81,18 @@ it by itself, or drag the Nerr-Windows-x64 folder onto its window. By hand: copy
 "mods" folders into Nerr-Windows-x64\runtime (not into Nerr-Windows-x64 itself), so you end up with:
 
       runtime\bin\xinput1_4.dll
-      runtime\mods\ViceHook.dll, Kerosene.asi and Kerosene\
+      runtime\mods\ViceHook.dll, Aerosine.asi and Aerosine\
 
 Nerr's launcher keeps Menyoo in runtime\mods\Menyoo: leave that folder alone. Start the game from
 Nerr Launcher as usual (Play RT On or Play RT Off) and press F5.
 
 Nerr uses F1 to F4 (settings, FPS advisor, performance panel, pipeline panel), F7 (Menyoo) and F9
-(mouse) itself, so Kerosene's keys there are its own: menu F5, clean recording F8, Ghost Observer
-Home, Noclip F11, First Person F12, Spooner Mode End. Leave Nerr's own "Load local DLL and ASI mods" setting off: Kerosene starts
+(mouse) itself, so Aerosine's keys there are its own: menu F5, clean recording F8, Ghost Observer
+Home, Noclip F11, First Person F12, Spooner Mode End. Leave Nerr's own "Load local DLL and ASI mods" setting off: Aerosine starts
 through its own loader, and that setting could load it a second time.
 
-To uninstall from Nerr: delete runtime\bin\xinput1_4.dll, and ViceHook.dll, Kerosene.asi and the
-Kerosene folder from runtime\mods (not the Menyoo folder).
+To uninstall from Nerr: delete runtime\bin\xinput1_4.dll, and ViceHook.dll, Aerosine.asi and the
+Aerosine folder from runtime\mods (not the Menyoo folder).
 
 
 VODKA
@@ -108,13 +108,13 @@ By hand: copy the zip's bin\xinput1_4.dll (the file, not the bin folder) and its
 the folder with vodka.exe, so you end up with:
 
       vodka\xinput1_4.dll            beside vodka.exe, NOT in a bin folder (Vodka never looks there)
-      vodka\mods\ViceHook.dll, Kerosene.asi and Kerosene\
+      vodka\mods\ViceHook.dll, Aerosine.asi and Aerosine\
 
 Vodka doesn't ship a file called xinput1_4.dll or a mods folder, and its updater leaves both alone.
 Start the game with Play in the Vodka launcher and press F4.
 
 Vodka uses F5 (force on foot), F6 (cursor lock), F7 (its first-person view), F8 (vehicle camera
-auto-center), F9 (performance HUD) and F10 (its settings menu) itself, so under Vodka Kerosene's keys
+auto-center), F9 (performance HUD) and F10 (its settings menu) itself, so under Vodka Aerosine's keys
 are F4 menu, F3 clean recording, F2 Ghost Observer, F11 Noclip, F12 First Person and F1 Spooner Mode.
 Settings > Hotkeys > Emulator should say Vodka.
 
@@ -126,7 +126,7 @@ VODKA-RDNA
 vodka-rdna (VGLALALA's fork of Vodka for AMD cards: github.com/VGLALALA/vodka-rdna) is laid out like Vodka, with
 vodka.exe and vodka-launcher.exe, and has Vodka's keys: everything in VODKA above applies to it. install.bat finds it
 the same ways (its launcher's settings too) and names it vodka-rdna; Settings > Hotkeys > Emulator says
-"vodka-rdna (Vodka)". If its launcher's Mods page lists Kerosene.asi or ViceHook.dll, leave both on.
+"vodka-rdna (Vodka)". If its launcher's Mods page lists Aerosine.asi or ViceHook.dll, leave both on.
 
 
 MINIXS
@@ -140,14 +140,14 @@ game with MiniXS once), or run:  install.bat minixs
 By hand: copy everything in this zip's "mods" folder (not the bin folder) into
 %LOCALAPPDATA%\larp\mods, so you end up with:
 
-      %LOCALAPPDATA%\larp\mods\ViceHook.dll, Kerosene.asi and Kerosene\
+      %LOCALAPPDATA%\larp\mods\ViceHook.dll, Aerosine.asi and Aerosine\
 
 Start the game with MiniXS and press F4. MiniXS uses F1 and F10 (its menu), F3 (its panel), F5 (force
 on-foot), F6 (mouse), F7 (first person), F8 (camera auto-center) and F12 (screenshot) itself, so
-Kerosene's keys there are: menu F4, clean recording F2, Ghost Observer Home, Noclip F11, First Person
+Aerosine's keys there are: menu F4, clean recording F2, Ghost Observer Home, Noclip F11, First Person
 End, Spooner Mode F9. Settings > Hotkeys > Emulator should say MiniXS (larp).
 
-To uninstall from MiniXS: delete ViceHook.dll, Kerosene.asi and the Kerosene folder from
+To uninstall from MiniXS: delete ViceHook.dll, Aerosine.asi and the Aerosine folder from
 %LOCALAPPDATA%\larp\mods.
 
 
@@ -164,11 +164,11 @@ folder, so the loader goes beside bandaid.exe. install.bat finds it, or run:
 By hand, in target\release (beside bandaid.exe):
 
       target\release\xinput1_4.dll            this zip's bin\xinput1_4.dll
-      target\release\mods\ViceHook.dll, Kerosene.asi and Kerosene\
+      target\release\mods\ViceHook.dll, Aerosine.asi and Aerosine\
 
-Start it with series-x.cmd (or bandaid-launcher.exe) and press F4. Kerosene runs as larp there:
+Start it with series-x.cmd (or bandaid-launcher.exe) and press F4. Aerosine runs as larp there:
 bandaid uses F10 (its settings, and letting the mouse go), F9 (its performance panel) and F7 (its
-first-person view, when it's on) itself, and Kerosene keeps off larp's F5 to F10. "cargo clean" deletes target\ and Kerosene with it: run
+first-person view, when it's on) itself, and Aerosine keeps off larp's F5 to F10. "cargo clean" deletes target\ and Aerosine with it: run
 install.bat again after one, or after a build that empties target\release.
 
 To uninstall from bandaid: delete target\release\xinput1_4.dll and target\release\mods.
@@ -179,25 +179,25 @@ LARP-MORE-BETTER
 
 larp-more-better (git.gtahub.st/larp-more-better) is laid out like larp: bin\larp.exe (bin\larp-znver5.exe
 on AMD Zen 5), larp-launcher.exe and series-x.cmd. Unlike larp it loads plugins by itself from its mods
-folder, so it needs no loader: install.bat puts Kerosene in mods\ and moves out a loader an earlier
+folder, so it needs no loader: install.bat puts Aerosine in mods\ and moves out a loader an earlier
 install put in bin (larp-more-better would skip it anyway). It finds the folder like larp's, or run:
    install.bat "C:\path\to\larp-more-better-v0.6.3-universal"
 
 By hand: copy everything in this zip's "mods" folder (not the bin folder) into a folder named mods in
 larp-more-better's folder (beside larp-launcher.exe; make it if it's missing), so you end up with:
 
-      larp-more-better\mods\ViceHook.dll, Kerosene.asi and Kerosene\
+      larp-more-better\mods\ViceHook.dll, Aerosine.asi and Aerosine\
 
 Start the game with larp-launcher.exe (or series-x.cmd) and press F4. larp-more-better uses larp's F5
 (force on-foot), F7 (first person), F8 (vehicle camera auto-center), F9 (performance HUD), F10 (its
-settings panel) and Ctrl+F12 (a bug bundle) itself, so Kerosene's keys there are larp's with First
+settings panel) and Ctrl+F12 (a bug bundle) itself, so Aerosine's keys there are larp's with First
 Person on End: menu F4, clean recording F3, Ghost Observer F1, Noclip F11, First Person End, Spooner
 Mode Home. Settings > Hotkeys > Emulator should say larp-more-better (larp).
 
 If you use an external MFG Unlocker (winmm.dll) with it, that opens its own menu on Backspace: use - to
-go back in Kerosene's menu instead. larp-more-better's built-in unlocker has no such key.
+go back in Aerosine's menu instead. larp-more-better's built-in unlocker has no such key.
 
-To uninstall from larp-more-better: delete ViceHook.dll, Kerosene.asi and the Kerosene folder from mods.
+To uninstall from larp-more-better: delete ViceHook.dll, Aerosine.asi and the Aerosine folder from mods.
 
 
 SHADDER
@@ -212,20 +212,20 @@ xinput1_4.dll beside its engine. install.bat finds its folder (the one with Shad
 By hand: copy everything in this zip's "mods" folder (not the bin folder) into engine\mods, so you
 end up with:
 
-      SHADDER-v10.0\engine\mods\ViceHook.dll, Kerosene.asi and Kerosene\   (beside SHADDER's worldsmith.dll)
+      SHADDER-v10.0\engine\mods\ViceHook.dll, Aerosine.asi and Aerosine\   (beside SHADDER's worldsmith.dll)
 
 Start the game with Shadder.exe and press F4. SHADDER uses F5 (on-foot mode), F6 (cursor lock), F7
 (first person), F8 (vehicle camera auto-center), F9 (performance HUD), F10 (its settings), F11
-(borderless full screen) and [ / ] (aim sensitivity) itself, so Kerosene's keys there are: menu F4,
+(borderless full screen) and [ / ] (aim sensitivity) itself, so Aerosine's keys there are: menu F4,
 clean recording F3, Ghost Observer F2, Noclip Home, First Person F12, Spooner Mode F1. Settings >
 Hotkeys > Emulator should say SHADDER (larp).
 
 SHADDER also ships worldsmith, another trainer, switched on (engine\mods\worldsmith.dll). It opens on
-F8 and on RB + d-pad left, the same combo as Kerosene's menu, so on a controller one press opens
-both. Switch it off in SHADDER's Launcher > Mods > Trainer Mod Menu, or give Kerosene another combo
-in Settings > Hotkeys (Kerosene says this once in game).
+F8 and on RB + d-pad left, the same combo as Aerosine's menu, so on a controller one press opens
+both. Switch it off in SHADDER's Launcher > Mods > Trainer Mod Menu, or give Aerosine another combo
+in Settings > Hotkeys (Aerosine says this once in game).
 
-To uninstall from SHADDER: delete ViceHook.dll, Kerosene.asi and the Kerosene folder from
+To uninstall from SHADDER: delete ViceHook.dll, Aerosine.asi and the Aerosine folder from
 engine\mods (not worldsmith.dll).
 
 
@@ -234,16 +234,16 @@ HOW IT LOADS
 
 larp has no mods folder of its own. larp.exe loads xinput1_4.dll when it starts, and Windows
 takes the copy in larp's bin folder first. That copy passes every controller call on to Windows'
-own xinput1_4.dll unchanged, then loads mods\ViceHook.dll, which loads Kerosene. It writes one
+own xinput1_4.dll unchanged, then loads mods\ViceHook.dll, which loads Aerosine. It writes one
 line to mods\ViceHookLoader.log.
 
 
 LINUX (WINE, PROTON, STEAM DECK)
 --------------------------------
 
-Kerosene runs under Wine and Proton just as it does on Windows: the same files, so this zip is for Linux too. larp's
+Aerosine runs under Wine and Proton just as it does on Windows: the same files, so this zip is for Linux too. larp's
 Linux builds (CNF's larp-linux, LarpCity's), Nerr, Vodka and bandaid run larp.exe under Wine or Proton, and
-Kerosene goes into the same folders as on Windows: larp's mods folder, and the loader in its bin folder.
+Aerosine goes into the same folders as on Windows: larp's mods folder, and the loader in its bin folder.
 
 Install: close the game, open a terminal in the folder you extracted this zip to, and run
 
@@ -255,11 +255,11 @@ the game that is running now) and MiniXS's mods folder in its Wine prefix, shows
 installing. Or name the folder:
    bash install.sh ~/Games/larp           (the folder with bin/larp.exe)
    bash install.sh minixs                 (MiniXS: AppData/Local/larp/mods in its prefix)
-To update later: bash update.sh (in the zip, and in the Kerosene folder of every install). Both need only bash and
+To update later: bash update.sh (in the zip, and in the Aerosine folder of every install). Both need only bash and
 the tools every desktop Linux and SteamOS has (curl, unzip, sha256sum, python3). No root, nothing outside your
 game's folders.
 
-Kerosene doesn't start (no mods/ViceHookLoader.log)? Under Proton, Wine can load its own xinput1_4.dll instead of
+Aerosine doesn't start (no mods/ViceHookLoader.log)? Under Proton, Wine can load its own xinput1_4.dll instead of
 the loader in bin. Tell it to take the loader: Steam, Properties, Launch Options:
      WINEDLLOVERRIDES="xinput1_4=n,b" %command%
 (or put WINEDLLOVERRIDES="xinput1_4=n,b" in front of the command that starts larp).
@@ -268,13 +268,13 @@ If the menu doesn't show, or doesn't get your keys:
 - A Wayland desktop (GNOME, KDE Plasma, niri, Hyprland...): the menu can come out black, invisible or flickering.
   Play borderless (Alt+Enter), or start the game with Proton's Wayland driver: Steam, Properties, Launch Options:
      PROTON_ENABLE_WAYLAND=1 %command%
-  Kerosene says this once in game. Under X11 nothing is needed.
+  Aerosine says this once in game. Under X11 nothing is needed.
 - Gamescope (the Steam Deck's game mode, a gamescope session): Wine's UseTakeFocus has to be off, or Wine keeps the
-  keyboard from the game and the menu never sees a key. Kerosene turns it off by itself the first time it starts
+  keyboard from the game and the menu never sees a key. Aerosine turns it off by itself the first time it starts
   there (a notification says so): restart the game once. By hand, with the game closed:
      WINEPREFIX="<your prefix>" wine reg add "HKCU\Software\Wine\X11 Driver" /v UseTakeFocus /d N /f
-  Under Gamescope Kerosene also clears the menu's last picture when it closes (Gamescope kept showing it).
-- ViceHook.log in the mods folder has a "[Kerosene] Linux:" line: Wine's version, X11 or Wayland, Gamescope.
+  Under Gamescope Aerosine also clears the menu's last picture when it closes (Gamescope kept showing it).
+- ViceHook.log in the mods folder has a "[Aerosine] Linux:" line: Wine's version, X11 or Wayland, Gamescope.
   Include it when you report a problem.
 - The menu is a window over the game, so a few Linux setups can't show it at all yet; drawing it inside the game's
   own picture comes with VISE (docs/KNOWN-LIMITS.md).
@@ -295,7 +295,7 @@ CONTROLS
    Ghost Observer     F1             (Nerr and MiniXS: Home; Vodka and SHADDER: F2)
    Noclip             F11            (SHADDER: Home)
    First Person       F12            (MiniXS and larp-more-better: End)
-   Clean recording    F3: hides everything Kerosene draws, for OBS (Nerr: F8; MiniXS: F2)
+   Clean recording    F3: hides everything Aerosine draws, for OBS (Nerr: F8; MiniXS: F2)
    Spooner Mode       Home           (Nerr: End; MiniXS: F9; Vodka and SHADDER: F1): place objects, vehicles and
                       peds from a free camera. WASD fly, mouse look, left click selects (hold to
                       drag), the wheel nearer / farther; G ground, F freeze, R level, C copy, V spawn
@@ -310,11 +310,11 @@ In the game: LarpCity, larp-amd, Vodka, bandaid and the other forks of larp read
 themselves, with their adaptive triggers, light bar and PS5 rumble, but only while there is no SDL3.dll in bin: with
 it, they read every pad through SDL and those effects are off. So install.bat adds this zip's sdl3\SDL3.dll (SDL
 3.4.22, from libsdl.org) there only for a pad connected that the layer can't read itself (an 8BitDo in D-input mode, a
-generic pad), and takes out the copy it added before (to the Kerosene-backup folder). Plain larp, which reads
+generic pad), and takes out the copy it added before (to the Aerosine-backup folder). Plain larp, which reads
 PlayStation and Switch pads only through SDL3.dll, gets it when bin has none. A larp build's own SDL3.dll is never
 touched. An empty SDL3.keep file beside SDL3.dll keeps whatever is there. By hand: copy sdl3\SDL3.dll into bin only
 for plain larp or such a pad (and add SDL3.keep, so update.bat leaves it). A layer that still can't
-read your pad gets it from Kerosene as an Xbox pad (only then, and never next to a real Xbox pad, DS4Windows or Steam
+read your pad gets it from Aerosine as an Xbox pad (only then, and never next to a real Xbox pad, DS4Windows or Steam
 Input): no DS4Windows or Steam Input needed. settings.ini: pad_emulation=0 turns that off.
 
 Since 0.11.0 every hotkey can also be two buttons on a controller (Settings > Hotkeys: select a row, hold one button
@@ -330,24 +330,24 @@ ViceHook.dll, so it holds from the next start's first frame (needs this zip's Vi
 
 Keyboard: with the menu open only its own keys (arrows, Enter, Backspace, -, numpad) are kept from the game, so WASD still
 walks and drives. In the driver's seat W and S are the throttle and brake on every larp build: where one leaves them
-as the stick (MiniXS), Kerosene adds them. settings.ini: menu_keys_only=0 and keyboard_driving=0 turn these off.
+as the stick (MiniXS), Aerosine adds them. settings.ini: menu_keys_only=0 and keyboard_driving=0 turn these off.
 
 FULL SCREEN: the menu shows in larp's full screen since 0.10.0, with the ViceHook.dll from this zip (the older one
 could keep it hidden). If it still doesn't show, send mods\ViceHook.log: its "overlay:" lines say why.
-The controller opens the menu in full screen too (RB + d-pad left): Kerosene reads it itself as well as through
+The controller opens the menu in full screen too (RB + d-pad left): Aerosine reads it itself as well as through
 ViceHook (0.9.2).
 
 
 UPDATING
 --------
 
-Since 0.10.2: double-click update.bat. It's in the zip, and in the Kerosene folder of every install (for
-example larp's mods\Kerosene\update.bat). Close the game first. It finds every copy of Kerosene
+Since 0.10.2: double-click update.bat. It's in the zip, and in the Aerosine folder of every install (for
+example larp's mods\Aerosine\update.bat). Close the game first. It finds every copy of Aerosine
 on this PC (where install.bat puts it, and every folder install.bat installed into), shows which version each has,
-and asks before changing anything. Copies that are older get the newest release from GitHub (or git.kerosene.gg, its
-mirror): it downloads only the zip they need, checks it against the release's SHA-256 list, and runs that release's
+and asks before changing anything. Copies that are older get the newest release from GitHub
+(github.com/Aseoriy/Aerosine): it downloads only the zip they need, checks it against the release's SHA-256 list, and runs that release's
 own install.bat for each copy, so your settings, bookmarks and outfits are kept and the old files go to the
-Kerosene-backup folder. It never installs anywhere new unless you paste a folder ([2], or update.bat "<folder>"),
+Aerosine-backup folder. It never installs anywhere new unless you paste a folder ([2], or update.bat "<folder>"),
 and never puts an older version over a newer one. update.bat /check only shows what it would do.
 On Linux: bash update.sh does the same (update.sh --check only shows what it would do).
 
@@ -366,24 +366,24 @@ Nerr: see NERR above (keep runtime\mods\Menyoo). Vodka: delete xinput1_4.dll and
 ADDONS
 ------
 
-Addons add their own pages to Kerosene's menu, under Addons on the main menu.
+Addons add their own pages to Aerosine's menu, under Addons on the main menu.
 
 - To install one, copy its .asi file into the mods folder in larp's folder (Nerr: runtime\mods; Vodka: the mods
-  folder beside vodka.exe), next to Kerosene.asi and ViceHook.dll.
+  folder beside vodka.exe), next to Aerosine.asi and ViceHook.dll.
   Then start the game (or press Insert in game to reload plugins: ViceHook's reload key, which
   Settings > Hotkeys > Reload Plugins can move or switch off, for OptiScaler's Insert) and open Addons.
 - Settings > Advanced > Addon Settings switches each addon on or off, shows if one has crashed, and has its
   limits. An addon that crashes three times in 30 seconds is switched off until you switch it on.
-- To remove one, delete its .asi. Its saved settings are in Kerosene\addons\<its id>.
-- install.bat leaves your addons alone when you update Kerosene.
+- To remove one, delete its .asi. Its saved settings are in Aerosine\addons\<its id>.
+- install.bat leaves your addons alone when you update Aerosine.
 - Only install addons you trust: an addon runs inside the game like any other mod.
-- Using and making addons: https://kerosene.gg/addons/
+- Using and making addons: https://kerosene.gg/addons/ (Kerosene's guide: Aerosine runs Kerosene's addons)
 
 
 IF THE MENU DOESN'T OPEN
 ------------------------
 
-- The menu key under larp is F4 since Kerosene 0.10.2 (F5 is larp's force on-foot, F7 its first-person view);
+- The menu key under larp is F4 since Aerosine 0.10.2 (F5 is larp's force on-foot, F7 its first-person view);
   under Nerr F5, under Vodka F4. A saved key that is one of larp's (F5 or F7, say) is changed back to automatic with
   a notification. W and S stopped driving after opening the menu? That was F5: press F5 once to turn larp's
   force on-foot off again.
@@ -394,7 +394,7 @@ IF THE MENU DOESN'T OPEN
   under Vodka in the mods folder beside vodka.exe.
 - Vodka: the menu key is F4, and xinput1_4.dll must be beside vodka.exe, not in a bin folder.
 - larp stops with "GPU device removed" (exit -2005270523)? That is larp's own graphics, not
-  Kerosene. The fix is the NVIDIA driver setting 0x001abc0f: GIMZZY's play.cmd offers to set it;
+  Aerosine. The fix is the NVIDIA driver setting 0x001abc0f: GIMZZY's play.cmd offers to set it;
   for plain larp, the CNF announcement has the NVIDIA Profile Inspector steps. If larp's F9
   panel shows video memory full, also lower stream_budget in its options.ini.
 
@@ -402,18 +402,18 @@ IF THE MENU DOESN'T OPEN
 STUCK IN FIRST PERSON?
 ----------------------
 
-Before 0.9.1 Kerosene's menu key under larp was F7, which larp (4.3 and later) also uses for its first-person view,
+Before 0.9.1 Aerosine's menu key under larp was F7, which larp (4.3 and later) also uses for its first-person view,
 and larp saves that view in its own settings. If the game starts in first person, press F7 once (or switch
-First person off in larp's F10 menu). Kerosene's own First Person (Player page, F12 under larp) is a second way to
+First person off in larp's F10 menu). Aerosine's own First Person (Player page, F12 under larp) is a second way to
 the same view: use one of the two.
 
 
 IF EVERYTHING HAPPENS TWICE
 ---------------------------
 
-Two cars per spawn, every message twice: there are two copies of Kerosene (or of ViceHook) in the game.
-install.bat moves extra copies out for you. Keep exactly one Kerosene.asi and one ViceHook.dll in the mods folder: an older Kerosene.asi kept under
-another name, or a menu repackaged from Kerosene, counts as a copy. From 0.9.1 only one copy runs: an
+Two cars per spawn, every message twice: there are two copies of Aerosine (or of ViceHook) in the game.
+install.bat moves extra copies out for you. Keep exactly one Aerosine.asi and one ViceHook.dll in the mods folder: an older Aerosine.asi kept under
+another name, or a menu repackaged from Aerosine, counts as a copy. From 0.9.1 only one copy runs: an
 older one is stopped, and a notification names its file so you can delete it. Settings > Advanced >
 Diagnostics > One Copy Check shows the state.
 
@@ -424,8 +424,10 @@ GOOD TO KNOW
 - Rows marked EXP are experimental. Rows marked N/A can't work in this game build yet; the row
   says what to use instead. Settings > Advanced > Diagnostics checks everything live.
 - Not affiliated with Rockstar Games or Take-Two Interactive. This zip contains no game files.
-- Licences for Kerosene, ViceHook and the data they use are in the "licenses" folder.
+- Licences for Aerosine, Kerosene, ViceHook and the data they use are in the "licenses" folder.
 
-Website:  https://kerosene.gg
-Source:   https://github.com/ACDevkit/Kerosene
-Mirror:   https://git.kerosene.gg/ACDevKit/Kerosene
+Source:   https://github.com/Aseoriy/Aerosine
+
+Aerosine is a fork of Kerosene by ACDevkit and the Kerosene contributors (MIT License), with thanks:
+https://github.com/ACDevkit/Kerosene, https://kerosene.gg. Its licence is licenses\Kerosene-LICENSE.txt;
+Aerosine's own is licenses\Aerosine-LICENSE.txt. Please report Aerosine problems to Aerosine, not to Kerosene.

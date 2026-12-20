@@ -8,8 +8,8 @@
 #include "version.h"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION     KEROSENE_VERSION_MAJOR, KEROSENE_VERSION_MINOR, KEROSENE_VERSION_PATCH, 0
- PRODUCTVERSION  KEROSENE_VERSION_MAJOR, KEROSENE_VERSION_MINOR, KEROSENE_VERSION_PATCH, 0
+ FILEVERSION     AEROSINE_VERSION_MAJOR, AEROSINE_VERSION_MINOR, AEROSINE_VERSION_PATCH, 0
+ PRODUCTVERSION  AEROSINE_VERSION_MAJOR, AEROSINE_VERSION_MINOR, AEROSINE_VERSION_PATCH, 0
  FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
  FILEFLAGS       0x0L
  FILEOS          VOS_NT_WINDOWS32
@@ -22,13 +22,13 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Aerosine contributors"
             VALUE "FileDescription",  "Aerosine, a story-mode mod menu for ViceHook (based on Kerosene)"
-            VALUE "FileVersion",      KEROSENE_VERSION_STRING
+            VALUE "FileVersion",      AEROSINE_VERSION_STRING
             VALUE "InternalName",     "Aerosine"
             VALUE "LegalCopyright",   "Based on Kerosene, Copyright (c) 2026 ACDevkit and the Kerosene contributors. MIT License."
             VALUE "OriginalFilename", "Aerosine.asi"
             VALUE "ProductName",      "Aerosine"
-            VALUE "ProductVersion",   KEROSENE_VERSION_STRING
-            VALUE "Comments",         "Based on Kerosene: https://github.com/ACDevkit/Kerosene (MIT)"
+            VALUE "ProductVersion",   AEROSINE_VERSION_STRING
+            VALUE "Comments",         "Based on Kerosene " KEROSENE_VERSION_STRING ": https://github.com/ACDevkit/Kerosene (MIT)"
         END
     END
     BLOCK "VarFileInfo"

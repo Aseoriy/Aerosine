@@ -1,29 +1,29 @@
 #!/usr/bin/env bash
 # =================================================================================================
-#  Kerosene {VERSION} - updater for Linux (Wine, Proton, Steam Deck)
+#  Aerosine {VERSION} - updater for Linux (Wine, Proton, Steam Deck)
 #
-#  Run:  bash update.sh      (in the zip, or in the Kerosene folder of any install). Close the game first.
-#  The same as update.bat on Windows, for the copies of Kerosene in your Wine prefixes and layer folders.
+#  Run:  bash update.sh      (in the zip, or in the Aerosine folder of any install). Close the game first.
+#  The same as update.bat on Windows, for the copies of Aerosine in your Wine prefixes and layer folders.
 #
 #  What it does, and nothing else:
-#   - finds every copy of Kerosene the way install.sh [1] finds your layers, plus the folders install.sh
-#     installed into before (~/.local/share/Kerosene/installs.txt). Only mods folders that already have
-#     Kerosene.asi count, so it never installs anywhere new (unless you name a folder yourself);
-#   - reads each copy's version from its Kerosene.asi;
-#   - asks GitHub for the newest release (git.kerosene.gg, Kerosene's mirror, when GitHub doesn't answer);
+#   - finds every copy of Aerosine the way install.sh [1] finds your layers, plus the folders install.sh
+#     installed into before (~/.local/share/Aerosine/installs.txt). Only mods folders that already have
+#     Aerosine.asi count, so it never installs anywhere new (unless you name a folder yourself);
+#   - reads each copy's version from its Aerosine.asi;
+#   - asks GitHub for the newest release (Aseoriy/Aerosine);
 #   - for older copies only: downloads the zip(s) they need over HTTPS, and checks each against the release's
-#     SHA-256 list (Kerosene-<version>-SHA256SUMS.txt): a download that doesn't match installs nothing;
+#     SHA-256 list (Aerosine-<version>-SHA256SUMS.txt): a download that doesn't match installs nothing;
 #   - runs the new release's own install.sh for each of those copies, so the files go where that version puts
 #     them. Your settings, bookmarks, outfits, saved NPCs and themes stay (they aren't in the zip), and what it
-#     replaces is saved in the Kerosene-backup folder, as install.sh always does;
+#     replaces is saved in the Aerosine-backup folder, as install.sh always does;
 #   - never installs an older version over a newer one, and changes nothing when everything is up to date.
-#  Downloads go to ~/.local/share/Kerosene/update and are deleted when it's done. Nothing about you or your
+#  Downloads go to ~/.local/share/Aerosine/update and are deleted when it's done. Nothing about you or your
 #  computer is sent anywhere: it only downloads. Needs curl (or wget), unzip (or bsdtar or python3), sha256sum
 #  and python3 (or jq) to read the list of releases: every desktop Linux and SteamOS has them.
 #
 #  Options:
-#    bash update.sh "<folder>"   only the Kerosene for this folder (the one you start the game from, a Wine
-#                                prefix, or the mods folder Kerosene is in); installs it there if it isn't yet
+#    bash update.sh "<folder>"   only the Aerosine for this folder (the one you start the game from, a Wine
+#                                prefix, or the mods folder Aerosine is in); installs it there if it isn't yet
 #    --check     only show what would be updated (downloads nothing, changes nothing)
 #    -y          don't ask
 #    --nopause   accepted for scripts (nothing waits for a key here anyway)
@@ -38,7 +38,7 @@ fi
 main() {
 VER="{VERSION}"
 case "$VER" in "{"*) VER="dev" ;; esac
-KS_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/Kerosene"
+KS_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/Aerosine"
 UTMP="$KS_DATA/update"
 HERE="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 YES=""; CHECK=""; WANT=""; MODE="auto"
@@ -55,7 +55,7 @@ while [ $# -gt 0 ]; do
 done
 
 say ""
-say " Kerosene updater (Linux)"
+say " Aerosine updater (Linux)"
 say " ========================"
 say ""
 
@@ -64,8 +64,8 @@ rm -rf -- "$WORK" 2>/dev/null
 mkdir -p -- "$WORK" 2>/dev/null
 if [ ! -d "$WORK" ]; then say " Couldn't make \"$WORK\" for the downloads. Nothing was changed."; return 1; fi
 
-# The installer that finds Kerosene's copies: the one beside this file (in the zip), or the copy in the Kerosene
-# folder (Kerosene/updater/install.sh, beside Kerosene/update.sh). Only one that knows --list and --which counts.
+# The installer that finds Aerosine's copies: the one beside this file (in the zip), or the copy in the Aerosine
+# folder (Aerosine/updater/install.sh, beside Aerosine/update.sh). Only one that knows --list and --which counts.
 DET=""
 det_ok "$HERE/install.sh" DET
 [ -z "$DET" ] && det_ok "$HERE/updater/install.sh" DET
@@ -78,7 +78,7 @@ if [ "$MODE" = "paste" ]; then ask_folder; [ -n "$WANT" ] || { cancelled; return
 if [ -z "$CHECK" ]; then closed || return 1; fi
 if [ -n "$CHECK" ] && [ -z "$DET" ]; then
   say " update.sh --check needs install.sh beside it (as in the zip) or in its updater folder (as in the"
-  say " Kerosene folder). Run update.sh without --check, or from one of those."
+  say " Aerosine folder). Run update.sh without --check, or from one of those."
   return 1
 fi
 need_tools || return 1
@@ -87,25 +87,25 @@ need_tools || return 1
 say " Asking GitHub for the newest release..."
 release
 if [ -z "$REL_VER" ]; then
-  say "   Couldn't get the newest release from GitHub or git.kerosene.gg: no internet, both are down right"
+  say "   Couldn't get the newest release from GitHub: no internet, GitHub is down right"
   say "   now, or no release there has its SHA-256 list yet."
-  say " Nothing was changed. Try again later, or download the newest zip from https://kerosene.gg/download/"
+  say " Nothing was changed. Try again later, or download the newest zip from https://github.com/Aseoriy/Aerosine/releases"
   say " and run its install.sh."
   return 1
 fi
-say "   Newest release: Kerosene $REL_VER (from $REL_FROM)"
+say "   Newest release: Aerosine $REL_VER (from $REL_FROM)"
 say ""
 
-# ---- 2. Kerosene's copies, and which are older ---------------------------------------------------------------
+# ---- 2. Aerosine's copies, and which are older ---------------------------------------------------------------
 Z_VD=""; Z_LARP=""; KS_SUMS=""
 # Moved out of its folder (no installer beside it): the new release's installer finds them.
 if [ -z "$DET" ]; then
   fetch vd || { failed; return 1; }
   det_ok "$Z_VD/install.sh" DET
-  if [ -z "$DET" ]; then say "   The release's zip has no install.sh that can find Kerosene's copies. Nothing was changed."; return 1; fi
+  if [ -z "$DET" ]; then say "   The release's zip has no install.sh that can find Aerosine's copies. Nothing was changed."; return 1; fi
 fi
 C_KIND=(); C_ZIP=(); C_ARG=(); C_MODS=(); C_VER=(); C_STATE=()
-if [ -n "$WANT" ]; then say " Looking at \"$WANT\"..."; else say " Looking for Kerosene on this computer (where install.sh puts it, and where it installed before)..."; fi
+if [ -n "$WANT" ]; then say " Looking at \"$WANT\"..."; else say " Looking for Aerosine on this computer (where install.sh puts it, and where it installed before)..."; fi
 find_copies "$DET"
 if [ "${#C_MODS[@]}" -eq 0 ]; then none_found; return $?; fi
 states
@@ -137,12 +137,12 @@ return $?
 say() { printf '%s\n' "$*"; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 cancelled() { say ""; say " Cancelled. Nothing was changed."; }
-failed() { say " Nothing was changed. Help: https://kerosene.gg/support/"; }
+failed() { say " Nothing was changed. Help: https://github.com/Aseoriy/Aerosine/issues"; }
 
-# An installer that can find Kerosene's copies (--list and --which)? $2: the variable to set.
+# An installer that can find Aerosine's copies (--list and --which)? $2: the variable to set.
 det_ok() {
   [ -f "$1" ] || return 0
-  grep -q -F -- "--which" "$1" 2>/dev/null && grep -q -F "KEROSENE-INSTALL|" "$1" 2>/dev/null || return 0
+  grep -q -F -- "--which" "$1" 2>/dev/null && grep -q -F "AEROSINE-INSTALL|" "$1" 2>/dev/null || return 0
   printf -v "$2" '%s' "$(cd -P -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1")"
 }
 
@@ -154,21 +154,21 @@ need_tools() {
   command -v python3 > /dev/null 2>&1 || command -v jq > /dev/null 2>&1 || miss="$miss python3"
   [ -z "$miss" ] && return 0
   say " update.sh needs:$miss. Install it with your package manager (for example: sudo apt install$miss),"
-  say " or download the newest zip from https://kerosene.gg/download/ and run its install.sh. Nothing was changed."
+  say " or download the newest zip from https://github.com/Aseoriy/Aerosine/releases and run its install.sh. Nothing was changed."
   return 1
 }
 
 start_menu() {
-  say " Updates Kerosene to the newest release wherever it's installed on this computer."
+  say " Updates Aerosine to the newest release wherever it's installed on this computer."
   say " Close the game first. Nothing is changed until you say yes."
   say ""
   say "   [1] Update every copy it finds   (recommended)"
-  say "       Looks for Kerosene where install.sh puts it and where it installed before, and shows"
+  say "       Looks for Aerosine where install.sh puts it and where it installed before, and shows"
   say "       you what it found and which version each copy has before changing anything."
   say ""
   say "   [2] I'll paste the folder"
-  say "       Only the Kerosene for the folder you paste: the one you start the game from (with its"
-  say "       .exe), a Wine prefix, or the mods folder Kerosene is in."
+  say "       Only the Aerosine for the folder you paste: the one you start the game from (with its"
+  say "       .exe), a Wine prefix, or the mods folder Aerosine is in."
   say ""
   say "   [Q] Quit"
   say ""
@@ -181,7 +181,7 @@ start_menu() {
 ask_folder() {
   say ""
   say " Paste the folder you start the game from (the one with its .exe), a Wine prefix, or the mods folder"
-  say " Kerosene is in, then press Enter (or drag the folder into this terminal). An empty line quits."
+  say " Aerosine is in, then press Enter (or drag the folder into this terminal). An empty line quits."
   say ""
   local p=""
   IFS= read -r -p " Folder: " p || p=""
@@ -200,10 +200,10 @@ ask_yn() {
 # ---- The game must be closed: its files can't be replaced while it runs ------------------------------------------
 closed() {
   local procs="victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe vodka.exe MiniXS.exe bandaid.exe"
-  [ -n "${KEROSENE_UPDATE_PROCS:-}" ] && procs="$KEROSENE_UPDATE_PROCS"
+  [ -n "${AEROSINE_UPDATE_PROCS:-}" ] && procs="$AEROSINE_UPDATE_PROCS"
   local running
   while running="$(running_of $procs)" && [ -n "$running" ]; do
-    say " $running is running. Close the game first: Kerosene's files can't be replaced while it runs."
+    say " $running is running. Close the game first: Aerosine's files can't be replaced while it runs."
     [ -n "$YES" ] && return 1
     IFS= read -r -p " Close it, then press Enter here to go on (or Ctrl+C to stop). " _ || return 1
     say ""
@@ -212,8 +212,8 @@ closed() {
 }
 # The first of these programs (larp.exe ...) running now, by the .exe in its command line.
 running_of() {
-  if [ -n "${KEROSENE_TEST_RUNNING:-}" ]; then
-    local n; for n in "$@"; do [[ " $(lower "$KEROSENE_TEST_RUNNING") " == *" $(lower "$n") "* ]] && { printf '%s' "$n"; return 0; }; done
+  if [ -n "${AEROSINE_TEST_RUNNING:-}" ]; then
+    local n; for n in "$@"; do [[ " $(lower "$AEROSINE_TEST_RUNNING") " == *" $(lower "$n") "* ]] && { printf '%s' "$n"; return 0; }; done
     return 0
   fi
   local c arg exe n
@@ -239,7 +239,7 @@ vkey() {
   [ -n "${BASH_REMATCH[6]}" ] && n="${BASH_REMATCH[6]}"
   printf '%06d.%06d.%06d.%d.%06d' "$((10#${BASH_REMATCH[1]}))" "$((10#${BASH_REMATCH[2]}))" "$((10#${BASH_REMATCH[3]}))" "$r" "$((10#$n))"
 }
-# CMP: older (or unknown), same, newer, or new (a folder without Kerosene yet).
+# CMP: older (or unknown), same, newer, or new (a folder without Aerosine yet).
 cmp_ver() {
   CMP="older"
   [ "$1" = "-" ] && { CMP="new"; return; }
@@ -257,28 +257,27 @@ dl() {
   if command -v curl > /dev/null 2>&1; then
     local hdr=()
     [ "$3" = "json" ] && hdr=(-H "Accept: application/json" --max-time 60) || hdr=(--max-time 900)
-    curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --retry 2 -A "Kerosene-updater" "${hdr[@]}" -o "$2" "$1" 2> "$WORK/curl.txt"
+    curl -fsSL --proto =https --proto-redir =https --connect-timeout 20 --retry 2 -A "Aerosine-updater" "${hdr[@]}" -o "$2" "$1" 2> "$WORK/curl.txt"
   else
-    wget -q --https-only --timeout=20 --tries=3 -U "Kerosene-updater" -O "$2" "$1" 2> "$WORK/curl.txt"
+    wget -q --https-only --timeout=20 --tries=3 -U "Aerosine-updater" -O "$2" "$1" 2> "$WORK/curl.txt"
   fi
   local r=$?
   [ "$r" -eq 0 ] || rm -f -- "$2"
   return $r
 }
 
-# The newest release with both zips and its SHA-256 list (REL_*): GitHub, else git.kerosene.gg. Releases are listed
+# The newest release with both zips and its SHA-256 list (REL_*): GitHub (Aseoriy/Aerosine). Releases are listed
 # (not just "latest", which leaves out pre-releases), and the highest version wins.
 release() {
   REL_VER=""; REL_FROM=""
-  release_from "GitHub" "https://api.github.com/repos/ACDevkit/Kerosene/releases?per_page=20" github.json
+  release_from "GitHub" "https://api.github.com/repos/Aseoriy/Aerosine/releases?per_page=20" github.json
   [ -n "$REL_VER" ] && return 0
-  release_from "git.kerosene.gg (the mirror)" "https://git.kerosene.gg/api/v1/repos/ACDevKit/Kerosene/releases?limit=20" forgejo.json
   return 0
 }
 release_from() {
   local json="$WORK/releases.json" out="$WORK/release.txt" l
   rm -f -- "$json" "$out"
-  if [ -n "${KEROSENE_UPDATE_FEED:-}" ]; then cp -f -- "$KEROSENE_UPDATE_FEED/$3" "$json" 2>/dev/null
+  if [ -n "${AEROSINE_UPDATE_FEED:-}" ]; then cp -f -- "$AEROSINE_UPDATE_FEED/$3" "$json" 2>/dev/null
   else dl "$2" "$json" json; fi
   [ -s "$json" ] || return 0
   if command -v python3 > /dev/null 2>&1; then
@@ -290,7 +289,7 @@ def key(v):
     t = (m.group(4) or '').lower()
     r = {'alpha': 1, 'beta': 2, 'rc': 3, '': 9}.get(t, 0)
     return '%06d.%06d.%06d.%d.%06d' % (int(m.group(1)), int(m.group(2)), int(m.group(3)), r, int(m.group(5) or 0))
-feed = os.environ.get('KEROSENE_UPDATE_FEED')
+feed = os.environ.get('AEROSINE_UPDATE_FEED')
 try:
     rels = json.load(open(os.environ['KS_JSON'], encoding='utf-8'))
 except Exception:
@@ -302,7 +301,7 @@ for r in rels if isinstance(rels, list) else []:
     k = key(v)
     if not k: continue
     a = {str(x.get('name', '')).lower(): x for x in (r.get('assets') or []) if x.get('name')}
-    vd, lp, sm = (a.get(('kerosene-%s-%s' % (v, s)).lower()) for s in ('victory-darner.zip', 'larp.zip', 'sha256sums.txt'))
+    vd, lp, sm = (a.get(('aerosine-%s-%s' % (v, s)).lower()) for s in ('victory-darner.zip', 'larp.zip', 'sha256sums.txt'))
     if not (vd and lp and sm): continue
     if not feed and not all(str(x.get('browser_download_url', '')).startswith('https://') for x in (vd, lp, sm)): continue
     if best is None or k > best[0]: best = (k, v, vd, lp, sm)
@@ -313,14 +312,14 @@ if best:
         print('REL_%s_URL=%s' % (n, x['browser_download_url'])); print('REL_%s_SIZE=%s' % (n, x.get('size', 0))); print('REL_%s_NAME=%s' % (n, x['name']))
 PY
   else
-    KS_FROM="$1" jq -r --arg feed "${KEROSENE_UPDATE_FEED:-}" '
+    KS_FROM="$1" jq -r --arg feed "${AEROSINE_UPDATE_FEED:-}" '
       def key: (capture("^v?(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)(-(?<t>[A-Za-z]+)(?<n>[0-9]*))?$") // null) as $m
         | if $m == null then null else
           ([$m.a,$m.b,$m.c] | map(tonumber)) + [({"alpha":1,"beta":2,"rc":3,"":9}[($m.t // "" | ascii_downcase)] // 0), (($m.n // "") | if . == "" then 0 else tonumber end)] end;
       [ .[] | select(.draft | not) | (.tag_name | sub("^v";"")) as $v | ($v | key) as $k | select($k != null)
         | (.assets // [] | map({key: (.name | ascii_downcase), value: .}) | from_entries) as $a
-        | {k: $k, v: $v, vd: $a[("kerosene-" + $v + "-victory-darner.zip" | ascii_downcase)],
-           lp: $a[("kerosene-" + $v + "-larp.zip" | ascii_downcase)], sm: $a[("kerosene-" + $v + "-sha256sums.txt" | ascii_downcase)]}
+        | {k: $k, v: $v, vd: $a[("aerosine-" + $v + "-victory-darner.zip" | ascii_downcase)],
+           lp: $a[("aerosine-" + $v + "-larp.zip" | ascii_downcase)], sm: $a[("aerosine-" + $v + "-sha256sums.txt" | ascii_downcase)]}
         | select(.vd and .lp and .sm)
         | select($feed != "" or ([.vd,.lp,.sm] | all(.browser_download_url | startswith("https://")))) ]
       | sort_by(.k) | last // empty
@@ -344,7 +343,7 @@ PY
 get() {
   local o="$1" p="$1.part" len want got
   rm -f -- "$p"
-  if [ -n "${KEROSENE_UPDATE_FEED:-}" ]; then cp -f -- "$KS_URL" "$p" 2>/dev/null
+  if [ -n "${AEROSINE_UPDATE_FEED:-}" ]; then cp -f -- "$KS_URL" "$p" 2>/dev/null
   elif ! dl "$KS_URL" "$p"; then
     say "   Download failed: $KS_NAME"
     [ -s "$WORK/curl.txt" ] && sed 's/^/   /' "$WORK/curl.txt"
@@ -378,8 +377,8 @@ unzip_to() {
 }
 asi_version() {
   local v
-  v="$(LC_ALL=C grep -a -o -E 'KEROSENE-VERSION:[0-9A-Za-z.+-]+:' -- "$1" 2>/dev/null | head -n 1)"
-  if [ -n "$v" ]; then v="${v#KEROSENE-VERSION:}"; printf '%s' "${v%:}"; return; fi
+  v="$(LC_ALL=C grep -a -o -E 'AEROSINE-VERSION:[0-9A-Za-z.+-]+:' -- "$1" 2>/dev/null | head -n 1)"
+  if [ -n "$v" ]; then v="${v#AEROSINE-VERSION:}"; printf '%s' "${v%:}"; return; fi
   v="$(LC_ALL=C tr '\000' '\n' < "$1" 2>/dev/null | LC_ALL=C grep -a -x -E 'v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z]+[0-9]*)?' | head -n 1)"
   if [ -n "$v" ]; then printf '%s' "${v#v}"; return; fi
   printf '?'
@@ -396,13 +395,13 @@ fetch() {
   say "   Checked: it matches the release's SHA-256."
   local d="$WORK/$1" zv
   if ! unzip_to "$WORK/$KS_NAME" "$d"; then say "   Couldn't unpack it."; return 1; fi
-  if [ ! -f "$d/install.sh" ] || [ ! -f "$d/mods/Kerosene.asi" ]; then
-    say "   It isn't a Kerosene release zip with install.sh (no install.sh or mods/Kerosene.asi): not used."
+  if [ ! -f "$d/install.sh" ] || [ ! -f "$d/mods/Aerosine.asi" ]; then
+    say "   It isn't an Aerosine release zip with install.sh (no install.sh or mods/Aerosine.asi): not used."
     return 1
   fi
   # The zip must hold the version the release says it is.
-  zv="$(asi_version "$d/mods/Kerosene.asi")"
-  if [ "$(lower "$zv")" != "$(lower "$REL_VER")" ]; then say "   Its Kerosene.asi is version $zv, not $REL_VER: not used."; return 1; fi
+  zv="$(asi_version "$d/mods/Aerosine.asi")"
+  if [ "$(lower "$zv")" != "$(lower "$REL_VER")" ]; then say "   Its Aerosine.asi is version $zv, not $REL_VER: not used."; return 1; fi
   if [ "$1" = "vd" ]; then Z_VD="$d"; else Z_LARP="$d"; fi
 }
 fetch_needed() {
@@ -420,7 +419,7 @@ find_copies() {
   if [ -n "$WANT" ]; then bash "$1" --which "$WANT" --nopause > "$out" 2>/dev/null
   else bash "$1" --list --nopause > "$out" 2>/dev/null; fi
   while IFS='|' read -r line k z a m v; do
-    [ "$line" = "KEROSENE-INSTALL" ] || continue
+    [ "$line" = "AEROSINE-INSTALL" ] || continue
     dup=""
     for i in "${!C_MODS[@]}"; do [ "${C_MODS[$i]}" = "$m" ] && dup=1; done
     [ -n "$dup" ] && continue
@@ -443,13 +442,13 @@ states() {
 }
 show() {
   local i
-  say " Kerosene on this computer:"
+  say " Aerosine on this computer:"
   for i in "${!C_MODS[@]}"; do
     say ""
     say "   $(kname "${C_KIND[$i]}"): \"${C_MODS[$i]}\""
     case "${C_STATE[$i]}" in
       older) say "     $(vshow "${C_VER[$i]}"): update to $REL_VER" ;;
-      new) say "     Kerosene isn't there yet: this installs $REL_VER" ;;
+      new) say "     Aerosine isn't there yet: this installs $REL_VER" ;;
       same) say "     ${C_VER[$i]}: up to date" ;;
       newer) say "     ${C_VER[$i]}: newer than the newest release, left alone" ;;
     esac
@@ -458,15 +457,15 @@ show() {
 all_current() {
   say ""; show; say ""
   say " Everything is up to date: nothing was downloaded or changed."
-  say " Kerosene somewhere else too? Run update.sh again and pick [2], or: bash update.sh \"<folder>\""
+  say " Aerosine somewhere else too? Run update.sh again and pick [2], or: bash update.sh \"<folder>\""
 }
 none_found() {
   say ""
   if [ -n "$WANT" ]; then
-    say " \"$WANT\" isn't a folder Kerosene installs into: paste the folder you start the game from (with"
-    say " its .exe), the Wine prefix, or the mods folder Kerosene is in."
+    say " \"$WANT\" isn't a folder Aerosine installs into: paste the folder you start the game from (with"
+    say " its .exe), the Wine prefix, or the mods folder Aerosine is in."
   else
-    say " Couldn't find Kerosene on this computer (in the places install.sh puts it, or where it installed before)."
+    say " Couldn't find Aerosine on this computer (in the places install.sh puts it, or where it installed before)."
   fi
   { [ -n "$YES" ] || [ -n "$CHECK" ]; } && return 1
   local k
@@ -508,7 +507,7 @@ install_all() {
     bash "$zd/install.sh" -y --nopause "${C_ARG[$i]}"
     irc=$?
     # Installed only if the copy there is now the release's, byte for byte.
-    cmp -s -- "$zd/mods/Kerosene.asi" "${C_MODS[$i]}/Kerosene.asi" || irc=1
+    cmp -s -- "$zd/mods/Aerosine.asi" "${C_MODS[$i]}/Aerosine.asi" || irc=1
     if [ "$irc" -eq 0 ]; then C_STATE[i]="done"; NOK=$((NOK + 1)); else C_STATE[i]="failed"; NFAIL=$((NFAIL + 1)); fi
   done
 }
@@ -529,10 +528,10 @@ report() {
     k="$(kname "${C_KIND[$i]}")"
     case "${C_STATE[$i]}" in
       done)
-        if [ "${C_VER[$i]}" = "-" ]; then say " Installed $k: Kerosene $REL_VER (menu $(menu_key "${C_KIND[$i]}"))"
+        if [ "${C_VER[$i]}" = "-" ]; then say " Installed $k: Aerosine $REL_VER (menu $(menu_key "${C_KIND[$i]}"))"
         else say " Updated $k: $(vshow "${C_VER[$i]}") to $REL_VER (menu $(menu_key "${C_KIND[$i]}"), unless you set your own)"; fi
         say "     \"${C_MODS[$i]}\"" ;;
-      failed) say " FAILED $k: \"${C_MODS[$i]}\" (install.sh says why above; anything it replaced is in Kerosene-backup)" ;;
+      failed) say " FAILED $k: \"${C_MODS[$i]}\" (install.sh says why above; anything it replaced is in Aerosine-backup)" ;;
       same) say " Up to date: $k (\"${C_MODS[$i]}\")" ;;
       newer) say " Left alone: $k has ${C_VER[$i]}, newer than the newest release (\"${C_MODS[$i]}\")" ;;
     esac
@@ -540,13 +539,13 @@ report() {
   say ""
   if [ "$NFAIL" -gt 0 ]; then
     say " Not everything was updated. Close the game and run update.sh again, or download the newest zip"
-    say " from https://kerosene.gg/download/ and run its install.sh. Help: https://kerosene.gg/support/"
+    say " from https://github.com/Aseoriy/Aerosine/releases and run its install.sh. Help: https://github.com/Aseoriy/Aerosine/issues"
     return 1
   fi
-  say " Done: Kerosene $REL_VER. Start the game: a message says \"Kerosene v$REL_VER ready\"."
+  say " Done: Aerosine $REL_VER. Start the game: a message says \"Aerosine v$REL_VER ready\"."
   return 0
 }
 
-# The update can replace this very file (the Kerosene folder's update.sh) while it runs: bash has read everything
+# The update can replace this very file (the Aerosine folder's update.sh) while it runs: bash has read everything
 # up to and including this line before it starts, so the rest of this run is unaffected.
 main "$@"; rc=$?; rm -rf -- "${WORK:-/nonexistent}" 2>/dev/null; rmdir -- "${UTMP:-/nonexistent}" 2>/dev/null; exit $rc

@@ -1,9 +1,32 @@
-# Kerosene changelog
+# Aerosine changelog
 
-Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old names.
+Aerosine is a fork of [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT) by ACDevkit and the Kerosene contributors.
+Aerosine has its own versions from 1.0.0-alpha; the entries from 0.13.5-alpha down are Kerosene's own, kept as they were
+(Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old names).
 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
+
+## 1.0.0-alpha (2026-12-20)
+
+**The first Aerosine release: Kerosene 0.13.5-alpha with Saltline's features, a Content Filter and its own updates.**
+
+### Added
+
+- **Police page**: Stealth, Clean Record and Cops Forget.
+- **Request My Car**: brings the game's personal vehicle, or a car from your list (Add the Car I'm In, my_cars.ini).
+- **Scenes page**, plus Blackout, Seat Belt, Never Dirty, Kill Player, To Objective, Forward 5 m and Copy My Position.
+- **Content Filter page**: intimate cutscene modes and filters for suggestive scenes.
+- **Clear Road (EXP)**: traffic ahead is held in its lane while you drive fast.
+- **Play Time Export**: the game's TIME PLAYED stat written to Aerosine\playtime.json every 30 s, read only.
+
+### Changed
+
+- **Aerosine's own name, folder and version**: Aerosine.asi, the Aerosine folder, version 1.0.0-alpha.
+- **Updates from Aerosine's releases**: the menu's update check and update.bat use github.com/Aseoriy/Aerosine.
+- **Release zips named Aerosine**: Aerosine-<version>-larp.zip, -victory-darner.zip and -SHA256SUMS.txt.
+- **Kerosene's licence and credit kept**: licenses\Kerosene-LICENSE.txt beside Aerosine's own.
+- **install.bat moves a Kerosene.asi out**: in the same mods folder both would open on F4 and run twice.
 
 ## 0.13.5-alpha (2026-12-18)
 

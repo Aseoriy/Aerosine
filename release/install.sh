@@ -1,31 +1,31 @@
 #!/usr/bin/env bash
 # =================================================================================================
-#  Kerosene {VERSION} - installer for Linux (Wine, Proton, Steam Deck)
+#  Aerosine {VERSION} - installer for Linux (Wine, Proton, Steam Deck)
 #
 #  Extract the zip, open a terminal in the extracted folder and run:  bash install.sh
 #  The same zip has install.bat for Windows: both put the same files in the same places. On Linux every
 #  layer (VIctory, foxhound, Ocean Drive, darner, larp and its forks) runs the game under Wine or Proton,
-#  so Kerosene.asi and ViceHook.dll are the very files Windows uses; only the folders differ.
+#  so Aerosine.asi and ViceHook.dll are the very files Windows uses; only the folders differ.
 #
 #  What it does, and nothing else:
 #   - works only in this folder, your layer's folder and the Wine prefixes the layers run in: no root,
 #     no internet;
-#   - copies Kerosene.asi, ViceHook.dll and the Kerosene folder (from the larp zip also bin/xinput1_4.dll,
+#   - copies Aerosine.asi, ViceHook.dll and the Aerosine folder (from the larp zip also bin/xinput1_4.dll,
 #     the small loader that starts ViceHook under larp; under Vodka and bandaid it goes beside the program
 #     instead; MiniXS needs no loader: it loads %LOCALAPPDATA%\larp\mods in its Wine prefix itself);
-#   - moves second copies of Kerosene or ViceHook out of the mods folder (an older Kerosene.asi kept
+#   - moves second copies of Aerosine or ViceHook out of the mods folder (an older Aerosine.asi kept
 #     under another name, ViceVI.asi, "ViceHook - Copy.dll", ...);
-#   - saves everything it replaces or moves in a Kerosene-backup folder next to the mods folder
+#   - saves everything it replaces or moves in an Aerosine-backup folder next to the mods folder
 #     (the last 3 installs are kept), so you can put anything back;
 #   - larp zip: puts sdl3/SDL3.dll into larp's bin folder only where it's needed (the same rule as
 #     install.bat: plain larp, or a pad connected that the layer can't read itself);
 #   - keeps your settings, bookmarks and saved outfits (they aren't in the zip);
 #   - darner: turns its mods folder on (DARNER_MODS=1 in darner-settings.txt), as install.bat does;
-#   - remembers the folders it installed into in ~/.local/share/Kerosene (installs.txt, and the larp and
+#   - remembers the folders it installed into in ~/.local/share/Aerosine (installs.txt, and the larp and
 #     Vodka folders for next time), so update.sh finds every copy later, and writes the version into
-#     the Kerosene folder (Kerosene/version.txt).
+#     the Aerosine folder (Aerosine/version.txt).
 #  Rather do it by hand? INSTALL.txt has the steps (its Linux section). To update later, run update.sh
-#  (in this zip, and in the Kerosene folder of every install).
+#  (in this zip, and in the Aerosine folder of every install).
 #
 #  Where Windows has %LOCALAPPDATA%, a Wine prefix has drive_c/users/<you>/AppData/Local. Prefixes are found
 #  in ~/.wine, Steam's compatdata (every library, Flatpak and Snap Steam too), Lutris and Heroic (~/Games),
@@ -37,7 +37,7 @@
 #  Options (any of them skips that first question):
 #    bash install.sh victory, darner or both     which layer (foxhound and Ocean Drive use VIctory's folder)
 #    bash install.sh ~/Games/larp                which larp folder (larp zip): the one with bin/larp.exe
-#    bash install.sh ~/Games/Nerr-Linux-x64      Nerr's folder works too: Kerosene goes into its runtime folder
+#    bash install.sh ~/Games/Nerr-Linux-x64      Nerr's folder works too: Aerosine goes into its runtime folder
 #    bash install.sh ~/Games/vodka               Vodka's or vodka-rdna's folder (the one with vodka.exe; larp zip)
 #    bash install.sh ~/src/bandaid               bandaid (a larp fork built from source; larp zip)
 #    bash install.sh minixs                      MiniXS: %LOCALAPPDATA%\larp\mods in its Wine prefix
@@ -46,14 +46,14 @@
 #    -y, --yes     don't ask; install into what it finds (stops if that isn't clear)
 #    --nopause     accepted for update.sh (nothing waits for a key here anyway)
 #  For update.sh (they change nothing and print one line per copy:
-#  KEROSENE-INSTALL|<layer>|<zip: vd, larp or any>|<what to pass to install.sh>|<mods folder>|<version>):
-#    --list             every copy of Kerosene on this computer: found the way [1] finds the layers, plus the
-#                       folders in installs.txt; only mods folders with Kerosene.asi in them
-#    --which "<folder>" the one copy a folder (or victory, darner, minixs) means; version - when Kerosene
+#  AEROSINE-INSTALL|<layer>|<zip: vd, larp or any>|<what to pass to install.sh>|<mods folder>|<version>):
+#    --list             every copy of Aerosine on this computer: found the way [1] finds the layers, plus the
+#                       folders in installs.txt; only mods folders with Aerosine.asi in them
+#    --which "<folder>" the one copy a folder (or victory, darner, minixs) means; version - when Aerosine
 #                       isn't there yet
 #  Exit code: 0 done or nothing to do, 1 something failed (it says what).
 #
-#  Written for Kerosene 0.12.1 from install.bat, with the Wine/Proton detection of herabel's pull request
+#  Written for Aerosine 0.12.1 from install.bat, with the Wine/Proton detection of herabel's pull request
 #  #42 (github.com/herabel). Plain ASCII and LF line endings on purpose: release.bat checks both.
 # =================================================================================================
 
@@ -67,7 +67,7 @@ VER="{VERSION}"
 case "$VER" in "{"*) VER="dev" ;; esac
 
 SRC="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-KS_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/Kerosene"
+KS_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/Aerosine"
 
 YES=""
 WANT=""
@@ -130,7 +130,7 @@ clean_path() {
 }
 
 # ---- Wine prefixes ------------------------------------------------------------------------------------------
-# PREFIXES: every Wine prefix found (a folder with drive_c). KEROSENE_PREFIX_SEARCH (the tests: folders separated
+# PREFIXES: every Wine prefix found (a folder with drive_c). AEROSINE_PREFIX_SEARCH (the tests: folders separated
 # by :) replaces where they're looked for, and running programs aren't read then.
 PREFIXES=()
 PREFIXES_DONE=""
@@ -162,9 +162,9 @@ find_prefixes() {
   [ -n "$PREFIXES_DONE" ] && return 0
   PREFIXES_DONE=1
   local d lib pid ev
-  if [ -n "${KEROSENE_PREFIX_SEARCH:-}" ]; then
+  if [ -n "${AEROSINE_PREFIX_SEARCH:-}" ]; then
     local IFS=':'
-    for d in $KEROSENE_PREFIX_SEARCH; do
+    for d in $AEROSINE_PREFIX_SEARCH; do
       add_prefix "$d"
       local e
       while IFS= read -r e; do add_prefix "${e%/drive_c}"; done < <(find "$d" -maxdepth 4 -type d -name drive_c 2>/dev/null)
@@ -225,7 +225,7 @@ win_to_unix() {
 # ---- Programs running now: their .exe paths (Linux paths), from /proc ---------------------------------------
 # One line per program: the path of the .exe it runs (Wine's C:\ and Z:\ paths read through its prefix).
 running_exes() {
-  [ -n "${KEROSENE_LARP_SEARCH:-}${KEROSENE_PREFIX_SEARCH:-}" ] && return 0
+  [ -n "${AEROSINE_LARP_SEARCH:-}${AEROSINE_PREFIX_SEARCH:-}" ] && return 0
   local c pid arg pfx p
   for c in /proc/[0-9]*/cmdline; do
     pid="${c#/proc/}"; pid="${pid%/cmdline}"
@@ -247,8 +247,8 @@ running_exes() {
 # Is one of these programs (larp.exe ...) running? Sets RUNNING to its name.
 is_running() {
   RUNNING=""
-  [ -n "${KEROSENE_TEST_RUNNING:-}" ] && { local n; for n in "$@"; do [[ " $(lower "$KEROSENE_TEST_RUNNING") " == *" $(lower "$n") "* ]] && { RUNNING="$n"; return 0; }; done; return 1; }
-  [ -n "${KEROSENE_LARP_SEARCH:-}${KEROSENE_PREFIX_SEARCH:-}" ] && return 1
+  [ -n "${AEROSINE_TEST_RUNNING:-}" ] && { local n; for n in "$@"; do [[ " $(lower "$AEROSINE_TEST_RUNNING") " == *" $(lower "$n") "* ]] && { RUNNING="$n"; return 0; }; done; return 1; }
+  [ -n "${AEROSINE_LARP_SEARCH:-}${AEROSINE_PREFIX_SEARCH:-}" ] && return 1
   local line exe n
   while IFS= read -r line; do
     exe="$(lower "${line%%|*}")"; exe="${exe##*/}"
@@ -317,13 +317,13 @@ prune() {
 }
 
 # ---- Second copies --------------------------------------------------------------------------------------------
-# A second copy of Kerosene? (an .asi other than Kerosene.asi with Kerosene's code in it). Linux names are
-# case-sensitive, so only "Kerosene.asi" itself is the one; ViceHook loads every .asi, kerosene.asi too.
+# A second copy of Aerosine? (an .asi other than Aerosine.asi with Aerosine's code in it). Linux names are
+# case-sensitive, so only "Aerosine.asi" itself is the one; ViceHook loads every .asi, aerosine.asi too.
 check_asi() {
-  [ "${1##*/}" = "Kerosene.asi" ] && return 0
+  [ "${1##*/}" = "Aerosine.asi" ] && return 0
   LC_ALL=C grep -a -q -F "Despawn Previous" -- "$1" 2>/dev/null || return 0
-  LC_ALL=C grep -a -q -F -e "[Kerosene] " -e "[ViceVI]" -- "$1" 2>/dev/null || return 0
-  to_backup "$1" "a second copy of Kerosene"
+  LC_ALL=C grep -a -q -F -e "[Aerosine] " -e "[Kerosene] " -e "[ViceVI]" -- "$1" 2>/dev/null || return 0
+  to_backup "$1" "a second copy of Aerosine"
 }
 check_dll() {
   [ "${1##*/}" = "ViceHook.dll" ] && return 0
@@ -331,9 +331,9 @@ check_dll() {
   to_backup "$1" "a second copy of ViceHook"
 }
 stray_zip() {
-  [ -f "$1/mods/Kerosene.asi" ] || return 0
+  [ -f "$1/mods/Aerosine.asi" ] || return 0
   if [ "$(full "$1")" = "$SRC" ]; then NOTE_SRC=1; return 0; fi
-  say "   Note: \"${1##*/}\" here is an extracted Kerosene zip. Nothing loads from it: you can delete it."
+  say "   Note: \"${1##*/}\" here is an extracted Aerosine zip. Nothing loads from it: you can delete it."
 }
 
 # ---- Remember a folder installed into: installs.txt (REC: layer|zip|what to pass to install.sh; $1 the mods
@@ -351,11 +351,11 @@ remember() {
 remember_folder() { mkdir -p -- "$KS_DATA" 2>/dev/null && printf '%s\n' "$2" > "$KS_DATA/$1" 2>/dev/null; return 0; }
 
 # ---- Install into one mods folder ------------------------------------------------------------------------------
-# $1 the mods folder   $2 what it's for   $3 the folder Kerosene-backup goes in   $4 the menu key, or ""
+# $1 the mods folder   $2 what it's for   $3 the folder Aerosine-backup goes in   $4 the menu key, or ""
 install_mods() {
   local T same="" f d
   T="$(full "$1")"
-  BKROOT="$(full "$3")/Kerosene-backup"
+  BKROOT="$(full "$3")/Aerosine-backup"
   BK="$BKROOT/$STAMP"
   say ""
   say " $2:"
@@ -366,44 +366,44 @@ install_mods() {
     say "   Couldn't make or write to this folder. Is the path right, and can you write there?"
     RC=1; return 1
   fi
-  # Second copies of Kerosene: any other .asi with Kerosene's code in it. ViceHook loads every .asi in this
-  # folder, so each one would run Kerosene again.
+  # Second copies of Aerosine: any other .asi with Aerosine's code in it. ViceHook loads every .asi in this
+  # folder, so each one would run Aerosine again.
   for f in "$T"/*.asi; do [ -f "$f" ] && { check_asi "$f" || return 1; }; done
   # Second copies of ViceHook: the layer loads every .dll here, and each ViceHook loads the plugins again.
   for f in "$T"/*.dll; do [ -f "$f" ] && { check_dll "$f" || return 1; }; done
   # The zip's mods folder copied into the mods folder (mods/mods): nothing in it loads, but it's a second copy.
-  if [ -f "$T/mods/Kerosene.asi" ] && [ "$(full "$T/mods")" != "$SRC/mods" ]; then
+  if [ -f "$T/mods/Aerosine.asi" ] && [ "$(full "$T/mods")" != "$SRC/mods" ]; then
     to_backup "$T/mods" "a second copy in mods/mods" || return 1
   fi
-  for d in "$T"/Kerosene-*/; do stray_zip "${d%/}"; done
-  # A Kerosene folder spelt otherwise (kerosene): Wine finds either, so it becomes the one the zip has.
-  # shellcheck disable=SC2043  # a glob: case-insensitive, so it finds "kerosene" (or "Kerosene" itself)
-  for d in "$T"/kerosene/; do
+  for d in "$T"/Aerosine-*/; do stray_zip "${d%/}"; done
+  # An Aerosine folder spelt otherwise (aerosine): Wine finds either, so it becomes the one the zip has.
+  # shellcheck disable=SC2043  # a glob: case-insensitive, so it finds "aerosine" (or "Aerosine" itself)
+  for d in "$T"/aerosine/; do
     d="${d%/}"
-    if [ "${d##*/}" != "Kerosene" ] && [ ! -e "$T/Kerosene" ]; then mv -- "$d" "$T/Kerosene" 2>/dev/null; fi
+    if [ "${d##*/}" != "Aerosine" ] && [ ! -e "$T/Aerosine" ]; then mv -- "$d" "$T/Aerosine" 2>/dev/null; fi
   done
   if [ -z "$same" ]; then
-    # Save what gets replaced, then copy (over the Kerosene folder: your own files in it stay).
-    save_file "$T/Kerosene.asi" "$SRC/mods/Kerosene.asi" || return 1
+    # Save what gets replaced, then copy (over the Aerosine folder: your own files in it stay).
+    save_file "$T/Aerosine.asi" "$SRC/mods/Aerosine.asi" || return 1
     save_file "$T/ViceHook.dll" "$SRC/mods/ViceHook.dll" || return 1
-    if [ -d "$T/Kerosene" ] && ! same_tree "$SRC/mods/Kerosene" "$T/Kerosene"; then save_dir "$T/Kerosene" || return 1; fi
-    if ! cp -f -- "$SRC/mods/Kerosene.asi" "$T/Kerosene.asi" 2>/dev/null \
+    if [ -d "$T/Aerosine" ] && ! same_tree "$SRC/mods/Aerosine" "$T/Aerosine"; then save_dir "$T/Aerosine" || return 1; fi
+    if ! cp -f -- "$SRC/mods/Aerosine.asi" "$T/Aerosine.asi" 2>/dev/null \
       || ! cp -f -- "$SRC/mods/ViceHook.dll" "$T/ViceHook.dll" 2>/dev/null \
-      || ! { mkdir -p -- "$T/Kerosene" && cp -R -f -- "$SRC/mods/Kerosene/." "$T/Kerosene/"; } 2>/dev/null; then
+      || ! { mkdir -p -- "$T/Aerosine" && cp -R -f -- "$SRC/mods/Aerosine/." "$T/Aerosine/"; } 2>/dev/null; then
       say "   Copying failed: is the disk full, or the game still running? Close the game and run install.sh again."
       RC=1; return 1
     fi
   fi
-  if ! same_file "$SRC/mods/Kerosene.asi" "$T/Kerosene.asi" || ! same_file "$SRC/mods/ViceHook.dll" "$T/ViceHook.dll" \
-     || [ ! -f "$T/Kerosene/banner.png" ]; then
+  if ! same_file "$SRC/mods/Aerosine.asi" "$T/Aerosine.asi" || ! same_file "$SRC/mods/ViceHook.dll" "$T/ViceHook.dll" \
+     || [ ! -f "$T/Aerosine/banner.png" ]; then
     say "   Copying failed: is the disk full, or the game still running? Close the game and run install.sh again."
     RC=1; return 1
   fi
-  say "   Installed: Kerosene.asi, ViceHook.dll and the Kerosene folder."
+  say "   Installed: Aerosine.asi, ViceHook.dll and the Aerosine folder."
   [ -d "$BK" ] && say "   Old files saved in \"$BK\""
   [ -n "$4" ] && say "   In game, open the menu with $4."
   # The version, for update.sh and for you; and this folder in installs.txt, so update.sh finds it again.
-  printf '%s\n' "$VER" > "$T/Kerosene/version.txt" 2>/dev/null
+  printf '%s\n' "$VER" > "$T/Aerosine/version.txt" 2>/dev/null
   [ -n "$REC" ] && remember "$T"
   [ -z "$FIRST_T" ] && FIRST_T="$T"
   NDONE=$((NDONE + 1))
@@ -422,7 +422,7 @@ loader_check() {
   say ""
   say " \"$1\""
   say "   ${LD##*/} is already there and it isn't ViceHook's loader (another mod's?)."
-  say "   Kerosene needs that file. If you go on, the old one is saved in the Kerosene-backup folder."
+  say "   Aerosine needs that file. If you go on, the old one is saved in the Aerosine-backup folder."
   [ -n "$YES" ] && return 0
   ask_key "   Replace it? (Y/N) " yn
   [ "$REPLY" = "y" ] && return 0
@@ -439,7 +439,7 @@ loader_copy() {
   RC=1; return 1
 }
 proton_note() {
-  say "   Under Proton the loader must be the one in bin (native). If Kerosene doesn't start, add"
+  say "   Under Proton the loader must be the one in bin (native). If Aerosine doesn't start, add"
   say "   WINEDLLOVERRIDES=\"xinput1_4=n,b\" to the game's launch (Steam: Properties, Launch Options:"
   say "   WINEDLLOVERRIDES=\"xinput1_4=n,b\" %command%). bin/../mods/ViceHookLoader.log shows whether it ran."
 }
@@ -460,8 +460,8 @@ install_larp() {
   loader_copy || return 1
   say "   Installed: bin/xinput1_4.dll (the loader that starts ViceHook when larp starts)."
   sdl3_into "$R/bin" "bin/"
-  # Kerosene or ViceHook put where nothing loads them (bin/, or larp's folder itself).
-  for f in "$R/bin/Kerosene.asi" "$R/Kerosene.asi"; do [ -f "$f" ] && { to_backup "$f" "a Kerosene.asi in the wrong folder" || return 1; }; done
+  # Aerosine or ViceHook put where nothing loads them (bin/, or larp's folder itself).
+  for f in "$R/bin/Aerosine.asi" "$R/Aerosine.asi"; do [ -f "$f" ] && { to_backup "$f" "a Aerosine.asi in the wrong folder" || return 1; }; done
   for f in "$R/bin/ViceHook.dll" "$R/ViceHook.dll"; do [ -f "$f" ] && { to_backup "$f" "a ViceHook.dll in the wrong folder" || return 1; }; done
   if [ -n "$NERR" ]; then nerr_extras "$R" "$NROOT" || return 1; fi
   [ -z "$NERR" ] && say "   In game, open the menu with F4 (larp keeps F5 to F10: F5 is its force on-foot toggle)."
@@ -470,26 +470,26 @@ install_larp() {
   return 0
 }
 
-# ---- Nerr only: notes, and Kerosene copied by hand into Nerr's own folder (nothing loads it there) ------------
+# ---- Nerr only: notes, and Aerosine copied by hand into Nerr's own folder (nothing loads it there) ------------
 nerr_extras() {
   local R="$1" NROOT="$2" f t
   if [ "$SRC" != "$NROOT" ]; then
-    for f in "$NROOT/mods/Kerosene.asi" "$NROOT/mods/ViceHook.dll" "$NROOT/mods/Kerosene"; do
+    for f in "$NROOT/mods/Aerosine.asi" "$NROOT/mods/ViceHook.dll" "$NROOT/mods/Aerosine"; do
       [ -e "$f" ] && { to_backup "$f" "a copy in Nerr's own folder, where nothing loads it," || return 1; }
     done
     if [ -f "$NROOT/bin/xinput1_4.dll" ] && same_file "$SRC/bin/xinput1_4.dll" "$NROOT/bin/xinput1_4.dll"; then
       to_backup "$NROOT/bin/xinput1_4.dll" "a loader in Nerr's own folder, where nothing loads it," || return 1
     fi
   fi
-  say "   Nerr: Kerosene is in its runtime folder. Start the game from Nerr Launcher as usual."
+  say "   Nerr: Aerosine is in its runtime folder. Start the game from Nerr Launcher as usual."
   say "   In game, open the menu with F5 (Nerr keeps F1 to F4 for its panels, F7 for Menyoo, F9 for the mouse)."
-  say "   Ghost Observer is on Home there; change keys in Kerosene's Settings, Hotkeys."
+  say "   Ghost Observer is on Home there; change keys in Aerosine's Settings, Hotkeys."
   [ "$SRC" = "$NROOT" ] && say "   You extracted the zip into Nerr's own folder: the bin and mods folders it made there aren't used."
   local NM=""
   for t in "$R/options.ini" "$R"/data/*/settings.ini; do
     [ -f "$t" ] && grep -q -i -E '^[[:space:]]*load_mods[[:space:]]*=[[:space:]]*(on|1|true)' -- "$t" && NM=1
   done
-  [ -n "$NM" ] && say "   Note: Nerr's own \"Load local DLL and ASI mods\" is on. Kerosene doesn't need it: turn it off in Nerr Launcher or F1, or Kerosene may load twice."
+  [ -n "$NM" ] && say "   Note: Nerr's own \"Load local DLL and ASI mods\" is on. Aerosine doesn't need it: turn it off in Nerr Launcher or F1, or Aerosine may load twice."
   return 0
 }
 
@@ -513,7 +513,7 @@ install_bandaid() {
   UP="$(full "$R/..")"
   [ "$UP" != "$R" ] && [ -e "$UP/mods/ViceHook.dll" ] && say "   Note: there's another ViceHook.dll in \"$UP/mods\". The loader starts that one first: take it out."
   say "   In game, open the menu with F4 ($K keeps F5 to F10 as larp does)."
-  say "   Note: \"cargo clean\" deletes target/ and Kerosene with it; run install.sh again after one."
+  say "   Note: \"cargo clean\" deletes target/ and Aerosine with it; run install.sh again after one."
   proton_note
   remember_folder installer-larp-folder.txt "$R"
   return 0
@@ -537,7 +537,7 @@ install_vodka() {
   say "   it loads the copy beside vodka.exe)."
   sdl3_into "$R" ""
   [ "$SRC" = "$R" ] && say "   You extracted the zip into Vodka's folder: the bin folder it made there isn't used."
-  for f in "$R/Kerosene.asi" "$R/bin/Kerosene.asi"; do [ -f "$f" ] && { to_backup "$f" "a Kerosene.asi in the wrong folder" || return 1; }; done
+  for f in "$R/Aerosine.asi" "$R/bin/Aerosine.asi"; do [ -f "$f" ] && { to_backup "$f" "a Aerosine.asi in the wrong folder" || return 1; }; done
   for f in "$R/ViceHook.dll" "$R/bin/ViceHook.dll"; do [ -f "$f" ] && { to_backup "$f" "a ViceHook.dll in the wrong folder" || return 1; }; done
   # The loader looks in the folder above for mods/ViceHook.dll first (that's larp's layout): one there would
   # start instead of this one.
@@ -545,7 +545,7 @@ install_vodka() {
   if [ "$UP" != "$R" ] && [ -e "$UP/mods/ViceHook.dll" ]; then
     say ""
     say "   Note: there's another ViceHook.dll in \"$UP/mods\" (the folder above Vodka's)."
-    say "   The loader starts that one, not this install, so Kerosene may be an older copy or not start."
+    say "   The loader starts that one, not this install, so Aerosine may be an older copy or not start."
     say "   Move Vodka's folder out of \"$UP\", or take that mods folder out of it. Nothing was changed there."
   fi
   say "   In game, open the menu with F4 ($VNAME keeps F5 to F10 for its own keys)."
@@ -587,7 +587,7 @@ sdl3_into() {
     if cp -f -- "$SRC/sdl3/SDL3.dll" "$D/SDL3.dll" 2>/dev/null && same_file "$SRC/sdl3/SDL3.dll" "$D/SDL3.dll"; then
       say "   Installed: ${N}SDL3.dll (SDL 3; there was none), so the layer reads PlayStation, Switch and other pads."
     else
-      say "   Couldn't copy SDL3.dll to \"$D\" (only pads the layer can't read itself need it; Kerosene's menu reads"
+      say "   Couldn't copy SDL3.dll to \"$D\" (only pads the layer can't read itself need it; Aerosine's menu reads"
       say "   PlayStation and Switch Pro pads anyway). The rest is installed."
     fi
     return 0
@@ -602,7 +602,7 @@ sdl3_into() {
     if make_backup; then
       dest="$BK/SDL3.dll"; [ -e "$dest" ] && dest="$BK/SDL3-$RANDOM.dll"
       if mv -f -- "$SD" "$dest" 2>/dev/null; then
-        say "   Took out ${N}SDL3.dll (Kerosene's copy from an earlier install; it's in the Kerosene-backup folder): the layer"
+        say "   Took out ${N}SDL3.dll (Aerosine's copy from an earlier install; it's in the Aerosine-backup folder): the layer"
         say "   reads PlayStation pads itself again, with their adaptive triggers and light bar."
         return 0
       fi
@@ -614,7 +614,7 @@ sdl3_into() {
   fi
   if [ "$OTHERPADS" = "0" ] || [ "$OTHERPADS" = "?" ]; then
     say "   Not installed: ${N}SDL3.dll. The layer reads PlayStation pads itself (adaptive triggers, light bar), and"
-    say "   Kerosene shows a Switch Pro pad to it as an Xbox pad. Another kind of pad (8BitDo, generic)? Copy"
+    say "   Aerosine shows a Switch Pro pad to it as an Xbox pad. Another kind of pad (8BitDo, generic)? Copy"
     say "   sdl3/SDL3.dll yourself into \"$D\", with an empty SDL3.keep file beside it."
     return 0
   fi
@@ -622,7 +622,7 @@ sdl3_into() {
     say "   Installed: ${N}SDL3.dll (SDL 3), for the pad connected that the layer can't read itself. With it the"
     say "   layer reads every pad through SDL: a DualSense's adaptive triggers and light bar stay off."
   else
-    say "   Couldn't copy SDL3.dll to \"$D\" (only pads the layer can't read itself need it; Kerosene's menu reads"
+    say "   Couldn't copy SDL3.dll to \"$D\" (only pads the layer can't read itself need it; Aerosine's menu reads"
     say "   PlayStation and Switch Pro pads anyway). The rest is installed."
   fi
   return 0
@@ -632,7 +632,7 @@ sdl3_into() {
 # input devices (a joystick handler, js*), once per run.
 other_pads() {
   [ -n "$OTHERPADS" ] && return 0
-  if [ -n "${KEROSENE_TEST_OTHER_PADS:-}" ]; then OTHERPADS="$KEROSENE_TEST_OTHER_PADS"; return 0; fi
+  if [ -n "${AEROSINE_TEST_OTHER_PADS:-}" ]; then OTHERPADS="$AEROSINE_TEST_OTHER_PADS"; return 0; fi
   if [ ! -r /proc/bus/input/devices ]; then OTHERPADS="?"; return 0; fi
   OTHERPADS="$(awk '
     /^I:/ { v=""; p=""; for (i=1;i<=NF;i++) { if ($i ~ /^Vendor=/) v=tolower(substr($i,8)); if ($i ~ /^Product=/) p=tolower(substr($i,9)) } }
@@ -686,7 +686,7 @@ darner_mods() {
     esac
     say "   (darner v2026.12.08.01 and newer load mods only with it; older versions ignore it.)"
     [ "$DM" != "made" ] && say "   The old file is saved in \"$DBK\""
-    say "   If a darner update resets its settings and Kerosene stops loading, run install.sh again."
+    say "   If a darner update resets its settings and Aerosine stops loading, run install.sh again."
     return 0
   fi
   rm -f -- "$DSET.tmp.$$" 2>/dev/null
@@ -706,7 +706,7 @@ is_larp() {
   local P
   P="$(full "$1")"
   if has "$P/bin" "larp*.exe"; then LARP="$P"; return 0; fi
-  # Nerr: its folder has runtime/bin/larp.exe; Kerosene goes into runtime (laid out like larp's folder).
+  # Nerr: its folder has runtime/bin/larp.exe; Aerosine goes into runtime (laid out like larp's folder).
   if has "$P/runtime/bin" "larp*.exe"; then LARP="$P/runtime"; return 0; fi
   has "$P" "larp*.exe" || return 1
   [ "$(lower "${P##*/}")" = "bin" ] || return 1
@@ -856,7 +856,7 @@ larp_remembered() {
 }
 # The folder Vodka's launcher plays from (launcher-config.json: paths.larpExe), in any prefix.
 vodka_launcher_config() {
-  [ -n "${KEROSENE_LARP_SEARCH:-}" ] && return 0
+  [ -n "${AEROSINE_LARP_SEARCH:-}" ] && return 0
   find_prefixes
   local pfx u f exe
   for pfx in "${PREFIXES[@]}"; do
@@ -896,7 +896,7 @@ scan() {
     [ -L "$s" ] && continue
     case "$(lower "${s##*/}")" in
       windows|"program files"|"program files (x86)"|programdata|users|appdata|proc|sys|dev|run|tmp|\
-      node_modules|kerosene-backup|target|.git|.cache|.steam|.local|snap|.var|steamapps|compatdata|shadercache|\
+      node_modules|aerosine-backup|target|.git|.cache|.steam|.local|snap|.var|steamapps|compatdata|shadercache|\
       lost+found|'$recycle.bin'|"system volume information") continue ;;
     esac
     scan "$s" $((depth - 1))
@@ -904,9 +904,9 @@ scan() {
 }
 larp_scan() {
   local r pfx
-  if [ -n "${KEROSENE_LARP_SEARCH:-}" ]; then
+  if [ -n "${AEROSINE_LARP_SEARCH:-}" ]; then
     local IFS=':'
-    for r in $KEROSENE_LARP_SEARCH; do scan "$r" 3; done
+    for r in $AEROSINE_LARP_SEARCH; do scan "$r" 3; done
     return 0
   fi
   for r in "$HOME/Desktop" "$HOME/Downloads" "$HOME/Documents" "$HOME/Games" "$HOME/games" "$HOME/Applications"; do
@@ -973,7 +973,7 @@ find_vd_homes() {
 }
 vd_name() { case "$1" in V) printf 'VIctory, foxhound or Ocean Drive' ;; *) printf 'darner' ;; esac; }
 
-# ---- A folder for the VIctory / darner zip (pasted, dragged in, or install.sh "<folder>"): where Kerosene goes.
+# ---- A folder for the VIctory / darner zip (pasted, dragged in, or install.sh "<folder>"): where Aerosine goes.
 #      VDF: ok (TARGETS set: "V|<home>", "D|<home>" or "M|<mods folder>"; DSRC for darner's script folder),
 #      minixs, stop (a larp-style folder: the other zip) or again (said why) ----------------------------------------
 TARGETS=()
@@ -996,7 +996,7 @@ vd_folder() {
   fi
   if [ -n "$kind" ]; then
     vd_home_for "$kind" "$F" || return 0
-    say " $(vd_name "$kind"): Kerosene goes into \"$VDHOME/mods\" (it loads mods from there)."
+    say " $(vd_name "$kind"): Aerosine goes into \"$VDHOME/mods\" (it loads mods from there)."
     TARGETS+=("$kind|$VDHOME"); VDF="ok"; return 0
   fi
   FN="$(lower "${F##*/}")"; FP="$(full "$F/..")"
@@ -1025,7 +1025,7 @@ vd_folder() {
   if [ "$FN" = "mods" ]; then TARGETS+=("M|$F"); VDF="ok"; return 0; fi
   if is_larp "$F" || is_vodka "$F" || is_bandaid "$F"; then
     say " \"$F\" is larp's, Nerr's, Vodka's or bandaid's folder. Those need the other download,"
-    say " Kerosene-$VER-larp.zip: extract it and run its install.sh."
+    say " Aerosine-$VER-larp.zip: extract it and run its install.sh."
     VDF="stop"; return 0
   fi
   say " \"$F\" isn't a folder this zip installs into: there's no darner.exe, victory.exe, foxhound.exe"
@@ -1213,8 +1213,8 @@ vd_go() {
          install_mods "$h/mods" "VIctory / foxhound / Ocean Drive" "$h" "F7" || return ;;
       D) REC="darner|vd|$h"
          install_mods "$h/mods" "darner" "$h" "F6 (darner keeps F7 for itself)" || return
-         darner_mods "$h" "$h/Kerosene-backup/$STAMP"
-         [ -n "$DSRC" ] && darner_mods "$DSRC" "$h/Kerosene-backup/$STAMP/script-folder" ;;
+         darner_mods "$h" "$h/Aerosine-backup/$STAMP"
+         [ -n "$DSRC" ] && darner_mods "$DSRC" "$h/Aerosine-backup/$STAMP/script-folder" ;;
       M) REC="mods folder|vd|$h"
          install_mods "$h" "The mods folder you named" "$h/.." "F7 (F6 under darner)" || return ;;
     esac
@@ -1325,7 +1325,7 @@ larp_ask() {
     # A darner or VIctory folder: the other zip.
     if has "$P" "darner*.exe" || has "$P" "victory*.exe" || has "$P" "foxhound*.exe" || has "$P" "oceandrive*.exe"; then
       say " That's darner's, VIctory's, foxhound's or Ocean Drive's folder. Those need the other download,"
-      say " Kerosene-$VER-victory-darner.zip: extract it and run its install.sh."
+      say " Aerosine-$VER-victory-darner.zip: extract it and run its install.sh."
       RC=1; return
     fi
     say " There's no bin/larp.exe (runtime/bin/larp.exe for Nerr), vodka.exe, MiniXS.exe or"
@@ -1347,19 +1347,19 @@ install_any() {
 cancelled() { say ""; say " Cancelled. Nothing was changed."; MODE="quit"; }
 
 # =================================================================================================================
-#  For update.sh: --list (every copy of Kerosene on this computer) and --which "<folder>" (the copy a folder means).
+#  For update.sh: --list (every copy of Aerosine on this computer) and --which "<folder>" (the copy a folder means).
 #  Nothing is changed. One line per copy.
 # =================================================================================================================
 LIST=()
 list_add() { LIST+=("$1|$2|$3|$4"); }
 asi_version() {
   local v
-  v="$(LC_ALL=C grep -a -o -E 'KEROSENE-VERSION:[0-9A-Za-z.+-]+:' -- "$1" 2>/dev/null | head -n 1)"
-  if [ -n "$v" ]; then v="${v#KEROSENE-VERSION:}"; printf '%s' "${v%:}"; return; fi
+  v="$(LC_ALL=C grep -a -o -E 'AEROSINE-VERSION:[0-9A-Za-z.+-]+:' -- "$1" 2>/dev/null | head -n 1)"
+  if [ -n "$v" ]; then v="${v#AEROSINE-VERSION:}"; printf '%s' "${v%:}"; return; fi
   v="$(LC_ALL=C tr '\000' '\n' < "$1" 2>/dev/null | LC_ALL=C grep -a -x -E 'v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z]+[0-9]*)?' | head -n 1)"
   if [ -n "$v" ]; then printf '%s' "${v#v}"; return; fi
   local t
-  t="$(dirname -- "$1")/Kerosene/version.txt"
+  t="$(dirname -- "$1")/Aerosine/version.txt"
   if [ -f "$t" ]; then IFS= read -r v < "$t"; v="${v%$'\r'}"; v="${v//[[:space:]]/}"; [ -n "$v" ] && { printf '%s' "$v"; return; }; fi
   printf '?'
 }
@@ -1376,11 +1376,11 @@ list_print() {
     m="$(full "${a[3]}")"
     [[ "$seen" == *" $m "* ]] && continue
     seen="$seen$m "
-    if [ -f "$m/Kerosene.asi" ]; then v="$(asi_version "$m/Kerosene.asi")"
+    if [ -f "$m/Aerosine.asi" ]; then v="$(asi_version "$m/Aerosine.asi")"
     elif [ -n "$which" ]; then v="-"
     else continue
     fi
-    say "KEROSENE-INSTALL|${a[0]}|${a[1]}|${a[2]}|$m|$v"
+    say "AEROSINE-INSTALL|${a[0]}|${a[1]}|${a[2]}|$m|$v"
   done
 }
 do_list() {
@@ -1460,22 +1460,22 @@ if [ -n "$LISTMODE" ]; then
 fi
 
 say ""
-HEAD="Kerosene $VER installer (Linux)"
+HEAD="Aerosine $VER installer (Linux)"
 say " $HEAD"
 say " ${HEAD//?/=}"
 say ""
 
-# The copy of this file in the Kerosene folder (Kerosene/updater) is update.sh's, to find Kerosene's copies.
+# The copy of this file in the Aerosine folder (Aerosine/updater) is update.sh's, to find Aerosine's copies.
 if [ "$(lower "${SRC##*/}")" = "updater" ] && [ -f "$SRC/../update.sh" ]; then
-  say " This copy of install.sh is the one update.sh uses to find Kerosene on this computer."
-  say " To update Kerosene, run update.sh in the Kerosene folder (one folder up). To install, run"
+  say " This copy of install.sh is the one update.sh uses to find Aerosine on this computer."
+  say " To update Aerosine, run update.sh in the Aerosine folder (one folder up). To install, run"
   say " install.sh from the extracted zip."
   exit 1
 fi
-if [ ! -f "$SRC/mods/Kerosene.asi" ] || [ ! -f "$SRC/mods/ViceHook.dll" ] || [ ! -d "$SRC/mods/Kerosene" ]; then
-  say " The Kerosene files aren't next to install.sh."
+if [ ! -f "$SRC/mods/Aerosine.asi" ] || [ ! -f "$SRC/mods/ViceHook.dll" ] || [ ! -d "$SRC/mods/Aerosine" ]; then
+  say " The Aerosine files aren't next to install.sh."
   say " Extract the whole zip first, then run install.sh from the extracted folder:"
-  say "   unzip Kerosene-*.zip -d Kerosene-zip && cd Kerosene-zip && bash install.sh"
+  say "   unzip Aerosine-*.zip -d Aerosine-zip && cd Aerosine-zip && bash install.sh"
   exit 1
 fi
 
@@ -1500,19 +1500,19 @@ if [ "$MODE" = "quit" ] && [ "$RC" -eq 0 ] && [ "$NDONE" -eq 0 ]; then
 fi
 if [ "$RC" -ne 0 ]; then
   if [ "$NDONE" -gt 0 ] || [ -n "$BK" ]; then
-    say " The install stopped. Files changed so far were saved in the Kerosene-backup folder named above."
+    say " The install stopped. Files changed so far were saved in the Aerosine-backup folder named above."
   fi
-  say " INSTALL.txt shows how to install by hand (its Linux section). Help: https://kerosene.gg/support/"
+  say " INSTALL.txt shows how to install by hand (its Linux section). Help: https://github.com/Aseoriy/Aerosine/issues"
   exit 1
 fi
 if [ "$NDONE" -eq 0 ]; then
   say " Nothing was installed."
   exit 0
 fi
-say " Done: Kerosene $VER is installed."
-[ "$NMOVED" -gt 0 ] && say " Extra copies moved out so nothing runs twice: $NMOVED (they're in the Kerosene-backup folder)."
+say " Done: Aerosine $VER is installed."
+[ "$NMOVED" -gt 0 ] && say " Extra copies moved out so nothing runs twice: $NMOVED (they're in the Aerosine-backup folder)."
 [ -n "$NOTE_SRC" ] && say " You extracted the zip into the mods folder. Nothing loads from it there: you can delete \"$SRC\" now."
-say " Start the game: a message says \"Kerosene ... ready\". Controls and help: INSTALL.txt, https://kerosene.gg"
+say " Start the game: a message says \"Aerosine ... ready\". Controls and help: INSTALL.txt, https://github.com/Aseoriy/Aerosine"
 say " Menu black or not showing on Linux? INSTALL.txt's Linux section has the fixes (borderless, Gamescope)."
-[ -n "$FIRST_T" ] && [ -f "$FIRST_T/Kerosene/update.sh" ] && say " To update later, run:  bash \"$FIRST_T/Kerosene/update.sh\""
+[ -n "$FIRST_T" ] && [ -f "$FIRST_T/Aerosine/update.sh" ] && say " To update later, run:  bash \"$FIRST_T/Aerosine/update.sh\""
 exit 0

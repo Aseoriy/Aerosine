@@ -679,7 +679,7 @@ int buildMenu() {
     }
 
     ui::get(diag).rebuild = [](ui::Menu& m) {
-        m.info("Aerosine", "Plugin version.", [] { return std::string("v" KEROSENE_VERSION_STRING); })
+        m.info("Aerosine", "Plugin version (and the Kerosene version it is based on).", [] { return std::string("v" AEROSINE_VERSION_STRING " (Kerosene " KEROSENE_VERSION_STRING ")"); })
             .info("Game Build", "Aerosine was built and checked against " KEROSENE_GAME_BUILD_STR ".", [] {
                 uint32_t v = getGameVersion();
                 return v == KEROSENE_GAME_BUILD ? std::string(KEROSENE_GAME_BUILD_STR " (OK)") : util::fmt("%u (untested)", v);
@@ -723,9 +723,9 @@ int buildMenu() {
     // 0.13.1: what powers Kerosene (libraries, data, research), not who helped: contributors and issue reporters are in
     // docs/CREDITS.md and the changelog.
     ui::get(about)
-        .info("Aerosine", "A story-mode menu for GTA VI, built on the ViceHook SDK.", [] { return std::string("v" KEROSENE_VERSION_STRING); })
+        .info("Aerosine", "A story-mode menu for GTA VI, built on the ViceHook SDK.", [] { return std::string("v" AEROSINE_VERSION_STRING); })
         .info("Based on Kerosene", "Aerosine is a fork of Kerosene by ACDevkit and the Kerosene contributors "
-              "(MIT License): github.com/ACDevkit/Kerosene. Thank you.")
+              "(MIT License): github.com/ACDevkit/Kerosene. Thank you.", [] { return std::string("Kerosene " KEROSENE_VERSION_STRING); })
         .info("Target", "", [] { return std::string(KEROSENE_GAME_BUILD_STR); })
         .info("ViceHook", "Script hook, overlay and spawn calls: github.com/0x000NULL/vicehook (MIT).")
         .info("GTA VI NativeDB", "Native names and signatures: ScriptHook VI's NativeDB (CC BY 4.0), github.com/modpapi/scripthook-vi.")

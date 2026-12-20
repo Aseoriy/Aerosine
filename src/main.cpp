@@ -20,7 +20,7 @@ bool g_unloaded = false;
 // read by their "v<version>" string). Kept in the file by the linker's /include below.
 extern "C" {
 extern const char kerosene_version_marker[];
-const char kerosene_version_marker[] = "KEROSENE-VERSION:" KEROSENE_VERSION_STRING ":";
+const char kerosene_version_marker[] = "AEROSINE-VERSION:" AEROSINE_VERSION_STRING ":";
 }
 #ifdef _MSC_VER
 #pragma comment(linker, "/include:kerosene_version_marker")
@@ -229,12 +229,12 @@ void uiMain() {
     // One log line for the start (the notification says the same, so it isn't logged a second time).
     const uint32_t ver = getGameVersion();
     const std::string key = ui::keyName(ui::hotkey(ui::Hotkey::Menu));
-    util::log("v%s ready (game %u, ViceHook %06X, %s): %s opens the menu", KEROSENE_VERSION_STRING, ver, getHookVersion(),
+    util::log("v%s ready (game %u, ViceHook %06X, %s): %s opens the menu", AEROSINE_VERSION_STRING, ver, getHookVersion(),
               ui::layerName(), key.c_str());
     if (ver != KEROSENE_GAME_BUILD)
-        util::toast("Aerosine v%s: untested game build %u (made for " KEROSENE_GAME_BUILD_STR ")", KEROSENE_VERSION_STRING, ver);
+        util::toast("Aerosine v%s: untested game build %u (made for " KEROSENE_GAME_BUILD_STR ")", AEROSINE_VERSION_STRING, ver);
     else
-        util::toast("Aerosine v%s ready: %s opens the menu (pad: %s)", KEROSENE_VERSION_STRING, key.c_str(),
+        util::toast("Aerosine v%s ready: %s opens the menu (pad: %s)", AEROSINE_VERSION_STRING, key.c_str(),
                     ui::padComboName(ui::padCombo(ui::Hotkey::Menu)).c_str());
     wine::startup();  // Linux (0.12.1): Wine, Proton and Gamescope; nothing on Windows
 

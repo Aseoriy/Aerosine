@@ -1,32 +1,32 @@
 @echo off
 rem =================================================================================================
-rem  Kerosene {VERSION} - installer
+rem  Aerosine {VERSION} - installer
 rem
-rem  Extract the zip, then double-click this file. It finds your emulator's folder, copies Kerosene in,
-rem  and leaves exactly one copy of Kerosene and one of ViceHook there, so nothing runs twice.
+rem  Extract the zip, then double-click this file. It finds your emulator's folder, copies Aerosine in,
+rem  and leaves exactly one copy of Aerosine and one of ViceHook there, so nothing runs twice.
 rem
 rem  What it does, and nothing else:
 rem   - works only in this folder and your emulator's folder: no admin rights, no internet, no registry;
-rem   - copies Kerosene.asi, ViceHook.dll and the Kerosene folder (from the larp zip also
+rem   - copies Aerosine.asi, ViceHook.dll and the Aerosine folder (from the larp zip also
 rem     bin\xinput1_4.dll, the small loader that starts ViceHook under larp; under Vodka it goes
 rem     beside vodka.exe instead, which has no bin folder; MiniXS needs no loader: it loads
 rem     %LOCALAPPDATA%\larp\mods itself);
-rem   - moves second copies of Kerosene or ViceHook out of the mods folder (an older Kerosene.asi kept
+rem   - moves second copies of Aerosine or ViceHook out of the mods folder (an older Aerosine.asi kept
 rem     under another name, ViceVI.asi, "ViceHook - Copy.dll", ...);
-rem   - saves everything it replaces or moves in a Kerosene-backup folder next to the mods folder
+rem   - saves everything it replaces or moves in an Aerosine-backup folder next to the mods folder
 rem     (the last 3 installs are kept), so you can put anything back;
 rem   - larp zip: puts sdl3\SDL3.dll (SDL 3) into larp's bin folder (beside vodka.exe for Vodka) only where it's
 rem     needed: plain larp, which reads PlayStation and Switch pads only through it, or a pad connected that the layer
 rem     can't read itself; a layer that reads PlayStation pads itself works without it (with it, their adaptive
-rem     triggers and light bar stay off), so Kerosene's copy from an earlier install is taken out there (to the
+rem     triggers and light bar stay off), so Aerosine's copy from an earlier install is taken out there (to the
 rem     backup); a layer's own SDL3.dll is never touched;
 rem   - keeps your settings, bookmarks and saved outfits (they aren't in the zip);
-rem   - remembers your larp folder in %LOCALAPPDATA%\Kerosene\installer-larp-folder.txt (Vodka's in
+rem   - remembers your larp folder in %LOCALAPPDATA%\Aerosine\installer-larp-folder.txt (Vodka's in
 rem     installer-vodka-folder.txt) for next time.
-rem   - writes the version into the Kerosene folder (Kerosene\version.txt) and notes each folder it installs
-rem     into in %LOCALAPPDATA%\Kerosene\installs.txt, so update.bat finds every copy later.
+rem   - writes the version into the Aerosine folder (Aerosine\version.txt) and notes each folder it installs
+rem     into in %LOCALAPPDATA%\Aerosine\installs.txt, so update.bat finds every copy later.
 rem  Rather do it by hand? INSTALL.txt has the steps. To update later, run update.bat (in this zip, and in the
-rem  Kerosene folder of every install): it downloads the newest release and runs its install.bat for each copy.
+rem  Aerosine folder of every install): it downloads the newest release and runs its install.bat for each copy.
 rem
 rem  Double-clicked, it asks first: [1] find the game by itself (recommended), or [2] paste the folder you start the
 rem  game from (it then works out where that emulator loads mods from).
@@ -34,15 +34,15 @@ rem
 rem  Options (double-clicking needs none; any of them skips that first question):
 rem    install.bat victory, darner or both     which emulator (foxhound and Ocean Drive use VIctory's folder)
 rem    install.bat "D:\Games\larp"              which larp folder (larp zip)
-rem    install.bat "D:\Games\Nerr-Windows-x64"  Nerr's folder works too: Kerosene goes into its runtime folder
+rem    install.bat "D:\Games\Nerr-Windows-x64"  Nerr's folder works too: Aerosine goes into its runtime folder
 rem    install.bat "D:\Games\vodka"             Vodka's folder works too (the one with vodka.exe; larp zip),
 rem                                             and vodka-rdna's (the same layout)
 rem    install.bat "D:\src\bandaid"             bandaid (a larp fork built from source): its folder, or
 rem                                             target\release with bandaid.exe (larp zip)
 rem    install.bat "D:\SHADDER-v10.0"          SHADDER (a larp fork): its folder, with Shadder.exe (larp zip).
 rem    install.bat "D:\larp-more-better"       larp-more-better: its folder (bin\larp.exe, larp-launcher.exe; larp zip).
-rem                                             Kerosene goes in its mods folder, which it loads itself: no loader
-rem                                             Kerosene goes in engine\mods, which SHADDER loads itself: no loader
+rem                                             Aerosine goes in its mods folder, which it loads itself: no loader
+rem                                             Aerosine goes in engine\mods, which SHADDER loads itself: no loader
 rem    install.bat minixs                       MiniXS (a fork of larp): %LOCALAPPDATA%\larp\mods (either zip)
 rem    install.bat "C:\Games\GTA6"              VIctory / darner zip: the folder you start the game from (with
 rem                                             darner.exe, victory.exe, foxhound.exe or OceanDrive.exe), darner's
@@ -50,10 +50,10 @@ rem                                             source / script folder, or a mod
 rem    /y          don't ask; install into what it finds (stops if that isn't clear)
 rem    /nopause    don't wait for a key at the end
 rem  For update.bat (they change nothing and print one line per copy:
-rem  KEROSENE-INSTALL|<layer>|<zip: vd, larp or any>|<what to pass to install.bat>|<mods folder>|<version>):
-rem    /list              every copy of Kerosene on this PC: found the way [1] finds the layers, plus the folders
-rem                       in installs.txt; only mods folders with Kerosene.asi in them
-rem    /which "<folder>"  the one copy a folder (or victory, darner, minixs) means; version - when Kerosene isn't there yet
+rem  AEROSINE-INSTALL|<layer>|<zip: vd, larp or any>|<what to pass to install.bat>|<mods folder>|<version>):
+rem    /list              every copy of Aerosine on this PC: found the way [1] finds the layers, plus the folders
+rem                       in installs.txt; only mods folders with Aerosine.asi in them
+rem    /which "<folder>"  the one copy a folder (or victory, darner, minixs) means; version - when Aerosine isn't there yet
 rem =================================================================================================
 rem  Paths reach a CALL as "%%NAME%%" (or through a variable, for a FOR variable or %%1), never as "%NAME%": CALL
 rem  doubles every ^ in the text it is given, but expands %%NAME%% only after that, so a folder with a ^ in its name
@@ -61,7 +61,7 @@ rem  (C:\Games^1, pasted, dragged in or found) works as any other.
 setlocal EnableExtensions DisableDelayedExpansion
 set "VER={VERSION}"
 if "%VER:~0,1%"=="{" set "VER=dev"
-title Kerosene %VER% installer
+title Aerosine %VER% installer
 
 set "SRC=%~dp0"
 set "SRC=%SRC:~0,-1%"
@@ -92,16 +92,16 @@ goto args
 if defined LISTMODE goto list
 
 echo.
-echo  Kerosene %VER% installer
+echo  Aerosine %VER% installer
 echo  =========================
 echo.
 
-rem The copy of this file in the Kerosene folder (Kerosene\updater) is update.bat's, to find Kerosene's copies.
+rem The copy of this file in the Aerosine folder (Aerosine\updater) is update.bat's, to find Aerosine's copies.
 for %%I in ("%SRC%") do if /i "%%~nxI"=="updater" if exist "%SRC%\..\update.bat" goto updater_copy
 
-if not exist "%SRC%\mods\Kerosene.asi" goto no_files
+if not exist "%SRC%\mods\Aerosine.asi" goto no_files
 if not exist "%SRC%\mods\ViceHook.dll" goto no_files
-if not exist "%SRC%\mods\Kerosene\" goto no_files
+if not exist "%SRC%\mods\Aerosine\" goto no_files
 
 rem A name for this install's backup folder. Sortable, so only the newest 3 are kept.
 set "STAMP="
@@ -254,8 +254,8 @@ call :darner_arg
 set "REC=darner|vd|%DARG%"
 if defined DO_D call :install_mods "%%DAR%%\mods" "darner" "%%DAR%%" "F6 (darner keeps F7 for itself)"
 if "%RC%"=="1" goto finish
-if defined DO_D call :darner_mods "%%DAR%%" "%%DAR%%\Kerosene-backup\%%STAMP%%"
-if defined DO_D if defined DSRC call :darner_mods "%%DSRC%%" "%%DAR%%\Kerosene-backup\%%STAMP%%\script-folder"
+if defined DO_D call :darner_mods "%%DAR%%" "%%DAR%%\Aerosine-backup\%%STAMP%%"
+if defined DO_D if defined DSRC call :darner_mods "%%DSRC%%" "%%DAR%%\Aerosine-backup\%%STAMP%%\script-folder"
 if "%RC%"=="1" goto finish
 set "REC=mods folder|vd|%OWNMODS%"
 if defined OWNMODS call :install_mods "%%OWNMODS%%" "The mods folder you named" "%%OWNMODS%%\.." "F7 (F6 under darner)"
@@ -420,7 +420,7 @@ set "OTHERZIP="
 if exist "%P%\darner*.exe" set "OTHERZIP=1"
 for %%X in (victory foxhound oceandrive) do if exist "%P%\%%X*.exe" set "OTHERZIP=1"
 if defined OTHERZIP echo  That's darner's, VIctory's, foxhound's or Ocean Drive's folder. Those need the other download,
-if defined OTHERZIP echo  Kerosene-%VER%-victory-darner.zip: extract it and run its install.bat.
+if defined OTHERZIP echo  Aerosine-%VER%-victory-darner.zip: extract it and run its install.bat.
 if defined OTHERZIP set "RC=1" & goto end
 echo  There's no bin\larp.exe (runtime\bin\larp.exe for Nerr), vodka.exe, MiniXS.exe,
 echo  target\release\bandaid.exe or Shadder.exe in "%P%".
@@ -450,11 +450,11 @@ rem ============================================================================
 echo.
 if "%RC%"=="1" goto finish_failed
 if %NDONE%==0 goto finish_nothing
-echo  Done: Kerosene %VER% is installed.
-if %NMOVED% GTR 0 echo  Extra copies moved out so nothing runs twice: %NMOVED% (they're in the Kerosene-backup folder).
+echo  Done: Aerosine %VER% is installed.
+if %NMOVED% GTR 0 echo  Extra copies moved out so nothing runs twice: %NMOVED% (they're in the Aerosine-backup folder).
 if defined NOTE_SRC echo  You extracted the zip into the mods folder. Nothing loads from it there: you can delete "%SRC%" now.
-echo  Start the game: a message says "Kerosene ... ready". Controls and help: INSTALL.txt, https://kerosene.gg
-if defined FIRST_T if exist "%FIRST_T%\Kerosene\update.bat" echo  To update later, run update.bat: "%FIRST_T%\Kerosene\update.bat"
+echo  Start the game: a message says "Aerosine ... ready". Controls and help: INSTALL.txt, https://github.com/Aseoriy/Aerosine
+if defined FIRST_T if exist "%FIRST_T%\Aerosine\update.bat" echo  To update later, run update.bat: "%FIRST_T%\Aerosine\update.bat"
 goto end
 
 :finish_nothing
@@ -462,12 +462,12 @@ echo  Nothing was installed.
 goto end
 
 :finish_failed
-echo  The install stopped. Files changed so far were saved in the Kerosene-backup folder named above.
-echo  INSTALL.txt shows how to install by hand. Help: https://kerosene.gg/support/
+echo  The install stopped. Files changed so far were saved in the Aerosine-backup folder named above.
+echo  INSTALL.txt shows how to install by hand. Help: https://github.com/Aseoriy/Aerosine/issues
 goto end
 
 :no_files
-echo  The Kerosene files aren't next to install.bat.
+echo  The Aerosine files aren't next to install.bat.
 echo  Extract the whole zip first (right-click it, Extract All...), then run install.bat from the
 echo  extracted folder. Running it from inside the zip doesn't work.
 set "RC=1"
@@ -479,8 +479,8 @@ echo  Cancelled. Nothing was changed.
 goto end
 
 :updater_copy
-echo  This copy of install.bat is the one update.bat uses to find Kerosene on this PC.
-echo  To update Kerosene, run update.bat in the Kerosene folder (one folder up). To install, run
+echo  This copy of install.bat is the one update.bat uses to find Aerosine on this PC.
+echo  To update Aerosine, run update.bat in the Aerosine folder (one folder up). To install, run
 echo  install.bat from the extracted zip.
 set "RC=1"
 goto end
@@ -492,7 +492,7 @@ endlocal & exit /b %RC%
 
 
 rem =================================================================================================
-rem  For update.bat: /list (every copy of Kerosene on this PC) and /which "<folder>" (the copy a folder means).
+rem  For update.bat: /list (every copy of Aerosine on this PC) and /which "<folder>" (the copy a folder means).
 rem  Nothing is changed. One line per copy, from :list_print. The layers are found as [1] finds them.
 rem =================================================================================================
 :list
@@ -576,7 +576,7 @@ set "KSL%NL%=%~1|%~2|%~3|%~4"
 exit /b 0
 
 :list_print
-powershell -NoProfile -NonInteractive -Command "$ErrorActionPreference='SilentlyContinue'; function KV($a) { $t=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($a)); $m=[regex]::Match($t,'KEROSENE-VERSION:([0-9A-Za-z.+-]+):'); if ($m.Success) { return $m.Groups[1].Value }; $m=[regex]::Match($t,'\x00v(\d+\.\d+\.\d+(?:-[A-Za-z]+\d*)?)\x00'); if ($m.Success) { return $m.Groups[1].Value }; $v=Join-Path (Split-Path -Parent $a) 'Kerosene\version.txt'; if (Test-Path -LiteralPath $v) { $x=Get-Content -LiteralPath $v -TotalCount 1; if ($x) { return ([string]$x).Trim() } }; '?' }; $rows=New-Object Collections.Generic.List[string]; foreach ($e in (Get-ChildItem env: | Where-Object { $_.Name -match '^KSL\d+$' } | Sort-Object { [int]$_.Name.Substring(3) })) { $rows.Add([string]$e.Value) }; $f=Join-Path $env:LOCALAPPDATA 'Kerosene\installs.txt'; if (-not $env:KS_WHICH -and (Test-Path -LiteralPath $f)) { foreach ($l in [IO.File]::ReadAllLines($f)) { $rows.Add($l) } }; $seen=@{}; foreach ($r in $rows) { $p=$r.Split('|'); if ($p.Count -ne 4 -or -not $p[3].Trim()) { continue }; $m=[IO.Path]::GetFullPath($p[3].Trim()).TrimEnd('\'); $k=$m.ToLowerInvariant(); if ($seen.ContainsKey($k)) { continue }; $seen[$k]=1; $a=Join-Path $m 'Kerosene.asi'; $v='-'; if (Test-Path -LiteralPath $a -PathType Leaf) { $v=KV $a } elseif (-not $env:KS_WHICH) { continue }; 'KEROSENE-INSTALL|'+$p[0]+'|'+$p[1]+'|'+$p[2]+'|'+$m+'|'+$v }" 2>nul
+powershell -NoProfile -NonInteractive -Command "$ErrorActionPreference='SilentlyContinue'; function KV($a) { $t=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($a)); $m=[regex]::Match($t,'AEROSINE-VERSION:([0-9A-Za-z.+-]+):'); if ($m.Success) { return $m.Groups[1].Value }; $m=[regex]::Match($t,'\x00v(\d+\.\d+\.\d+(?:-[A-Za-z]+\d*)?)\x00'); if ($m.Success) { return $m.Groups[1].Value }; $v=Join-Path (Split-Path -Parent $a) 'Aerosine\version.txt'; if (Test-Path -LiteralPath $v) { $x=Get-Content -LiteralPath $v -TotalCount 1; if ($x) { return ([string]$x).Trim() } }; '?' }; $rows=New-Object Collections.Generic.List[string]; foreach ($e in (Get-ChildItem env: | Where-Object { $_.Name -match '^KSL\d+$' } | Sort-Object { [int]$_.Name.Substring(3) })) { $rows.Add([string]$e.Value) }; $f=Join-Path $env:LOCALAPPDATA 'Aerosine\installs.txt'; if (-not $env:KS_WHICH -and (Test-Path -LiteralPath $f)) { foreach ($l in [IO.File]::ReadAllLines($f)) { $rows.Add($l) } }; $seen=@{}; foreach ($r in $rows) { $p=$r.Split('|'); if ($p.Count -ne 4 -or -not $p[3].Trim()) { continue }; $m=[IO.Path]::GetFullPath($p[3].Trim()).TrimEnd('\'); $k=$m.ToLowerInvariant(); if ($seen.ContainsKey($k)) { continue }; $seen[$k]=1; $a=Join-Path $m 'Aerosine.asi'; $v='-'; if (Test-Path -LiteralPath $a -PathType Leaf) { $v=KV $a } elseif (-not $env:KS_WHICH) { continue }; 'AEROSINE-INSTALL|'+$p[0]+'|'+$p[1]+'|'+$p[2]+'|'+$m+'|'+$v }" 2>nul
 :list_end
 endlocal & exit /b %RC%
 
@@ -607,19 +607,19 @@ set "DARG=darner"
 if /i not "%DAR%"=="%DAR_AUTO%" set "DARG=%DAR%"
 exit /b 0
 
-rem ---- Note a folder just installed into in %LOCALAPPDATA%\Kerosene\installs.txt (REC: layer|zip|what to pass to
+rem ---- Note a folder just installed into in %LOCALAPPDATA%\Aerosine\installs.txt (REC: layer|zip|what to pass to
 rem      install.bat; %1 the mods folder), one line per mods folder, for update.bat ------------------------------------
 :remember
 set "KS_REC=%REC%|%~f1"
-powershell -NoProfile -NonInteractive -Command "try { $d=Join-Path $env:LOCALAPPDATA 'Kerosene'; $f=Join-Path $d 'installs.txt'; New-Item -ItemType Directory -Force -Path $d | Out-Null; $new=$env:KS_REC; $m=$new.Split('|')[3]; $keep=@(); if (Test-Path -LiteralPath $f) { $keep=@([IO.File]::ReadAllLines($f) | Where-Object { $_.Trim() -and ($_.Split('|').Count -eq 4) -and ($_.Split('|')[3] -ne $m) }) }; [IO.File]::WriteAllLines($f, [string[]]($keep + $new)) } catch {}" >nul 2>&1
+powershell -NoProfile -NonInteractive -Command "try { $d=Join-Path $env:LOCALAPPDATA 'Aerosine'; $f=Join-Path $d 'installs.txt'; New-Item -ItemType Directory -Force -Path $d | Out-Null; $new=$env:KS_REC; $m=$new.Split('|')[3]; $keep=@(); if (Test-Path -LiteralPath $f) { $keep=@([IO.File]::ReadAllLines($f) | Where-Object { $_.Trim() -and ($_.Split('|').Count -eq 4) -and ($_.Split('|')[3] -ne $m) }) }; [IO.File]::WriteAllLines($f, [string[]]($keep + $new)) } catch {}" >nul 2>&1
 set "KS_REC="
 exit /b 0
 
 rem ---- Install into one mods folder ---------------------------------------------------------------
-rem %1 the mods folder   %2 what it's for   %3 the folder Kerosene-backup goes in   %4 the menu key, or ""
+rem %1 the mods folder   %2 what it's for   %3 the folder Aerosine-backup goes in   %4 the menu key, or ""
 :install_mods
 set "T=%~f1"
-set "BKROOT=%~f3\Kerosene-backup"
+set "BKROOT=%~f3\Aerosine-backup"
 set "BK=%BKROOT%\%STAMP%"
 echo.
 echo  %~2:
@@ -629,38 +629,38 @@ if /i "%T%"=="%SRC%\mods" set "SAME=1"
 if not exist "%T%\" mkdir "%T%" 2>nul
 if not exist "%T%\" goto im_cant_make
 call :in_use "%%T%%\ViceHook.dll" && goto im_in_use
-call :in_use "%%T%%\Kerosene.asi" && goto im_in_use
-rem Second copies of Kerosene: any other .asi with Kerosene's code in it. ViceHook loads every .asi in
-rem this folder, so each one would run Kerosene again.
+call :in_use "%%T%%\Aerosine.asi" && goto im_in_use
+rem Second copies of Aerosine: any other .asi with Aerosine's code in it. ViceHook loads every .asi in
+rem this folder, so each one would run Aerosine again.
 for %%F in ("%T%\*.asi") do set "KS_F=%%~fF" & call :check_asi "%%KS_F%%"
 if "%RC%"=="1" exit /b 1
 rem Second copies of ViceHook: the emulator loads every .dll here, and each ViceHook loads the plugins again.
 for %%F in ("%T%\*.dll") do set "KS_F=%%~fF" & call :check_dll "%%KS_F%%"
 if "%RC%"=="1" exit /b 1
 rem The zip's mods folder copied into the mods folder (mods\mods): nothing in it loads, but it's a second copy.
-if exist "%T%\mods\Kerosene.asi" if /i not "%T%\mods"=="%SRC%\mods" call :to_backup "%%T%%\mods" "a second copy in mods\mods"
+if exist "%T%\mods\Aerosine.asi" if /i not "%T%\mods"=="%SRC%\mods" call :to_backup "%%T%%\mods" "a second copy in mods\mods"
 if "%RC%"=="1" exit /b 1
-for /d %%D in ("%T%\Kerosene-*") do set "KS_F=%%~fD" & call :stray_zip "%%KS_F%%"
+for /d %%D in ("%T%\Aerosine-*") do set "KS_F=%%~fD" & call :stray_zip "%%KS_F%%"
 if defined SAME goto im_check
 rem Save what gets replaced, then copy.
-call :save_file "%%T%%\Kerosene.asi" "%%SRC%%\mods\Kerosene.asi"
+call :save_file "%%T%%\Aerosine.asi" "%%SRC%%\mods\Aerosine.asi"
 if "%RC%"=="1" exit /b 1
 call :save_file "%%T%%\ViceHook.dll" "%%SRC%%\mods\ViceHook.dll"
 if "%RC%"=="1" exit /b 1
-if exist "%T%\Kerosene\" call :save_dir "%%T%%\Kerosene"
+if exist "%T%\Aerosine\" call :save_dir "%%T%%\Aerosine"
 if "%RC%"=="1" exit /b 1
-copy /y "%SRC%\mods\Kerosene.asi" "%T%\Kerosene.asi" >nul 2>&1 || goto im_copy_failed
+copy /y "%SRC%\mods\Aerosine.asi" "%T%\Aerosine.asi" >nul 2>&1 || goto im_copy_failed
 copy /y "%SRC%\mods\ViceHook.dll" "%T%\ViceHook.dll" >nul 2>&1 || goto im_copy_failed
-xcopy /e /i /q /y "%SRC%\mods\Kerosene" "%T%\Kerosene" >nul 2>&1 || goto im_copy_failed
+xcopy /e /i /q /y "%SRC%\mods\Aerosine" "%T%\Aerosine" >nul 2>&1 || goto im_copy_failed
 :im_check
-fc /b "%SRC%\mods\Kerosene.asi" "%T%\Kerosene.asi" >nul 2>&1 || goto im_copy_failed
+fc /b "%SRC%\mods\Aerosine.asi" "%T%\Aerosine.asi" >nul 2>&1 || goto im_copy_failed
 fc /b "%SRC%\mods\ViceHook.dll" "%T%\ViceHook.dll" >nul 2>&1 || goto im_copy_failed
-if not exist "%T%\Kerosene\banner.png" goto im_copy_failed
-echo    Installed: Kerosene.asi, ViceHook.dll and the Kerosene folder.
+if not exist "%T%\Aerosine\banner.png" goto im_copy_failed
+echo    Installed: Aerosine.asi, ViceHook.dll and the Aerosine folder.
 if exist "%BK%\" echo    Old files saved in "%BK%"
 if not "%~4"=="" echo    In game, open the menu with %~4.
 rem The version, for update.bat and for you; and this folder in installs.txt, so update.bat finds it again.
-> "%T%\Kerosene\version.txt" echo %VER%
+> "%T%\Aerosine\version.txt" echo %VER%
 if defined REC call :remember "%%T%%"
 if not defined FIRST_T set "FIRST_T=%T%"
 set /a NDONE+=1
@@ -673,7 +673,7 @@ set "RC=1"
 exit /b 1
 
 :im_in_use
-echo    Kerosene or ViceHook here is in use (or read-only). Close the game, then run install.bat again.
+echo    Aerosine or ViceHook here is in use (or read-only). Close the game, then run install.bat again.
 set "RC=1"
 exit /b 1
 
@@ -700,7 +700,7 @@ if defined NERR set "REC=Nerr|larp|%R%"
 call :wait_closed larp.exe
 if "%RC%"=="1" exit /b 1
 call :in_use "%%LD%%" && goto il_in_use
-rem bin\xinput1_4.dll: Kerosene's loader, an older ViceHook loader, or another mod's file of that name?
+rem bin\xinput1_4.dll: Aerosine's loader, an older ViceHook loader, or another mod's file of that name?
 if not exist "%LD%" goto il_mods
 fc /b "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 && set "LD_SAME=1"
 if defined LD_SAME goto il_mods
@@ -709,7 +709,7 @@ if exist "%R%\mods\ViceHook.dll" goto il_mods
 echo.
 echo  "%R%"
 echo    bin\xinput1_4.dll is already there and it isn't ViceHook's loader (another mod's?).
-echo    Kerosene needs that file. If you go on, the old one is saved in the Kerosene-backup folder.
+echo    Aerosine needs that file. If you go on, the old one is saved in the Aerosine-backup folder.
 if defined YES goto il_mods
 choice /c YN /n /m "    Replace it? (Y/N) "
 if errorlevel 2 goto il_skipped
@@ -725,15 +725,15 @@ copy /y "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
 fc /b "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
 echo    Installed: bin\xinput1_4.dll (the loader that starts ViceHook when larp starts).
 call :sdl3_into "%%R%%\bin" "bin\"
-rem Kerosene or ViceHook put where nothing loads them (bin\, or larp's folder itself).
-for %%F in ("%R%\bin\Kerosene.asi" "%R%\Kerosene.asi") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a Kerosene.asi in the wrong folder"
+rem Aerosine or ViceHook put where nothing loads them (bin\, or larp's folder itself).
+for %%F in ("%R%\bin\Aerosine.asi" "%R%\Aerosine.asi") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a Aerosine.asi in the wrong folder"
 for %%F in ("%R%\bin\ViceHook.dll" "%R%\ViceHook.dll") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a ViceHook.dll in the wrong folder"
 if "%RC%"=="1" exit /b 1
 if defined NERR call :nerr_extras
 if "%RC%"=="1" exit /b 1
 if not defined NERR echo    In game, open the menu with F4 (larp keeps F5 to F10: F5 is its force on-foot toggle).
-if not exist "%LOCALAPPDATA%\Kerosene\" mkdir "%LOCALAPPDATA%\Kerosene" 2>nul
-> "%LOCALAPPDATA%\Kerosene\installer-larp-folder.txt" echo "%R%"
+if not exist "%LOCALAPPDATA%\Aerosine\" mkdir "%LOCALAPPDATA%\Aerosine" 2>nul
+> "%LOCALAPPDATA%\Aerosine\installer-larp-folder.txt" echo "%R%"
 exit /b 0
 
 :il_in_use
@@ -765,7 +765,7 @@ if exist "%SRC%\bin\xinput1_4.dll" echo        press 1: an emulator that is runn
 echo.
 echo    [2] I'll show you where my game is
 echo        Drag the file you start the game with onto this window and press Enter: its launcher,
-echo        its .exe, or series-x.cmd / play.cmd. Or paste the folder it is in. Kerosene then goes
+echo        its .exe, or series-x.cmd / play.cmd. Or paste the folder it is in. Aerosine then goes
 echo        where that emulator loads mods from. Use this if [1] can't find your game or finds the
 echo        wrong one.
 echo.
@@ -778,7 +778,7 @@ set "MODE=auto"
 echo.
 exit /b 0
 
-rem ---- A folder for the VIctory / darner zip (pasted, dragged in, or install.bat "<folder>"): where Kerosene goes.
+rem ---- A folder for the VIctory / darner zip (pasted, dragged in, or install.bat "<folder>"): where Aerosine goes.
 rem      VDF: ok (DO_V, DO_D or OWNMODS set; DSRC for darner's script folder; DAR for a darner home named), minixs,
 rem      stop (a larp-style folder: the other zip) or again (not one of ours: said why) ---------------------------
 :vd_folder
@@ -795,11 +795,11 @@ rem darner: the folder with darner.exe (it loads mods from its home, not from th
 if exist "%F%\.darner-root" set "DSRC=%F%" & set "DO_D=1"
 if exist "%F%\darner*.exe" set "DO_D=1"
 if exist "%F%\bin\darner*.exe" set "DO_D=1"
-if defined DO_D echo  darner: Kerosene goes into darner's mods folder, "%DAR%\mods" (darner.exe loads mods from there).
+if defined DO_D echo  darner: Aerosine goes into darner's mods folder, "%DAR%\mods" (darner.exe loads mods from there).
 if defined DO_D set "VDF=ok" & exit /b 0
 rem VIctory, foxhound, Ocean Drive: they all load mods from %LOCALAPPDATA%\victory\mods.
 for %%X in (victory foxhound oceandrive) do if exist "%F%\%%X*.exe" set "DO_V=1"
-if defined DO_V echo  VIctory / foxhound / Ocean Drive: Kerosene goes into "%VIC%\mods" (they load mods from there).
+if defined DO_V echo  VIctory / foxhound / Ocean Drive: Aerosine goes into "%VIC%\mods" (they load mods from there).
 if defined DO_V set "VDF=ok" & exit /b 0
 rem The emulators' own folders, or their mods folders.
 if /i "%F%"=="%DAR%" set "DO_D=1"
@@ -823,14 +823,14 @@ echo  or OceanDrive.exe in it, and it isn't a mods folder. Paste the folder you 
 exit /b 0
 :vd_folder_larp
 echo  "%F%" is larp's, Nerr's, Vodka's or bandaid's folder. Those need the other download,
-echo  Kerosene-%VER%-larp.zip: extract it and run its install.bat.
+echo  Aerosine-%VER%-larp.zip: extract it and run its install.bat.
 set "VDF=stop"
 exit /b 0
 
 rem ---- darner: turn its mods folder on (DARNER_MODS=1 in darner-settings.txt) ----------------------------
 rem Since darner v2026.12.08.01 the mods folder loads only with DARNER_MODS=1, which darner reads from
 rem darner-settings.txt in its home (the folder given: %LOCALAPPDATA%\darner, or DARNER_HOME) or from --set; a Windows environment
-rem variable doesn't work (darner clears its own at start). Kerosene issue #60, confirmed on v2026.12.08.01. The
+rem variable doesn't work (darner clears its own at start). Aerosine issue #60, confirmed on v2026.12.08.01. The
 rem line is added (or a DARNER_MODS line set to 1) and a DARNER_NO_MODS line (it keeps mods off in later darner
 rem builds) taken out; every other line is kept as it was and the old file saved in the backup folder (%%2). A missing
 rem file is made with that line and a settings version line (DARNER_MENU_SETTINGS_VERSION=3: its .before-v3 backup says 3),
@@ -858,25 +858,25 @@ exit /b 0
 :dm_done
 echo    (darner v2026.12.08.01 and newer load mods only with it; older versions ignore it.)
 if not "%DM%"=="made" echo    The old file is saved in "%KS_DBK%"
-echo    If a darner update resets its settings and Kerosene stops loading, run install.bat again.
+echo    If a darner update resets its settings and Aerosine stops loading, run install.bat again.
 exit /b 0
 
-rem ---- Nerr only: notes, and Kerosene copied by hand into Nerr's own folder (nothing loads it there) ---
+rem ---- Nerr only: notes, and Aerosine copied by hand into Nerr's own folder (nothing loads it there) ---
 :nerr_extras
 if /i "%SRC%"=="%NROOT%" goto nerr_notes
-for %%F in ("%NROOT%\mods\Kerosene.asi" "%NROOT%\mods\ViceHook.dll" "%NROOT%\mods\Kerosene") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a copy in Nerr's own folder, where nothing loads it,"
+for %%F in ("%NROOT%\mods\Aerosine.asi" "%NROOT%\mods\ViceHook.dll" "%NROOT%\mods\Aerosine") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a copy in Nerr's own folder, where nothing loads it,"
 if "%RC%"=="1" exit /b 1
 if exist "%NROOT%\bin\xinput1_4.dll" fc /b "%SRC%\bin\xinput1_4.dll" "%NROOT%\bin\xinput1_4.dll" >nul 2>&1 && call :to_backup "%%NROOT%%\bin\xinput1_4.dll" "a loader in Nerr's own folder, where nothing loads it,"
 if "%RC%"=="1" exit /b 1
 :nerr_notes
-echo    Nerr: Kerosene is in its runtime folder. Start the game from Nerr Launcher as usual.
+echo    Nerr: Aerosine is in its runtime folder. Start the game from Nerr Launcher as usual.
 echo    In game, open the menu with F5 (Nerr keeps F1 to F4 for its panels, F7 for Menyoo, F9 for the mouse).
-echo    Ghost Observer is on Home there; change keys in Kerosene's Settings, Hotkeys.
+echo    Ghost Observer is on Home there; change keys in Aerosine's Settings, Hotkeys.
 if /i "%SRC%"=="%NROOT%" echo    You extracted the zip into Nerr's own folder: the bin and mods folders it made there aren't used.
 set "NM="
 findstr /r /i /c:"^ *load_mods *= *on" /c:"^ *load_mods *= *1" /c:"^ *load_mods *= *true" "%R%\options.ini" >nul 2>&1 && set "NM=1"
 for /d %%T in ("%R%\data\*") do findstr /r /i /c:"^ *load_mods *= *on" /c:"^ *load_mods *= *1" /c:"^ *load_mods *= *true" "%%~fT\settings.ini" >nul 2>&1 && set "NM=1"
-if defined NM echo    Note: Nerr's own "Load local DLL and ASI mods" is on. Kerosene doesn't need it: turn it off in Nerr Launcher or F1, or Kerosene may load twice.
+if defined NM echo    Note: Nerr's own "Load local DLL and ASI mods" is on. Aerosine doesn't need it: turn it off in Nerr Launcher or F1, or Aerosine may load twice.
 exit /b 0
 
 rem ---- Is %1 larp's folder (or its bin folder, or Nerr's folder)? Sets LARP to larp's folder. -------
@@ -885,7 +885,7 @@ if "%~1"=="" exit /b 1
 set "P=%~f1"
 if "%P:~-1%"=="\" set "P=%P:~0,-1%"
 if exist "%P%\bin\larp*.exe" goto is_larp_yes
-rem Nerr: its folder has runtime\bin\larp.exe; Kerosene goes into runtime (laid out like larp's folder).
+rem Nerr: its folder has runtime\bin\larp.exe; Aerosine goes into runtime (laid out like larp's folder).
 if exist "%P%\runtime\bin\larp*.exe" set "P=%P%\runtime" & goto is_larp_yes
 if not exist "%P%\larp*.exe" exit /b 1
 for %%I in ("%P%") do set "PN=%%~nxI"
@@ -924,7 +924,7 @@ rem ---- Install into bandaid (or larp built from source) ----------------------
 rem %1 the folder with the program (target\release). Laid out like Vodka: no bin folder, so the zip's
 rem bin\xinput1_4.dll goes beside the program and mods\ next to it (the loader looks in the folder above first, then
 rem in its own mods\). bandaid reads PlayStation pads itself; SDL3.dll goes in only when there is none, as for Vodka.
-rem A "cargo clean" deletes target\ and Kerosene with it: run install.bat again after one.
+rem A "cargo clean" deletes target\ and Aerosine with it: run install.bat again after one.
 :install_bandaid
 if "%~1"=="" set "RC=1" & exit /b 1
 set "R=%~f1"
@@ -946,7 +946,7 @@ if exist "%R%\mods\ViceHook.dll" goto ib_mods
 echo.
 echo  "%R%"
 echo    xinput1_4.dll is already there and it isn't ViceHook's loader (another mod's?).
-echo    Kerosene needs that file. If you go on, the old one is saved in the Kerosene-backup folder.
+echo    Aerosine needs that file. If you go on, the old one is saved in the Aerosine-backup folder.
 if defined YES goto ib_mods
 choice /c YN /n /m "    Replace it? (Y/N) "
 if errorlevel 2 goto il_skipped
@@ -966,9 +966,9 @@ for %%I in ("%R%\..") do set "UP=%%~fI"
 if "%UP:~-1%"=="\" set "UP=%UP:~0,-1%"
 if /i not "%UP%"=="%R%" if exist "%UP%\mods\ViceHook.dll" echo    Note: there's another ViceHook.dll in "%UP%\mods". The loader starts that one first: take it out.
 echo    In game, open the menu with F4 (%KIND% keeps F5 to F10 as larp does).
-echo    Note: "cargo clean" deletes target\ and Kerosene with it; run install.bat again after one.
-if not exist "%LOCALAPPDATA%\Kerosene\" mkdir "%LOCALAPPDATA%\Kerosene" 2>nul
-> "%LOCALAPPDATA%\Kerosene\installer-larp-folder.txt" echo "%R%"
+echo    Note: "cargo clean" deletes target\ and Aerosine with it; run install.bat again after one.
+if not exist "%LOCALAPPDATA%\Aerosine\" mkdir "%LOCALAPPDATA%\Aerosine" 2>nul
+> "%LOCALAPPDATA%\Aerosine\installer-larp-folder.txt" echo "%R%"
 exit /b 0
 :ib_in_use
 echo.
@@ -995,7 +995,7 @@ rem Vodka releases before the rename ran as larp.exe (beside vodka-launcher.exe)
 if not exist "%R%\vodka.exe" call :wait_closed larp.exe
 if "%RC%"=="1" exit /b 1
 call :in_use "%%LD%%" && goto iv_in_use
-rem xinput1_4.dll: Kerosene's loader, an older ViceHook loader, or another mod's file of that name?
+rem xinput1_4.dll: Aerosine's loader, an older ViceHook loader, or another mod's file of that name?
 rem (Vodka itself doesn't ship one: it uses Windows' own.)
 if not exist "%LD%" goto iv_mods
 fc /b "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 && set "LD_SAME=1"
@@ -1005,7 +1005,7 @@ if exist "%R%\mods\ViceHook.dll" goto iv_mods
 echo.
 echo  "%R%"
 echo    xinput1_4.dll is already there and it isn't ViceHook's loader (another mod's?).
-echo    Kerosene needs that file. If you go on, the old one is saved in the Kerosene-backup folder.
+echo    Aerosine needs that file. If you go on, the old one is saved in the Aerosine-backup folder.
 if defined YES goto iv_mods
 choice /c YN /n /m "    Replace it? (Y/N) "
 if errorlevel 2 goto iv_skipped
@@ -1022,8 +1022,8 @@ echo    Installed: xinput1_4.dll beside vodka.exe (the zip's bin\xinput1_4.dll: 
 echo    it loads the copy beside vodka.exe).
 call :sdl3_into "%%R%%" ""
 if /i "%SRC%"=="%R%" echo    You extracted the zip into Vodka's folder: the bin folder it made there isn't used.
-rem Kerosene or ViceHook put where nothing loads them (Vodka's folder itself, a bin folder beside it).
-for %%F in ("%R%\Kerosene.asi" "%R%\bin\Kerosene.asi") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a Kerosene.asi in the wrong folder"
+rem Aerosine or ViceHook put where nothing loads them (Vodka's folder itself, a bin folder beside it).
+for %%F in ("%R%\Aerosine.asi" "%R%\bin\Aerosine.asi") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a Aerosine.asi in the wrong folder"
 for %%F in ("%R%\ViceHook.dll" "%R%\bin\ViceHook.dll") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a ViceHook.dll in the wrong folder"
 if "%RC%"=="1" exit /b 1
 rem The loader looks in the folder above for mods\ViceHook.dll first (that's larp's layout): one there
@@ -1032,16 +1032,16 @@ for %%I in ("%R%\..") do set "UP=%%~fI"
 if "%UP:~-1%"=="\" set "UP=%UP:~0,-1%"
 if /i not "%UP%"=="%R%" if exist "%UP%\mods\ViceHook.dll" call :vodka_up_warning
 echo    In game, open the menu with F4 (%VNAME% keeps F5 to F10 for its own keys).
-if not exist "%LOCALAPPDATA%\Kerosene\" mkdir "%LOCALAPPDATA%\Kerosene" 2>nul
+if not exist "%LOCALAPPDATA%\Aerosine\" mkdir "%LOCALAPPDATA%\Aerosine" 2>nul
 set "VMEMO=installer-vodka-folder.txt"
 if "%VNAME%"=="vodka-rdna" set "VMEMO=installer-vodka-rdna-folder.txt"
-> "%LOCALAPPDATA%\Kerosene\%VMEMO%" echo "%R%"
+> "%LOCALAPPDATA%\Aerosine\%VMEMO%" echo "%R%"
 exit /b 0
 
 :vodka_up_warning
 echo.
 echo    Note: there's another ViceHook.dll in "%UP%\mods" (the folder above Vodka's).
-echo    The loader starts that one, not this install, so Kerosene may be an older copy or not start.
+echo    The loader starts that one, not this install, so Aerosine may be an older copy or not start.
 echo    Move Vodka's folder out of "%UP%", or take that mods folder out of it. Nothing was changed there.
 exit /b 0
 
@@ -1064,11 +1064,11 @@ rem carries one (sdl3\SDL3.dll, SDL 3.4.22). larp's forks since (LarpCity, larp-
 rem DualSense and DualShock 4 pads themselves over HID, and only while SDL3.dll is absent: that reader is what sends
 rem the adaptive triggers, the light bar, the R2 notch and the PS5 rumble. With SDL3.dll there, SDL reads the pads and
 rem none of that happens (#108, fentmonster). So, for a layer with that reader of its own ("PlayStation pad connected"
-rem in its program, as Kerosene checks it in game):
-rem   - SDL3.dll goes in only when a pad is connected that neither the layer nor Kerosene reads (not an Xbox, PlayStation
+rem in its program, as Aerosine checks it in game):
+rem   - SDL3.dll goes in only when a pad is connected that neither the layer nor Aerosine reads (not an Xbox, PlayStation
 rem     or Switch Pro pad: an 8BitDo pad in D-input mode, a generic USB or Bluetooth pad). A Switch Pro pad is shown to the
-rem     game as an Xbox pad by Kerosene;
-rem   - Kerosene's own copy from an earlier install (byte for byte the zip's) is taken out to the backup folder, under the
+rem     game as an Xbox pad by Aerosine;
+rem   - Aerosine's own copy from an earlier install (byte for byte the zip's) is taken out to the backup folder, under the
 rem     same rule;
 rem   - a layer's own SDL3.dll (anything else) is never touched, and SDL3.keep beside it keeps whatever is there.
 rem A layer without that reader (plain larp) gets the zip's copy when it has none, as before.
@@ -1090,7 +1090,7 @@ echo    layer reads every pad through SDL: a DualSense's adaptive triggers and l
 exit /b 0
 :sdl3_own_skip
 echo    Not installed: %~2SDL3.dll. The layer reads PlayStation pads itself (adaptive triggers, light bar), and
-echo    Kerosene shows a Switch Pro pad to it as an Xbox pad. Another kind of pad (8BitDo, generic)? Copy
+echo    Aerosine shows a Switch Pro pad to it as an Xbox pad. Another kind of pad (8BitDo, generic)? Copy
 echo    sdl3\SDL3.dll yourself into "%~1", with an empty SDL3.keep file beside it.
 exit /b 0
 :sdl3_own_have
@@ -1103,7 +1103,7 @@ if not exist "%BK%\" set "RC=%RC_SDL%" & goto sdl3_out_failed
 set "DEST=%BK%\SDL3.dll"
 if exist "%DEST%" set "DEST=%BK%\SDL3-%RANDOM%.dll"
 move /y "%~1\SDL3.dll" "%DEST%" >nul 2>&1 || goto sdl3_out_failed
-echo    Took out %~2SDL3.dll (Kerosene's copy from an earlier install; it's in the Kerosene-backup folder): the layer
+echo    Took out %~2SDL3.dll (Aerosine's copy from an earlier install; it's in the Aerosine-backup folder): the layer
 echo    reads PlayStation pads itself again, with their adaptive triggers and light bar.
 exit /b 0
 :sdl3_out_failed
@@ -1124,18 +1124,18 @@ fc /b "%SRC%\sdl3\SDL3.dll" "%~1\SDL3.dll" >nul 2>&1 && exit /b 0
 echo    Kept the layer's own %~2SDL3.dll.
 exit /b 0
 :sdl3_failed
-echo    Couldn't copy SDL3.dll to "%~1" (only pads the layer can't read itself need it; Kerosene's menu reads
+echo    Couldn't copy SDL3.dll to "%~1" (only pads the layer can't read itself need it; Aerosine's menu reads
 echo    PlayStation and Switch Pro pads anyway). The rest is installed.
 exit /b 0
 
-rem ---- A pad connected that neither the layer nor Kerosene reads (once per run) ---------------------------------
+rem ---- A pad connected that neither the layer nor Aerosine reads (once per run) ---------------------------------
 rem OTHERPADS: how many game controllers Windows has working now (HID gamepads and joysticks, by their usage, so in
 rem any language, with a vendor id: USB, Bluetooth and Bluetooth LE) that aren't Xbox (045E), Sony (054C) or a Switch
-rem Pro pad (057E 2009); "?" if it couldn't tell (then nothing is added, and Kerosene's old copy is taken out).
+rem Pro pad (057E 2009); "?" if it couldn't tell (then nothing is added, and Aerosine's old copy is taken out).
 :other_pads
 if defined OTHERPADS exit /b 0
 rem tests\installer stands in for the pads Windows has (S9, S10); never set outside the tests.
-if defined KEROSENE_TEST_OTHER_PADS set "OTHERPADS=%KEROSENE_TEST_OTHER_PADS%" & exit /b 0
+if defined AEROSINE_TEST_OTHER_PADS set "OTHERPADS=%AEROSINE_TEST_OTHER_PADS%" & exit /b 0
 set "OTHERPADS=?"
 for /f "delims=" %%N in ('powershell -NoProfile -NonInteractive -Command "try { $n=0; foreach ($d in @(Get-CimInstance -ClassName Win32_PnPEntity -Filter 'PNPClass=''HIDClass'' AND ConfigManagerErrorCode=0' -ErrorAction Stop)) { if ((@($d.CompatibleID) -join ' ') -notmatch 'HID_DEVICE_UP:0001_U:000[45]') { continue }; $m=[regex]::Match([string]$d.DeviceID, 'VID[_&]([0-9A-F]+).*?PID[_&]([0-9A-F]+)', 'IgnoreCase'); if (-not $m.Success) { continue }; $v=$m.Groups[1].Value.ToUpper(); $v=$v.Substring([Math]::Max(0, $v.Length - 4)); $p=$m.Groups[2].Value.ToUpper(); if ($p.Length -gt 4) { $p=$p.Substring(0, 4) }; if ($v -eq '045E' -or $v -eq '054C' -or ($v -eq '057E' -and $p -eq '2009')) { continue }; $n++ }; 'n=' + $n } catch { 'n=?' }" 2^>nul') do set "OTHERPADS=%%N"
 if "%OTHERPADS:~0,2%"=="n=" (set "OTHERPADS=%OTHERPADS:~2%") else set "OTHERPADS=?"
@@ -1199,8 +1199,8 @@ rem ---- larp-more-better ------------------------------------------------------
 rem larp-more-better (git.gtahub.st/larp-more-better) is larp's layout (bin\larp.exe, bin\larp-znver5.exe on Zen 5,
 rem larp-launcher.exe, series-x.cmd), with a plugin loader of its own: its larp.exe loads the .dll and .asi plugins in
 rem mods\ (or bin\mods\) and, when it finds ViceHook's loader in bin, skips it and starts mods\ViceHook.dll itself. So
-rem Kerosene goes in mods\ with no loader, and a loader an earlier larp-style install put in bin goes to Kerosene-backup.
-rem Its keys are larp's (F5-F10) and Ctrl+F12: Kerosene's menu is F4, First Person End. Read in v0.6.3, 2026-12-17.
+rem Aerosine goes in mods\ with no loader, and a loader an earlier larp-style install put in bin goes to Aerosine-backup.
+rem Its keys are larp's (F5-F10) and Ctrl+F12: Aerosine's menu is F4, First Person End. Read in v0.6.3, 2026-12-17.
 :install_lmb
 if "%~1"=="" set "RC=1" & exit /b 1
 set "R=%~f1"
@@ -1216,14 +1216,14 @@ call :install_mods "%%R%%\mods" "larp-more-better" "%%R%%" "F4 (larp-more-better
 if "%RC%"=="1" exit /b 1
 if defined LMB_LD call :to_backup "%%R%%\bin\xinput1_4.dll" "the larp loader in bin (larp-more-better loads mods\ itself)"
 if "%RC%"=="1" exit /b 1
-> "%LOCALAPPDATA%\Kerosene\installer-larp-folder.txt" echo "%R%"
+> "%LOCALAPPDATA%\Aerosine\installer-larp-folder.txt" echo "%R%"
 exit /b 0
 
 rem ---- SHADDER --------------------------------------------------------------------------------------
 rem SHADDER (shadder6/SHADDER) is a fork of larp: Shadder.exe (its launcher) beside engine\shadder-v10-engine.exe (the
 rem engine, larp's own apps\larp). Its engine loads every .dll in engine\mods itself (larp's mods loader: worldsmith.dll
-rem ships there, switched on) and leaves .asi files to ViceHook, so Kerosene goes in engine\mods with no loader. Its keys
-rem are Vodka's (F5-F10, [ and ]) and F11: Kerosene's menu is F4 under it. Read in SHADDER v10.0, 2026-12-17.
+rem ships there, switched on) and leaves .asi files to ViceHook, so Aerosine goes in engine\mods with no loader. Its keys
+rem are Vodka's (F5-F10, [ and ]) and F11: Aerosine's menu is F4 under it. Read in SHADDER v10.0, 2026-12-17.
 :install_shadder
 if "%~1"=="" set "RC=1" & exit /b 1
 set "R=%~f1"
@@ -1238,8 +1238,8 @@ if "%RC%"=="1" exit /b 1
 rem A loader beside the engine (the larp zip's bin\xinput1_4.dll copied there) would start ViceHook a second time.
 if exist "%R%\engine\xinput1_4.dll" fc /b "%SRC%\bin\xinput1_4.dll" "%R%\engine\xinput1_4.dll" >nul 2>&1 && call :to_backup "%%R%%\engine\xinput1_4.dll" "the larp loader beside SHADDER's engine (SHADDER loads engine\mods itself)"
 if exist "%R%\engine\mods\worldsmith.dll" echo    Note: SHADDER's built-in trainer (worldsmith) also opens on RB + d-pad left. Switch it off in
-if exist "%R%\engine\mods\worldsmith.dll" echo    SHADDER's Launcher ^> Mods ^> Trainer Mod Menu, or give Kerosene another combo in Settings ^> Hotkeys.
-> "%LOCALAPPDATA%\Kerosene\installer-larp-folder.txt" echo "%R%"
+if exist "%R%\engine\mods\worldsmith.dll" echo    SHADDER's Launcher ^> Mods ^> Trainer Mod Menu, or give Aerosine another combo in Settings ^> Hotkeys.
+> "%LOCALAPPDATA%\Aerosine\installer-larp-folder.txt" echo "%R%"
 exit /b 0
 
 rem ---- Is %1 SHADDER? Its folder (Shadder.exe and engine\), Shadder.exe, its engine folder or engine .exe, or
@@ -1268,7 +1268,7 @@ exit /b 0
 rem ---- MiniXS ---------------------------------------------------------------------------------------
 rem MiniXS is a fork of larp (MiniXS.exe, usually beside the game's own files). Unlike larp it loads the mods in
 rem %LOCALAPPDATA%\larp\mods itself (as VIctory does with victory\mods), so it needs no xinput1_4.dll loader: only
-rem ViceHook.dll, Kerosene.asi and the Kerosene folder go there. Kerosene runs as larp under it (menu on F4: F5 is MiniXS's force on-foot).
+rem ViceHook.dll, Aerosine.asi and the Aerosine folder go there. Aerosine runs as larp under it (menu on F4: F5 is MiniXS's force on-foot).
 rem (larp itself keeps its cache and settings in %LOCALAPPDATA%\larp too, but makes no mods folder there.)
 :install_minixs
 set "REC=MiniXS|any|minixs"
@@ -1296,7 +1296,7 @@ rem ---- MiniXS used on this PC? It makes %LOCALAPPDATA%\larp\mods (larp doesn't
 rem      mods folder to the list. ---------------------------------------------------------------------------
 :minixs_found
 if exist "%LOCALAPPDATA%\larp\mods\" call :add_cand "%%LOCALAPPDATA%%\larp\mods" & exit /b 0
-if defined KEROSENE_LARP_SEARCH exit /b 0
+if defined AEROSINE_LARP_SEARCH exit /b 0
 tasklist /nh /fi "imagename eq MiniXS.exe" 2>nul | find /i "MiniXS.exe" >nul && call :add_cand "%%LOCALAPPDATA%%\larp\mods"
 exit /b 0
 
@@ -1327,7 +1327,7 @@ exit /b 0
 
 rem ---- The folder Vodka's launcher plays from (launcher-config.json: paths.larpExe) ------------------
 :vodka_launcher_config
-if defined KEROSENE_LARP_SEARCH exit /b 0
+if defined AEROSINE_LARP_SEARCH exit /b 0
 for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "foreach ($f in @((Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json'), (Join-Path $env:APPDATA 'app.vglalala.vodka-rdna\launcher-config.json'), 'F:\UserData\larp-launcher\launcher-config.json')) { if (Test-Path -LiteralPath $f) { try { (Get-Content -Raw -LiteralPath $f | ConvertFrom-Json).paths.larpExe } catch {} } }" 2^>nul') do set "KS_EXE=%%P" & call :vodka_from_exe "%%KS_EXE%%"
 exit /b 0
 :vodka_from_exe
@@ -1338,14 +1338,14 @@ exit /b 0
 
 rem ---- Vodka (or its launcher) running now? Its path names its folder. ------------------------------
 :vodka_running
-if defined KEROSENE_LARP_SEARCH exit /b 0
+if defined AEROSINE_LARP_SEARCH exit /b 0
 for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'vodka*','larp*' -ErrorAction SilentlyContinue).Path" 2^>nul') do set "KS_EXE=%%P" & call :vodka_from_exe "%%KS_EXE%%"
 exit /b 0
 
 rem ---- The Vodka folder used last time --------------------------------------------------------------
 :vodka_remembered
-call :vodka_remembered_in "%%LOCALAPPDATA%%\Kerosene\installer-vodka-folder.txt"
-call :vodka_remembered_in "%%LOCALAPPDATA%%\Kerosene\installer-vodka-rdna-folder.txt"
+call :vodka_remembered_in "%%LOCALAPPDATA%%\Aerosine\installer-vodka-folder.txt"
+call :vodka_remembered_in "%%LOCALAPPDATA%%\Aerosine\installer-vodka-rdna-folder.txt"
 exit /b 0
 :vodka_remembered_in
 set "MEMO=%~1"
@@ -1400,7 +1400,7 @@ exit /b 0
 rem ---- larp, a larp launcher (larp-dilih's larp-launcher.exe) or Nerr's launcher running now? Its path names its
 rem      folder. ---------------------------------------------------------------------------------------------------
 :larp_running
-if defined KEROSENE_LARP_SEARCH exit /b 0
+if defined AEROSINE_LARP_SEARCH exit /b 0
 for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'larp*','bandaid*','Nerr*','Shadder*' -ErrorAction SilentlyContinue).Path" 2^>nul') do set "KS_EXE=%%P" & call :larp_running_one "%%KS_EXE%%"
 exit /b 0
 :larp_running_one
@@ -1413,7 +1413,7 @@ exit /b 0
 
 rem ---- The larp folder used last time --------------------------------------------------------------
 :larp_remembered
-set "MEMO=%LOCALAPPDATA%\Kerosene\installer-larp-folder.txt"
+set "MEMO=%LOCALAPPDATA%\Aerosine\installer-larp-folder.txt"
 if not exist "%MEMO%" exit /b 0
 set "M="
 set /p M=<"%MEMO%"
@@ -1428,7 +1428,7 @@ exit /b 0
 rem ---- Look for bin\larp.exe, Nerr's runtime\bin\larp.exe, Vodka's vodka.exe, bandaid's target\release\bandaid.exe and SHADDER's engine: Desktop, Downloads, Documents, Games, your user folder, and the top
 rem      three folder levels of every fixed drive (not Windows, Program Files, ProgramData or Users). ----
 :larp_scan
-if defined KEROSENE_LARP_SEARCH goto larp_scan_custom
+if defined AEROSINE_LARP_SEARCH goto larp_scan_custom
 for %%R in ("%USERPROFILE%\Desktop" "%USERPROFILE%\Downloads" "%USERPROFILE%\Documents" "%USERPROFILE%\Games") do if exist "%%~R\" set "KS_R=%%~R" & call :scan "%%KS_R%%" 3
 if defined OneDrive for %%R in ("%OneDrive%\Desktop" "%OneDrive%\Documents") do if exist "%%~R\" set "KS_R=%%~R" & call :scan "%%KS_R%%" 3
 if exist "%USERPROFILE%\" call :scan "%%USERPROFILE%%" 1
@@ -1437,7 +1437,7 @@ for /f "delims=" %%D in ('powershell -NoProfile -NonInteractive -Command "foreac
 if not defined DRIVES if exist "%SystemDrive%\" call :scan "%%SystemDrive%%\" 3
 exit /b 0
 :larp_scan_custom
-for %%R in ("%KEROSENE_LARP_SEARCH:;=" "%") do if exist "%%~R\" set "KS_R=%%~R" & call :scan "%%KS_R%%" 3
+for %%R in ("%AEROSINE_LARP_SEARCH:;=" "%") do if exist "%%~R\" set "KS_R=%%~R" & call :scan "%%KS_R%%" 3
 exit /b 0
 
 :scan
@@ -1454,21 +1454,23 @@ set /a SD=%~2-1
 for /d %%S in ("%~1\*") do set "KS_SD=%%~fS" & call :scan_dir "%%KS_SD%%" %SD%
 exit /b 0
 :scan_dir
-for %%X in (Windows "Program Files" "Program Files (x86)" ProgramData Users AppData "$Recycle.Bin" "System Volume Information" Recovery PerfLogs WinSxS node_modules Kerosene-backup target .git) do if /i "%~nx1"=="%%~X" exit /b 0
+for %%X in (Windows "Program Files" "Program Files (x86)" ProgramData Users AppData "$Recycle.Bin" "System Volume Information" Recovery PerfLogs WinSxS node_modules Aerosine-backup target .git) do if /i "%~nx1"=="%%~X" exit /b 0
 set "KS_SD=%~1"
 call :scan "%%KS_SD%%" %~2
 exit /b 0
 
-rem ---- A second copy of Kerosene? (an .asi other than Kerosene.asi with Kerosene's code in it) --------
+rem ---- A second copy of Aerosine? (an .asi other than Aerosine.asi with Aerosine's code in it) --------
 :check_asi
-if /i "%~nx1"=="Kerosene.asi" exit /b 0
+if /i "%~nx1"=="Aerosine.asi" exit /b 0
 findstr /m /l /c:"Despawn Previous" "%~1" >nul 2>&1 || exit /b 0
 set "IS="
+findstr /m /l /c:"[Aerosine] " "%~1" >nul 2>&1 && set "IS=1"
+rem Kerosene itself (Aerosine is its fork): both would open on F4 and hook the game twice.
 findstr /m /l /c:"[Kerosene] " "%~1" >nul 2>&1 && set "IS=1"
 findstr /m /l /c:"[ViceVI]" "%~1" >nul 2>&1 && set "IS=1"
 if not defined IS exit /b 0
 set "KS_F=%~1"
-call :to_backup "%%KS_F%%" "a second copy of Kerosene"
+call :to_backup "%%KS_F%%" "a second copy of Aerosine"
 exit /b 0
 
 rem ---- A second copy of ViceHook? (a .dll other than ViceHook.dll with ViceHook's code in it) ---------
@@ -1479,11 +1481,11 @@ set "KS_F=%~1"
 call :to_backup "%%KS_F%%" "a second copy of ViceHook"
 exit /b 0
 
-rem ---- A whole extracted Kerosene zip inside the mods folder: nothing loads from it ----------------
+rem ---- A whole extracted Aerosine zip inside the mods folder: nothing loads from it ----------------
 :stray_zip
-if not exist "%~1\mods\Kerosene.asi" exit /b 0
+if not exist "%~1\mods\Aerosine.asi" exit /b 0
 if /i "%~f1"=="%SRC%" set "NOTE_SRC=1" & exit /b 0
-echo    Note: "%~nx1" here is an extracted Kerosene zip. Nothing loads from it: you can delete it.
+echo    Note: "%~nx1" here is an extracted Aerosine zip. Nothing loads from it: you can delete it.
 exit /b 0
 
 rem ---- Move a file or folder into this install's backup folder --------------------------------------

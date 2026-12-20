@@ -2464,7 +2464,7 @@ void addonRows(ui::Menu& m, Addon* a) {
         for (const Need& n : a->needs) {
             const Addon* o = n.id == "kerosene" ? nullptr : runningAddon(n.id);
             const Addon* k = o ? o : n.id == "kerosene" ? nullptr : idleAddon(n.id);
-            const std::string have = n.id == "kerosene" ? util::fmt("Aerosine %s", KEROSENE_VERSION_STRING)
+            const std::string have = n.id == "kerosene" ? util::fmt("Kerosene %s (Aerosine %s)", KEROSENE_VERSION_STRING, AEROSINE_VERSION_STRING)
                                      : k ? util::fmt("%s %s, %s", k->info.name, k->info.version, i18n::tr(stateText(*k)).c_str()) : std::string("not installed");
             list += util::fmt("%s%s: %s%s", list.empty() ? "" : "\n", n.line.c_str(), have.c_str(),
                               n.kind == '?' ? " (optional)" : n.kind == '!' ? " (can't run beside it)" : "");

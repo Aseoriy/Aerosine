@@ -1,11 +1,11 @@
-KEROSENE {VERSION}  -  install guide
+AEROSINE {VERSION}  -  install guide
 ====================================
 
 A story-mode mod menu for GTA VI (Xbox Series 1.0.2.1), for VIctory, foxhound, darner and Ocean Drive.
 Offline only. It never touches online play.
 
 Playing under larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid or
-SHADDER? Download Kerosene-{VERSION}-larp.zip instead: it is laid out for larp and has its own install guide (with a
+SHADDER? Download Aerosine-{VERSION}-larp.zip instead: it is laid out for larp and has its own install guide (with a
 section for each).
 Playing under MiniXS (a fork of larp)? This zip works: run  install.bat minixs  (it installs into
 %LOCALAPPDATA%\larp\mods), or copy the "mods" folder's contents there by hand. In game the menu is on F4 (F5 is MiniXS's own force on-foot).
@@ -27,8 +27,8 @@ how you want to install:
        click the address bar, press Ctrl+C, then Ctrl+V in the installer's window.
    Or drop that .exe straight onto install.bat.
 
-It copies Kerosene in and moves any second copy of Kerosene or ViceHook out, so nothing runs
-twice. Whatever it replaces is saved in a Kerosene-backup folder next to the mods
+It copies Aerosine in and moves any second copy of Aerosine or ViceHook out, so nothing runs
+twice. Whatever it replaces is saved in an Aerosine-backup folder next to the mods
 folder. Run it again to update. No admin rights, no internet; open it in Notepad to see what it does.
 For darner it also adds the line DARNER_MODS=1 to darner-settings.txt (see step 4 below).
 
@@ -51,9 +51,9 @@ INSTALL BY HAND (2 minutes)
 
 3. Open the "mods" folder in this zip and copy EVERYTHING in it into that folder:
 
-      ViceHook.dll        the script hook Kerosene runs on
-      Kerosene.asi        the menu
-      Kerosene\           its data folder (keep the name)
+      ViceHook.dll        the script hook Aerosine runs on
+      Aerosine.asi        the menu
+      Aerosine\           its data folder (keep the name)
 
    If Windows asks, choose "Replace the files in the destination".
 
@@ -68,10 +68,10 @@ INSTALL BY HAND (2 minutes)
    FOLDER in darner's F1 menu, or set DARNER_HOME? Then the mods folder and darner-settings.txt are
    in that folder. Starting darner with its scripts (Play-Darner.cmd)? Add the line to the
    darner-settings.txt in that folder too (install.bat "<that folder>" does both).
-   If a darner update resets its settings and Kerosene stops loading, add the line again (or run
+   If a darner update resets its settings and Aerosine stops loading, add the line again (or run
    install.bat again).
 
-4. Start the game. A message says "Kerosene ... ready" and names the key that opens the menu:
+4. Start the game. A message says "Aerosine ... ready" and names the key that opens the menu:
 
       VIctory / foxhound / Ocean Drive:   F7
       darner:               F6      (darner uses F7 itself)
@@ -86,9 +86,9 @@ INSTALL BY HAND (2 minutes)
    Ocean Drive keeps F1 for its own settings.
 
    Controllers: Xbox, PlayStation (DualShock 4, DualSense, Edge) and Switch Pro pads work, USB or
-   Bluetooth, with nothing else to install: no DS4Windows or Steam Input needed. Kerosene reads them for
+   Bluetooth, with nothing else to install: no DS4Windows or Steam Input needed. Aerosine reads them for
    the menu itself, and when the layer doesn't read your pad in the game (Ocean Drive, and VIctory
-   builds that only read Xbox pads), Kerosene shows it to the layer as an Xbox pad, so in-game prompts
+   builds that only read Xbox pads), Aerosine shows it to the layer as an Xbox pad, so in-game prompts
    show Xbox buttons. Never next to a real Xbox pad, DS4Windows or Steam Input; settings.ini:
    pad_emulation=0 turns it off.
 
@@ -105,13 +105,13 @@ INSTALL BY HAND (2 minutes)
    Keyboard: with the menu open only its own keys (arrows, Enter, Backspace, -, /, =, numpad) are kept from
    the game, so WASD still walks and drives (menu_keys_only=0 in settings.ini keeps the whole
    keyboard, as before). In the driver's seat W and S are always the throttle and brake: where a
-   layer leaves them out, Kerosene adds them (keyboard_driving=0 turns that off).
+   layer leaves them out, Aerosine adds them (keyboard_driving=0 turns that off).
 
 
 LINUX (WINE, PROTON, STEAM DECK)
 --------------------------------
 
-Kerosene runs under Wine and Proton just as it does on Windows: the same files in the same mods folder, so this zip
+Aerosine runs under Wine and Proton just as it does on Windows: the same files in the same mods folder, so this zip
 is for Linux too. Only the folders differ: where Windows has %LOCALAPPDATA%, the game's Wine prefix has
 drive_c/users/<you>/AppData/Local (under Proton the user is steamuser), and VIctory, foxhound, Ocean Drive and
 darner load mods from victory\mods and darner\mods in there.
@@ -127,7 +127,7 @@ its folder the first time it runs: start the game once, then run install.sh agai
    bash install.sh ~/.local/share/Steam/steamapps/compatdata/<id>/pfx        (a Wine prefix)
    bash install.sh darner                                                     (darner, in whichever prefix has it)
    bash install.sh ".../pfx/drive_c/users/steamuser/AppData/Local/darner/mods" (a mods folder)
-To update later: bash update.sh (in the zip, and in the Kerosene folder of every install). Both need only bash and
+To update later: bash update.sh (in the zip, and in the Aerosine folder of every install). Both need only bash and
 the tools every desktop Linux and SteamOS has (curl, unzip, sha256sum, python3). No root, nothing outside your
 game's folders. Rather do it by hand? Follow INSTALL BY HAND above, in the prefix's AppData/Local folder.
 
@@ -135,13 +135,13 @@ If the menu doesn't show, or doesn't get your keys:
 - A Wayland desktop (GNOME, KDE Plasma, niri, Hyprland...): the menu can come out black, invisible or flickering.
   Play borderless (Alt+Enter), or start the game with Proton's Wayland driver: Steam, Properties, Launch Options:
      PROTON_ENABLE_WAYLAND=1 %command%
-  Kerosene says this once in game. Under X11 nothing is needed.
+  Aerosine says this once in game. Under X11 nothing is needed.
 - Gamescope (the Steam Deck's game mode, a gamescope session): Wine's UseTakeFocus has to be off, or Wine keeps the
-  keyboard from the game and the menu never sees a key. Kerosene turns it off by itself the first time it starts
+  keyboard from the game and the menu never sees a key. Aerosine turns it off by itself the first time it starts
   there (a notification says so): restart the game once. By hand, with the game closed:
      WINEPREFIX="<your prefix>" wine reg add "HKCU\Software\Wine\X11 Driver" /v UseTakeFocus /d N /f
-  Under Gamescope Kerosene also clears the menu's last picture when it closes (Gamescope kept showing it).
-- ViceHook.log in the mods folder has a "[Kerosene] Linux:" line: Wine's version, X11 or Wayland, Gamescope.
+  Under Gamescope Aerosine also clears the menu's last picture when it closes (Gamescope kept showing it).
+- ViceHook.log in the mods folder has a "[Aerosine] Linux:" line: Wine's version, X11 or Wayland, Gamescope.
   Include it when you report a problem.
 - The menu is a window over the game, so a few Linux setups can't show it at all yet; drawing it inside the game's
   own picture comes with VISE (docs/KNOWN-LIMITS.md).
@@ -162,7 +162,7 @@ CONTROLS
    Ghost Observer     F9
    Noclip             F11
    First Person       F5
-   Clean recording    F8  (F10 under darner): hides everything Kerosene draws, for OBS
+   Clean recording    F8  (F10 under darner): hides everything Aerosine draws, for OBS
    Spooner Mode       F6  (F12 under darner, Home under larp, End under Nerr, F9 under MiniXS, F1 under
                       Vodka): place objects, vehicles and peds from a free camera. WASD fly, mouse look,
                       left click selects (hold to drag), the wheel pushes it nearer or farther; G ground,
@@ -175,53 +175,53 @@ CONTROLS
 UPDATING
 --------
 
-Since 0.10.2: double-click update.bat. It's in the zip, and in the Kerosene folder of every install (for
-example %LOCALAPPDATA%\victory\mods\Kerosene\update.bat). Close the game first. It finds every copy of Kerosene
+Since 0.10.2: double-click update.bat. It's in the zip, and in the Aerosine folder of every install (for
+example %LOCALAPPDATA%\victory\mods\Aerosine\update.bat). Close the game first. It finds every copy of Aerosine
 on this PC (where install.bat puts it, and every folder install.bat installed into), shows which version each has,
-and asks before changing anything. Copies that are older get the newest release from GitHub (or git.kerosene.gg, its
-mirror): it downloads only the zip they need, checks it against the release's SHA-256 list, and runs that release's
+and asks before changing anything. Copies that are older get the newest release from GitHub
+(github.com/Aseoriy/Aerosine): it downloads only the zip they need, checks it against the release's SHA-256 list, and runs that release's
 own install.bat for each copy, so your settings, bookmarks and outfits are kept and the old files go to the
-Kerosene-backup folder. It never installs anywhere new unless you paste a folder ([2], or update.bat "<folder>"),
+Aerosine-backup folder. It never installs anywhere new unless you paste a folder ([2], or update.bat "<folder>"),
 and never puts an older version over a newer one. update.bat /check only shows what it would do.
 On Linux: bash update.sh does the same (update.sh --check only shows what it would do).
 
 Or run install.bat from the new zip. Or copy the new "mods" folder over the old one and replace the files. Your settings,
-bookmarks and saved outfits are not in the zip, so they are kept. Don't delete the Kerosene folder first.
+bookmarks and saved outfits are not in the zip, so they are kept. Don't delete the Aerosine folder first.
 
 
 UNINSTALL
 ---------
 
-Delete Kerosene.asi and the Kerosene folder from your mods folder. Leave ViceHook.dll if
+Delete Aerosine.asi and the Aerosine folder from your mods folder. Leave ViceHook.dll if
 other mods use it.
 
 
 ADDONS
 ------
 
-Addons add their own pages to Kerosene's menu, under Addons on the main menu.
+Addons add their own pages to Aerosine's menu, under Addons on the main menu.
 
-- To install one, copy its .asi file into your mods folder, next to Kerosene.asi and ViceHook.dll.
+- To install one, copy its .asi file into your mods folder, next to Aerosine.asi and ViceHook.dll.
   Then start the game (or press Insert in game to reload plugins: ViceHook's reload key, which
   Settings > Hotkeys > Reload Plugins can move or switch off, for OptiScaler's Insert) and open Addons.
 - Settings > Advanced > Addon Settings switches each addon on or off, shows if one has crashed, and has its
   limits. An addon that crashes three times in 30 seconds is switched off until you switch it on.
-- To remove one, delete its .asi. Its saved settings are in Kerosene\addons\<its id>.
-- install.bat leaves your addons alone when you update Kerosene.
+- To remove one, delete its .asi. Its saved settings are in Aerosine\addons\<its id>.
+- install.bat leaves your addons alone when you update Aerosine.
 - Only install addons you trust: an addon runs inside the game like any other mod.
-- Using and making addons: https://kerosene.gg/addons/
+- Using and making addons: https://kerosene.gg/addons/ (Kerosene's guide: Aerosine runs Kerosene's addons)
 
 
 IF THE MENU DOESN'T OPEN
 ------------------------
 
-- No "Kerosene ... ready" message: ViceHook.dll and Kerosene.asi must be in the SAME mods
-  folder, and the Kerosene folder must sit next to them.
+- No "Aerosine ... ready" message: ViceHook.dll and Aerosine.asi must be in the SAME mods
+  folder, and the Aerosine folder must sit next to them.
 - Under darner, use the ViceHook.dll from this zip. Older ViceHook builds can't find the game there.
 - Under darner v2026.12.08.01 and newer: DARNER_MODS=1 must be in darner-settings.txt (step 4 above;
   install.bat adds it). darner's log in %LOCALAPPDATA%\darner\logs lists each mod it loaded, or says
   why it didn't load them.
-- The message says "untested game build": Kerosene is made for Xbox Series 1.0.2.1. Other
+- The message says "untested game build": Aerosine is made for Xbox Series 1.0.2.1. Other
   builds may not work.
 - Still stuck? ViceHook.log in the mods folder shows what happened. Include it when you report
   a problem.
@@ -230,9 +230,9 @@ IF THE MENU DOESN'T OPEN
 IF EVERYTHING HAPPENS TWICE
 ---------------------------
 
-Two cars per spawn, every message twice: there are two copies of Kerosene (or of ViceHook) in the game.
-install.bat moves extra copies out for you. Keep exactly one Kerosene.asi and one ViceHook.dll in the mods folder: an older Kerosene.asi kept under
-another name, or a menu repackaged from Kerosene, counts as a copy. From 0.9.1 only one copy runs: an
+Two cars per spawn, every message twice: there are two copies of Aerosine (or of ViceHook) in the game.
+install.bat moves extra copies out for you. Keep exactly one Aerosine.asi and one ViceHook.dll in the mods folder: an older Aerosine.asi kept under
+another name, or a menu repackaged from Aerosine, counts as a copy. From 0.9.1 only one copy runs: an
 older one is stopped, and a notification names its file so you can delete it. Settings > Advanced >
 Diagnostics > One Copy Check shows the state.
 
@@ -243,8 +243,10 @@ GOOD TO KNOW
 - Rows marked EXP are experimental. Rows marked N/A can't work in this game build yet; the row
   says what to use instead. Settings > Advanced > Diagnostics checks everything live.
 - Not affiliated with Rockstar Games or Take-Two Interactive. This zip contains no game files.
-- Licences for Kerosene, ViceHook and the data they use are in the "licenses" folder.
+- Licences for Aerosine, Kerosene, ViceHook and the data they use are in the "licenses" folder.
 
-Website:  https://kerosene.gg
-Source:   https://github.com/ACDevkit/Kerosene
-Mirror:   https://git.kerosene.gg/ACDevKit/Kerosene
+Source:   https://github.com/Aseoriy/Aerosine
+
+Aerosine is a fork of Kerosene by ACDevkit and the Kerosene contributors (MIT License), with thanks:
+https://github.com/ACDevkit/Kerosene, https://kerosene.gg. Its licence is licenses\Kerosene-LICENSE.txt;
+Aerosine's own is licenses\Aerosine-LICENSE.txt. Please report Aerosine problems to Aerosine, not to Kerosene.

@@ -23,7 +23,7 @@
 
 namespace net {
 std::wstring userAgent(const char* purpose) {
-    return util::toWide(util::fmt("Aerosine/%s (%s)", KEROSENE_VERSION_STRING, purpose ? purpose : "kerosene"));
+    return util::toWide(util::fmt("Aerosine/%s (%s)", AEROSINE_VERSION_STRING, purpose ? purpose : "kerosene"));
 }
 
 namespace {
