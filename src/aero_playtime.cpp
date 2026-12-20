@@ -29,10 +29,12 @@ bool g_logged = false, g_off = false;
 int64_t read(unsigned owner) {
     unsigned id[4] = {kBase, 0u, owner, ~0u};
     const Any key = reinterpret_cast<Any>(id);
-    alignas(16) int64_t value = -1;
+    // The native writes 32 bits (checked in game: the low halves were 27.9 h total = Jason 17.9 h + Lucia 10.1 h, the
+    // high half was what was there before), so the rest is zeroed first and only the low 32 bits are kept.
+    alignas(16) int64_t value = 0;
     if (!STATS::STAT_ID_IS_VALID(key) || !STATS::STAT_ID_GET_INT(key, reinterpret_cast<Any>(&value)))
         return -1;
-    return value;
+    return int64_t(uint32_t(value));
 }
 
 void write(const int64_t v[3]) {
