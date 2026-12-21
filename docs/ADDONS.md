@@ -995,7 +995,7 @@ again each time (it takes about 25 nanoseconds). The table must stay valid for a
 - `addon_info(ctx, id, &status)` gives an addon's `state` (`KEROSENE_ADDON_RUNNING`, `_WAITING`, `_OFF` or `_FAILED`),
   `name` and `version`, or returns `KEROSENE_NOT_FOUND` when it isn't installed. `"kerosene"` is Kerosene itself.
 - `service_info(ctx, name, &info)` tells whose a service is (`provider`, and its `version`) and what `kind` it is.
-- Kerosene's own services, called like any other: `kerosene.version` (`{"kerosene":"0.14.0-alpha","api":"1.3",
+- Kerosene's own services, called like any other: `kerosene.version` (`{"kerosene":"0.14.1-alpha","api":"1.3",
   "game_build":...}`), `kerosene.addons` (every addon: `id`, `name`, `version`, `state`, `why` it waits, and its
   `requires` lines) and `kerosene.services` (every service: `name`, `provider` and `kind`).
 
@@ -1245,7 +1245,7 @@ Fields of the API table (`KeroseneApiV1`) besides its calls, and of your `Kerose
 | `api->abi_major`, `abi_minor` | the addon API this Kerosene has (1.3 in 0.13.5) |
 | `KEROSENE_ADDON_ABI_MAJOR`, `KEROSENE_ADDON_ABI_MINOR` | the API your copy of `kerosene_addon.h` describes |
 | `api->init_reason` | `KEROSENE_INIT_FIRST_START`; `KEROSENE_INIT_REENABLED` when the player switched your addon (or all addons) back on; (1.3) `KEROSENE_INIT_DEPENDENCY` when an addon you require stopped and is back. `KEROSENE_INIT_KEROSENE_RELOAD` and `KEROSENE_INIT_OWNERSHIP_CHANGE` are reserved: not sent yet |
-| `api->kerosene_version` | Kerosene's version as text, such as `"0.14.0-alpha"` |
+| `api->kerosene_version` | Kerosene's version as text, such as `"0.14.1-alpha"` |
 | `api->kerosene_major`, `kerosene_minor`, `kerosene_patch` | the same as numbers |
 | `api->game_build` | the game's build number |
 | `api->context` | pass it first to every call |

@@ -431,7 +431,7 @@ bool ped(uint64_t key, Vector3 pos, float heading, Ped* out, std::string* why) {
 
 // An object (a prop): ViceHook's call (spawn.cpp spawnObject), through the slot found here. The game's own calls: model,
 // position, false, true, (unread), false, false, 0, the cancel token, the type token.
-bool object(uint64_t key, Vector3 pos, Object* out, std::string* why) {
+bool object(uint64_t key, Vector3 pos, Object* out, std::string* why, bool dynamic) {
     std::string w;
     g_timedOut = false;
     if (!why) why = &w;
@@ -443,6 +443,10 @@ bool object(uint64_t key, Vector3 pos, Object* out, std::string* why) {
     if (!tokenOrLender(prog, kObjectTask, "object", &token, &lender, why)) return false;
     uint64_t cells[11] = {key, 0, 0, 0, 1, 0, 0, 0, 0, 0, token};
     memcpy(&cells[1], &pos, 16);
+    // 0.14.1: cell 6 sits where GTA V's CREATE_OBJECT has "dynamic" (network, script host, dynamic). The game's own
+    // calls pass false, and every prop made that way stayed static (no physics) in game whatever was done after:
+    // Spooner's props hung in the air when let go (ViceHook.log: frozen 0, static 1 after waking them twice).
+    cells[6] = dynamic ? 1 : 0;
     uint64_t task = 0;
     {
         Lend lend;

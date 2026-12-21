@@ -10,6 +10,7 @@
 #include "kerosene.h"
 #include <cstring>
 #include <cmath>
+#include <memory>
 
 namespace player {
 namespace {
@@ -138,6 +139,95 @@ void armourVest() {
     g_vestUntil = util::now() + kProfileWait;
     g_vestNext = 0;
 }
+// Fill Consumables and Infinite Consumables (0.14.2: Gamen0ut's #236, for gabbeaudin017's #215). Each consumable back up
+// to the most the game lets you carry, booked into Jason's or Lucia's inventory through the game's own transaction builder
+// (wallet::addItems, the way a shop books a purchase; at most 25 to a transaction). Only what's missing is added. Ported
+// from #236 with these changes: the counts come from the game's item count (items::heldCount, the Item Spawner's), not a
+// record read that gave 0 when it failed; only the character you are (game::me, the Item Spawner's rule: "Only Jason and
+// Lucia keep items"), never the hidden story character behind a model; Infinite keeps each one at the most you've had
+// while it's on (Fill Consumables first fills them all), so it doesn't hand out what the story hasn't given you; and a
+// top-up the game took without raising the count teaches Kerosene that item's real cap for the session, where #236 would
+// have booked it again every half second. The caps (seen in game under Vodka, #236): research/items/NOTES.md.
+struct Consumable { uint32_t item; int cap; };
+constexpr Consumable kConsumables[] = {
+    {0x2D06662E, 5},   // Zombix
+    {0x11B52F05, 3},   // Adrenaline
+    {0x3C9C3511, 40},  // Cigarettes
+    {0x2C9435B6, 3},   // Cigars (Macizo Cigar)
+    {0xDBECA8C0, 3},   // Vapes (Driip Vape)
+};
+constexpr int kConsumableCount = int(sizeof(kConsumables) / sizeof(kConsumables[0]));
+constexpr int kConsumableBatch = 25;
+int g_consCap[kConsumableCount] = {5, 3, 40, 3, 3};  // lowered for the session when the game stops at less
+int g_consKeep[kConsumableCount] = {};               // Infinite: the most held of each while it's on
+int g_consAsked[kConsumableCount] = {};               // the count before the last top-up (-1: none waiting for a check)
+bool g_consWasOn = false;
+double g_consumablesNext = 0;
+// Tops each one up to want[i] (capped). Returns how many were asked for (0: none missing), -1 when the counts can't be
+// read (not Jason or Lucia); *result: addItems' answer for the last batch (0 committed; 0 when nothing was needed).
+int topUpConsumables(const Ped& me, const int* want, int* have, int* result) {
+    *result = 0;
+    std::vector<uint32_t> items;
+    for (int i = 0; i < kConsumableCount; ++i) {
+        have[i] = items::heldCount(me, kConsumables[i].item);
+        if (have[i] < 0) return -1;
+        g_consAsked[i] = -1;
+        const int to = std::min(want[i], g_consCap[i]);
+        if (have[i] >= to) continue;
+        g_consAsked[i] = have[i];
+        items.insert(items.end(), size_t(to - have[i]), kConsumables[i].item);
+    }
+    for (size_t at = 0; at < items.size(); at += kConsumableBatch) {
+        int kept = 0, refused = 0;
+        *result = wallet::addItems(me, items.data() + at, int(std::min<size_t>(kConsumableBatch, items.size() - at)), &kept, &refused);
+        if (*result != 0) break;
+    }
+    return int(items.size());
+}
+// After a committed top-up: an item whose count didn't rise is at the game's own cap for it.
+void learnConsumableCaps(const Ped& me) {
+    for (int i = 0; i < kConsumableCount; ++i) {
+        if (g_consAsked[i] < 0) continue;
+        const int now = items::heldCount(me, kConsumables[i].item);
+        if (now >= 0 && now <= g_consAsked[i] && now < g_consCap[i]) {
+            util::log("player: consumable %08X stays at %d after a top-up: its cap here is %d", kConsumables[i].item, now, now);
+            g_consCap[i] = now;
+            g_consKeep[i] = std::min(g_consKeep[i], now);
+        }
+        g_consAsked[i] = -1;
+    }
+}
+void fillConsumables() {
+    const Ped me = game::me();
+    int have[kConsumableCount] = {}, r = 0;
+    const int n = topUpConsumables(me, g_consCap, have, &r);
+    util::log("player: fill consumables: %d asked for, result %d", n, r);
+    if (n < 0) return util::notify("Only Jason and Lucia keep items: be one of them (Model Changer > Restore Original Character)");
+    if (r == 1) return util::notify("Fill Consumables: your inventory isn't ready, try again in a moment");
+    if (r < 0) return util::notify("Fill Consumables: not available on this game build");
+    if (r != 0) return util::notify("Fill Consumables: the game didn't take them (ViceHook.log has the result: please send it)");
+    for (int i = 0; i < kConsumableCount; ++i) g_consKeep[i] = std::max(g_consKeep[i], g_consCap[i]);
+    g_consumablesNext = util::now() + 0.5;  // Infinite's next look checks what this one added
+    util::notify("Consumables filled");
+}
+// Infinite Consumables, twice a second on the UI fiber: what was used is put back (5 counts read, nothing booked while
+// nothing is missing). A refused top-up waits 5 s.
+void consumablesTick(double now) {
+    if (now < g_consumablesNext) return;
+    g_consumablesNext = now + 0.5;
+    const Ped me = game::me();
+    learnConsumableCaps(me);
+    int have[kConsumableCount] = {}, r = 0;
+    for (int i = 0; i < kConsumableCount; ++i) {
+        const int h = items::heldCount(me, kConsumables[i].item);
+        if (h < 0) return;  // a model, or the inventory isn't readable now
+        g_consKeep[i] = std::max(g_consKeep[i], std::min(h, g_consCap[i]));
+    }
+    const int n = topUpConsumables(me, g_consKeep, have, &r);
+    if (n <= 0) return;
+    util::log("player: infinite consumables: %d put back, result %d", n, r);
+    if (r != 0) g_consumablesNext = now + 5.0;
+}
 void vestTick(const Ped& p, double now) {
     if (g_vest == Vest::Idle || now < g_vestNext) return;
     g_vestNext = now + 0.25;
@@ -226,51 +316,53 @@ void stopClearWanted(const Ped& p) {  // Turn Everything Off, Unload: the cap ba
     }
     g_holdCap = -1;
 }
-// Worker fiber: the stars to 0 and kept there. The level left at the end (0: cleared).
-int dropStars(const Ped& p, int run) {
-    if (S.neverWanted) return 0;  // its tick holds them at 0 already
-    const int cap = PLAYER::GET_MAX_WANTED_LEVEL();
-    for (int round = 0; round < 2 && run == g_clearRun; ++round) {
-        g_holdCap = cap > 0 ? std::min(cap, 5) : 5;  // sixCapOff ran first: a 6 is never put back
-        PLAYER::SET_MAX_WANTED_LEVEL(0);
-        PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(p, TRUE);
-        for (const double until = util::now() + kStarsHold; util::now() < until && game::exists(p) && g_holdCap >= 0;) {
-            PLAYER::CLEAR_PLAYER_WANTED_LEVEL(p);
-            WAIT(0);
-        }
-        if (run != g_clearRun) break;  // Turn Everything Off put the cap back already
-        PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(p, FALSE);
-        if (!S.neverWanted) PLAYER::SET_MAX_WANTED_LEVEL(g_holdCap);
-        g_holdCap = -1;
-        int lv = 0;
-        for (const double until = util::now() + kStarsWatch; util::now() < until && game::exists(p);) {
-            if ((lv = PLAYER::GET_PLAYER_WANTED_LEVEL(p)) > 0 || S.neverWanted) break;
-            WAIT(100);
-        }
-        if (lv == 0 || S.neverWanted) return 0;
-        util::log("player: Clear Wanted Level: the stars came back at %d after round %d", lv, round + 1);
-    }
-    return PLAYER::GET_PLAYER_WANTED_LEVEL(p);
+// The press in progress (0.14.2, #368): held and watched by player::tick on the UI fiber, not a job, so nothing else
+// waits behind it (it was a job of 2.5 to 5 s, and the heat search after it 47-87 s). The stars to 0 and kept there:
+// held kStarsHold (the cap at 0, cleared every frame), then watched kStarsWatch; a level that comes back is held once
+// more. Then the heat (heat::clearAsync), which answers when its search ends.
+struct Press {
+    bool on = false;
+    int run = 0, before = 0, cap = 0, round = 0, lv = 0;
+    bool holding = false;   // false: watching
+    double until = 0, nextLook = 0;
+    Ped p;
+};
+Press g_press;
+
+void holdStars(double now) {
+    g_holdCap = g_press.cap > 0 ? std::min(g_press.cap, 5) : 5;  // sixCapOff ran first: a 6 is never put back
+    PLAYER::SET_MAX_WANTED_LEVEL(0);
+    PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(g_press.p, TRUE);
+    PLAYER::CLEAR_PLAYER_WANTED_LEVEL(g_press.p);
+    g_press.holding = true;
+    g_press.until = now + kStarsHold;
 }
-void clearWanted() {
-    sixCapOff();
-    if (g_lockWanted) g_lockedWanted = 0;
-    jobs::post("Clearing your wanted level", [] {
-        const Ped p = game::me();
-        if (!game::exists(p)) return;
-        const int before = PLAYER::GET_PLAYER_WANTED_LEVEL(p);
-        const int run = g_clearRun;
-        const int left = dropStars(p, run);
-        if (run != g_clearRun) return util::log("player: Clear Wanted Level stopped (Turn Everything Off or Unload)");
-        int top = 0;
-        int heat = heat::clearNow(&top);
-        if (heat == 0 && before > 0 && left == 0) {  // the search may start as the stars go: once more, a moment later
-            WAIT(1500);
-            heat = heat::clearNow(&top);
+
+// The stars are done (left: the level they came back at, 0 cleared): said if they came back, then the heat.
+void starsDone(int left) {
+    const int run = g_press.run, before = g_press.before;
+    g_press.on = false;
+    if (left > 0) util::notify("The stars came back at %d: the police still have the crime. Never Wanted ends it for good", left);
+    // Said once the first search ends: "Wanted level and heat cleared" when it found the heat. When it found none and
+    // another follows (the heat may start a moment after the stars go), "Wanted level cleared" at once, and the heat on
+    // its own if the next one finds it.
+    auto said = std::make_shared<bool>(left > 0);
+    heat::clearAsync([run, before, left, said](int heat, int top, bool final) {
+        if (run != g_clearRun) return;  // Turn Everything Off or Unload since
+        if (!final) {
+            if (!*said && before > 0) {
+                *said = true;
+                util::notify("Wanted level cleared");
+            }
+            return;
         }
         util::log("player: Clear Wanted Level: stars %d -> %d, %d heat record(s) cleared (heat level %d)", before, left, heat, top);
-        if (left > 0)
-            return util::notify("The stars came back at %d: the police still have the crime. Never Wanted ends it for good", left);
+        if (left > 0) return;  // said: the stars came back
+        if (*said) {           // "Wanted level cleared" was said: the heat a later search found, in the Heat page's words
+            if (heat > 0)
+                util::notify(heat == 1 ? "Heat cleared (%d police record, heat level %d)" : "Heat cleared (%d police records, heat level %d)", heat, top);
+            return;
+        }
         if (heat > 0 && before == 0)  // only the heat was left: the Heat page's own words
             util::notify(heat == 1 ? "Heat cleared (%d police record, heat level %d)" : "Heat cleared (%d police records, heat level %d)", heat, top);
         else if (heat > 0)
@@ -279,18 +371,112 @@ void clearWanted() {
         else if (heat < 0) util::notify("Wanted level cleared (clearing the heat needs game build 1.0.2.1)");
         else if (before > 0) util::notify("Wanted level cleared");
         else util::notify("No wanted level or heat to clear");
-    });
+    }, before > 0 && left == 0 ? 1 : 0);
 }
 
-// Lock Wanted Level: the level is set back within a second when it moves. Never Wanted wins over it.
+// UI fiber, every frame (player::tick): the press's hold and watch.
+void clearWantedTick(double now) {
+    Press& c = g_press;
+    if (!c.on) return;
+    if (c.run != g_clearRun) {  // Turn Everything Off or Unload: stopClearWanted put the cap back already
+        c.on = false;
+        util::log("player: Clear Wanted Level stopped (Turn Everything Off or Unload)");
+        return;
+    }
+    const bool there = game::exists(c.p);
+    if (c.holding) {
+        if (there && now < c.until && g_holdCap >= 0) {
+            PLAYER::CLEAR_PLAYER_WANTED_LEVEL(c.p);
+            return;
+        }
+        PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(c.p, FALSE);
+        if (!S.neverWanted && g_holdCap >= 0) PLAYER::SET_MAX_WANTED_LEVEL(g_holdCap);
+        g_holdCap = -1;
+        c.holding = false;
+        c.until = now + kStarsWatch;
+        c.nextLook = now;
+        c.lv = 0;
+        return;
+    }
+    if (there && now < c.until && !S.neverWanted) {
+        if (now < c.nextLook) return;
+        c.nextLook = now + 0.1;
+        if ((c.lv = PLAYER::GET_PLAYER_WANTED_LEVEL(c.p)) == 0) return;
+    }
+    if (c.lv == 0 || S.neverWanted) return starsDone(0);
+    util::log("player: Clear Wanted Level: the stars came back at %d after round %d", c.lv, c.round + 1);
+    if (++c.round < 2) return holdStars(now);
+    starsDone(PLAYER::GET_PLAYER_WANTED_LEVEL(c.p));
+}
+
+void releaseWantedLock();  // below, with Lock Wanted Level
+void clearWanted() {
+    sixCapOff();
+    if (g_lockWanted) g_lockedWanted = 0;
+    releaseWantedLock();  // 0.14.2 (#348): a held chase let go at once, so the police can drop the crime during the hold
+    const Ped p = game::me();
+    if (!game::exists(p)) return;
+    if (g_press.on) return util::log("player: Clear Wanted Level: pressed again while the last press is still holding the stars");
+    g_press = Press{};
+    g_press.on = true;
+    g_press.run = g_clearRun;
+    g_press.p = p;
+    g_press.before = PLAYER::GET_PLAYER_WANTED_LEVEL(p);
+    if (S.neverWanted) return starsDone(0);  // its tick holds them at 0 already
+    g_press.cap = PLAYER::GET_MAX_WANTED_LEVEL();
+    holdStars(util::now());
+}
+
+// Lock Wanted Level (0.14.2, PhialsBasement's #348), the way the game's missions hold a chase. The stars only fall when
+// the police pursuit ends, so the pursuit's evasion is switched off: the police always know where you are and it can't
+// be lost. The cap at the locked level keeps the stars from climbing. A level that still moves (a story scene, a
+// character swap) is set back, as before 0.14.2, when the lock cleared and raised the stars every second it moved (each
+// raise a new pursuit, which could still be lost).
+// Natives (1.0.2.1, from #348's reading of the executable): 0xC6083B9EAAA46238 returns the ped's pursuit id for a law
+// group (0: police; -1: none); 0xA60F156AFF14261A(id, allowed) is a pursuit's evasion (missions turn it off for set
+// pieces and back on in cleanup, as policechopperhunt does); SET_MAX_WANTED_LEVEL caps the score inside that level.
+constexpr int kPoliceLawGroup = 0;
+int g_lockPursuit = -1;     // the pursuit whose evasion is off (-1: none)
+bool g_lockCapped = false;  // the cap is the locked level's
+int playerPursuit(const Ped& p) { return _UNNAMED::_0xC6083B9EAAA46238(p, kPoliceLawGroup, FALSE); }
+void pursuitEvasion(int pursuit, bool allowed) {
+    if (pursuit >= 0) PLAYER::_0xA60F156AFF14261A(pursuit, allowed ? TRUE : FALSE);
+}
+void capAt(int level) {
+    if (level < 6) return PLAYER::SET_MAX_WANTED_LEVEL(level);
+    PLAYER::SET_MAX_WANTED_LEVEL(6);
+    PLAYER::_SET_MAX_WANTED_LEVEL_2(kSixStarScoreCap);
+    g_sixCap = true;
+}
+// Lock off, Never Wanted on, reset (Turn Everything Off, Unload): evasion back and the usual cap (Never Wanted keeps 0).
+void releaseWantedLock() {
+    pursuitEvasion(g_lockPursuit, true);
+    g_lockPursuit = -1;
+    if (!g_lockCapped) return;
+    g_lockCapped = false;
+    if (!S.neverWanted) PLAYER::SET_MAX_WANTED_LEVEL(g_sixCap ? 6 : 5);
+}
 void wantedLockTick(const Ped& p, double now) {
-    if (!g_lockWanted || S.neverWanted || now < g_nextWantedLock) return;
+    if (now < g_nextWantedLock) return;
     g_nextWantedLock = now + 1.0;
+    if (!g_lockWanted || S.neverWanted) return releaseWantedLock();
+    // 0.14.2: a Clear Wanted Level press holds the stars itself for a moment (its own cap and clears): left to it.
+    if (g_press.on) return;
     const int lv = PLAYER::GET_PLAYER_WANTED_LEVEL(p);
     if (lv != g_lockedWanted) {
         util::log("player: wanted level %d while locked: back to %d", lv, g_lockedWanted);
         setWanted(g_lockedWanted);
     }
+    capAt(g_lockedWanted);
+    g_lockCapped = true;
+    // 0.14.2: locked on no stars (Clear Wanted Level sets that) there's no chase to hold: a pursuit still running is let
+    // end. With its evasion off the police would never drop the crime and the cleared stars would come back.
+    const int pursuit = g_lockedWanted > 0 ? playerPursuit(p) : -1;
+    if (pursuit != g_lockPursuit) {
+        pursuitEvasion(g_lockPursuit, true);  // an old chase the game replaced, or the lock went to 0
+        g_lockPursuit = pursuit;
+    }
+    pursuitEvasion(pursuit, false);
 }
 std::string wantedText() {
     static double s_next = 0;
@@ -978,6 +1164,7 @@ void applyOffs(const State& b) {
 void reset() {
     trainingMenu::reset();
     stopClearWanted(game::me());  // a Clear Wanted Level in progress
+    releaseWantedLock();          // 0.14.2 (#348): put back by the next tick while Lock Wanted Level stays on
     State before = S;
     S = State{};
     applyOffs(before);
@@ -1146,6 +1333,14 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .markNew("0.11.0")
         .info("Armour", "Your armour now, and the most it holds: \"none\" without armour.", armourText)
         .markNew("0.11.0")
+        // 0.14.2 (#236): after the armour, with the other things you carry and use up
+        .action("Fill Consumables", "Your Zombix, Adrenaline, cigarettes, cigars and vapes to the most the game lets you "
+                "carry (5, 3, 40, 3 and 3), booked into Jason's or Lucia's inventory the way a shop books a purchase. "
+                "Already full: nothing changes.", [] { fillConsumables(); })
+        .markNew("0.14.2")
+        .toggle("Infinite Consumables", &S.infiniteConsumables, "Your Zombix, Adrenaline, cigarettes, cigars and vapes "
+                "never run down: each one you use is put back within half a second, the way Fill Consumables does it.")
+        .markNew("0.14.2")
         .toggle("No Ragdoll", &S.noRagdoll, "You don't fall over when hit, explosions included.", changed(&State::noRagdoll))
         .toggle("No Vehicle Ejection", &S.noVehicleEjection,
                 "Stay on motorcycles and bicycles in a crash. You can still get off normally.",
@@ -1244,13 +1439,15 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .action("Set Wanted Level", "Clears, then raises your wanted level to the stars above.", [] {
             if (S.neverWanted) return util::notify("Never Wanted is on: turn it off first");
             setWanted(S.wanted);
-            if (g_lockWanted) g_lockedWanted = S.wanted;
+            if (g_lockWanted) g_lockedWanted = S.wanted, g_nextWantedLock = 0;  // 0.14.2: held from the next frame
             util::notify(S.wanted == 1 ? "Wanted level %d star" : "Wanted level %d stars", S.wanted);  // the game applies it a moment later
         })
         .toggle("Lock Wanted Level", &g_lockWanted, "Keeps your wanted level where it is: stars you'd gain or lose "
                 "are set back within a second. Never Wanted overrides it.", [] {
-            if (!g_lockWanted) return;
+            // 0.14.2 (#348): released at once and held from the next frame, not up to a second later
+            if (!g_lockWanted) return releaseWantedLock();
             g_lockedWanted = PLAYER::GET_PLAYER_WANTED_LEVEL(game::me());
+            g_nextWantedLock = 0;
             util::notify("Wanted level locked on %d", g_lockedWanted);
         })
         .link("Heat", heatM, "The police search after a chase and what they know about you: clear it, or turn off "
@@ -1331,6 +1528,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
 }
 
 void tick(double now) {
+    clearWantedTick(now);  // a Clear Wanted Level press (0.14.2: here, not a job)
     Ped p = game::me();
     if (S.noVehicleEjection && ejectionSupported()) protectRider(p.valid() && ridingBike(p) ? p : Ped{});
     if (S.indoorSprint || indoorSprint::held.valid() || indoorSprint::speed::owner.valid()) indoorSprint::tick(p, now);
@@ -1358,6 +1556,11 @@ void tick(double now) {
         recoverStuckFall(p, now);
     }
     if (S.regen) regenTick(p, now);
+    if (S.infiniteConsumables != g_consWasOn) {  // switched on: the most of each held from now on is kept
+        g_consWasOn = S.infiniteConsumables;
+        for (int& k : g_consKeep) k = 0;
+    }
+    if (S.infiniteConsumables) consumablesTick(now);
     vestTick(p, now);
     if (S.focus && now >= g_nextFocus) {  // a quarter second: Focus drains while you aim, a capped charge keeps it topped up
         g_nextFocus = now + 0.25;

@@ -265,6 +265,135 @@ VH_API BOOL gameAtlasSdfGlyph(const char* atlasFont, const char* font, uint32_t 
 // field's reach in the picture's pixels (gameAtlasSdf's). The overlay makes the part at that size once and keeps it, so
 // drawing the same text at the same size each frame costs no more than drawImage. Any thread. Newer than 0.19.0.
 VH_API void drawImagePartSdf(int texture, float sx, float sy, float sw, float sh, float x, float y, float w, float h, uint32_t rgba, float spread);
+// Styled text (B28): a style made once and used for any number of texts. TEXTSIZE is drawText's size; RGBA the fill,
+// the top colour when RGBABOTTOM (the bottom colour of a gradient from the text's highest ink to its lowest) isn't 0.
+// OUTLINE is the outline's width (a fraction of the window's height, as TEXTSIZE; drawn up to 16 pixels) in
+// OUTLINERGBA. A shadow in SHADOWRGBA (0: none) sits SHADOWX, SHADOWY away (fractions of the window's height), softened
+// by SHADOWBLUR (the same; up to 32 pixels); it takes the outline's shape when there is one. TRACKING is extra space
+// after each letter as a fraction of the text's size (below 0 tightens it); NOKERNING 1 turns the font's kerning off
+// (the game's fonts have none). ALIGN: 0 left, 1 centre, 2 right. FIT says what happens in a box: VH_TEXT_ONE_LINE
+// keeps each line whole, VH_TEXT_WRAP breaks lines at the box's width, VH_TEXT_SHRINK wraps and then makes the text
+// smaller until it fits the box's height too (down to 6 pixels). LINESPACING is the line height as a multiple of the
+// font's (0: 1). FONT is drawTextFont's font, for drawTextStyled.
+#define VH_TEXT_ONE_LINE 0
+#define VH_TEXT_WRAP 1
+#define VH_TEXT_SHRINK 2
+typedef struct VhTextStyle {
+    uint32_t size;  // sizeof(VhTextStyle)
+    int font;
+    float textSize;
+    uint32_t rgba, rgbaBottom;
+    float outline;
+    uint32_t outlineRgba;
+    float shadowX, shadowY, shadowBlur;
+    uint32_t shadowRgba;
+    float tracking;
+    int noKerning, align, fit;
+    float lineSpacing;
+} VhTextStyle;
+VH_STATIC_ASSERT(sizeof(VhTextStyle) == 64, "VhTextStyle grows only at its end");
+// A style's number for drawTextStyled and drawGameText (0 and up), the same one for a style with the same values; -1
+// for a null STYLE, a SIZE under 8, or 256 styles made already. A SIZE short of sizeof(VhTextStyle) reads the fields it
+// covers, the rest as 0.
+VH_API int textStyleCreate(const VhTextStyle* style);
+// UTF-8 text in style STYLE, in the box X, Y, W, H (fractions of the window): it starts at the box's top and is aligned
+// in its width. W 0 or less: no box, so X is where the text starts, its middle or its end, as drawText's align, and no
+// line breaks but the text's own. H 0 or less: no limit on its height. The text with its style is made into a picture
+// once, on the calling thread, and kept while it is drawn: the same text costs drawImage's time after the first frame,
+// but text that changes every frame is made again every frame (drawText is cheaper for that). Nothing for an unknown
+// STYLE. Any thread. Newer than 0.20.0.
+VH_API void drawTextStyled(const char* utf8, float x, float y, float w, float h, int style);
+// drawTextStyled in one of the game's own fonts, by its name ("pricedown", as gameAtlasFont names them), drawn from
+// gameAtlasSdf(FONT): nothing until that atlas is ready (the first call starts it; draw it again each frame) or when it
+// failed. A character the font lacks is a gap. Any thread. Newer than 0.20.0.
+VH_API void drawGameText(const char* font, const char* utf8, float x, float y, float w, float h, int style);
+// Cached layers (B29): a group of drawing calls kept and drawn again with one call, for a panel that changes seldom.
+// layerBegin(0) makes a layer and returns its number (1 and up; -1 past 1024 layers, or while this thread records one
+// already); layerBegin(LAYER) records that layer again. Until layerEnd, this thread's drawing calls (any of the overlay's,
+// drawTextStyled and other layers' layerDraw too) go into the layer instead of the frame; record it between two waits
+// (a script that waits first ends its recording there, as if it called layerEnd). layerDraw adds the layer to
+// this frame, moved DX, DY (fractions of the window; a mask's grid doesn't move), as often as you like: one call in
+// place of all of its own. Recording the same calls again changes nothing; a layer whose calls changed is painted again
+// once. A layer keeps at most 65536 calls. layerFree lets a layer go (its number may be given out again); layerDraw of
+// a layer freed or never made draws nothing. Any thread. Newer than 0.20.0.
+VH_API int layerBegin(int layer);
+VH_API void layerEnd();
+VH_API void layerDraw(int layer, float dx, float dy);
+VH_API void layerFree(int layer);
+// The game's picture blurred behind a panel: the rectangle X, Y, W, H (W and H over 0), STRENGTH as a fraction of the
+// window's height (about how far a pixel spreads; 0 to 1, up to 250 pixels), then TINT (0xRRGGBBAA, alpha 0 for none)
+// over it as drawRect draws it. Draw the panel after it, every frame. Only the game's own picture is blurred, not what
+// the overlay draws. The blur needs the overlay drawn in the game's frame (ViceHook.ini [overlay] in_frame=1); in the
+// overlay's own window only the tint shows. Any thread. Newer than 0.20.0.
+VH_API void drawBlur(float x, float y, float w, float h, float strength, uint32_t tint);
+// A rectangle filled with a fade from FROM to TO (0xRRGGBBAA each), top to bottom, or left to right when ACROSS is not
+// 0. RADIUS rounds its corners and LINE, when over 0, draws only its outline that wide, inside the rectangle (both
+// fractions of the window's height). W and H must be over 0. clipBegin keeps what is drawn after it inside the
+// rectangle X, Y, W, H until its clipEnd, for a list that scrolls inside a panel. Clips nest and work with masks; a
+// clipEnd closes the innermost clip still open (and a mask opened inside it), one left open ends with the frame's
+// list, and a clipEnd without a clipBegin does nothing. Inside a layer a clip moves with layerDraw's offset.
+// drawImageAdd draws nothing inside a clip. A reusable canvas is a layer: record it once with layerBegin and
+// layerEnd, then layerDraw it each frame. Any thread. Newer than 0.23.0.
+VH_API void drawGradient(float x, float y, float w, float h, uint32_t from, uint32_t to, int across, float radius,
+                         float line);
+VH_API void clipBegin(float x, float y, float w, float h);
+VH_API void clipEnd();
+// The game's catalogues as JSON (W18): KIND is "weapon", "vehicle", "ped", "clothing", "kit", "part", "paint" or
+// "shopitem". The answer is one JSON array of objects {"kind","key","id","label","name"} ("slot" too for part and paint):
+// KEY stays the same across runs, lower-case hex, 8 digits for a joaat (an item's key, a part's id) and 16 for a name64
+// (a model); LABEL is the text label (hex) and NAME its text in the language the game shows now, or "" when the game has
+// none. vicerpf (0.7.0 or newer, found as the vicerpf mods find it) reads them from the player's game files once per
+// game build, into %LOCALAPPDATA%\ViceHook\cache\catalog. Returns the JSON's length in bytes and writes it with its 0
+// when CAP holds both (call with OUT null to size it); 0 while vicerpf makes the files (the first call starts it, a
+// few seconds); -1 for an unknown kind, or when making them failed: catalogGetError says why (its length, 0 while not
+// failed). Any thread; names are read from the game's text when asked. Newer than 0.20.0.
+VH_API int catalogGet(const char* kind, char* out, int cap);
+VH_API int catalogGetError(char* out, int cap);
+// From the same catalogues. vehicleModFits: 1 when PART (a part or paint id, as getVehicleParts gives them) suits
+// VEHICLE's model, because the model's own metadata names it or no model's does (a common part such as a tyre); 0 when
+// only other models name it; -1 when it can't tell (not a vehicle, an unknown part, or the catalogues not made yet: the
+// first call starts them, as catalogGet does). Wheel steps count as named, so a rim step fits only the models that offer
+// it. addVehiclePart doesn't check this. vehiclePartValue: a wheel step's value by its field hash into OUT, as the
+// game's data gives it: VH_PART_RIM_SIZE (0.5 to 0.8), VH_PART_WHEEL_SIZE and VH_PART_WHEEL_WIDTH (changes, mostly
+// -0.2 to 0.2), and other fields of camber, spacing and offset steps; FALSE when the part has no such value. Needs
+// vicerpf 0.7.0 or newer. vehicleModFits on the script thread, vehiclePartValue any thread. Newer than 0.20.0.
+#define VH_PART_RIM_SIZE 0x3D37E0DFu
+#define VH_PART_WHEEL_SIZE 0x50A76E0Eu
+#define VH_PART_WHEEL_WIDTH 0x96BEECA0u
+VH_API int vehicleModFits(Vehicle vehicle, uint32_t part);
+VH_API BOOL vehiclePartValue(uint32_t part, uint32_t field, float* out);
+// A small square picture of a catalogue entry, for a menu or a shop: KIND "vehicle" or "weapon" and KEY as catalogGet
+// gives it, SIZE 16 to 1024 pixels. vicerpf (newer than 0.7.0, `catalog glb`) writes the model from the player's own
+// game files and ViceHook draws it, three-quarter from the front on a clear background; the picture is kept in
+// %LOCALAPPDATA%\ViceHook\cache\thumbs, so each one is made once (a few seconds the first time). Returns a texture for
+// drawImage (0 or more); -2 while it's made (the first call starts it: call again on a later frame, as for createTexture's
+// game pictures); -1 for another kind, a key
+// that isn't 8 or 16 lower-case hex digits, or when making it failed: thumbGetError gives the last reason. "ped" takes
+// the animals so far (vicerpf newer than 0.8.0): for a person vicerpf says why it can't yet, and that's the reason.
+// Clothing comes later. Any thread. Newer than 0.21.1 ("ped": newer than 0.27.1).
+VH_API int thumbGet(const char* kind, const char* key, int size);
+VH_API int thumbGetError(char* out, int cap);
+// One vehicle's handling, not its model's (W21). VH_HANDLING_MASS is the car's mass in kg (1565 for a banshee), in the
+// car's own physics: a heavier car pulls away slower and is pushed less, and the others of its model keep theirs. The
+// game sets a car's mass again every frame while someone drives it, so ViceHook hands the game the set mass there too,
+// until vehicleHandlingReset or a plugin reload. The other fields are the values of the game's vehiclehandling.zmt by their
+// hash there (the file names them by hash only): setting one gives the vehicle its own copy of its model's handling.
+// The game reads that copy for its speed estimate and its AI driving tasks only, not for how the car drives:
+// VH_HANDLING_TOP_SPEED, 74.35 m/s for a banshee, changes GET_VEHICLE_ESTIMATED_MAX_SPEED and the speed an AI task
+// given after it aims for, but doesn't cap the car. VH_HANDLING_SPEED_CAP is the car's own top speed in m/s (150 for
+// every car read so far), in its physics like the mass and held the same way: a car capped at 8 drives no faster than
+// 8 m/s. VH_HANDLING_TURN_CAP is how fast the car can turn, in radians a second (6.28, one full turn a second, for a
+// banshee), held the same way: capped at 0.5 a car steered fully left turns about 28 degrees a second.
+// vehicleHandlingReset puts one vehicle (or, given a null vehicle, every one) back on its model's values. FALSE for a
+// field ViceHook doesn't know, a vehicle without handling, a mass of 1 kg or less or a cap of 0 or less. Script
+// thread. Newer than 0.21.1 (VH_HANDLING_SPEED_CAP: newer than 0.23.0; VH_HANDLING_TURN_CAP: newer than 0.26.0).
+#define VH_HANDLING_MASS 0x4BC594CBu
+#define VH_HANDLING_TOP_SPEED 0xB52D7A76u
+#define VH_HANDLING_SPEED_CAP 0x03F0E258u
+#define VH_HANDLING_TURN_CAP 0xA53EB712u
+VH_API BOOL vehicleHandlingSet(Vehicle vehicle, uint32_t field, float value);
+VH_API BOOL vehicleHandlingGet(Vehicle vehicle, uint32_t field, float* out);
+VH_API void vehicleHandlingReset(Vehicle vehicle);
 // Newer than ViceHook 0.19.0 (GetProcAddress for older ones). Script thread (FALSE off it).
 // A ped's bone turned on top of its animation, every frame until it is cleared or the plugins reload: X, then Y, then
 // Z degrees about the bone's own axes, after the animation's rotation, and the bones under it follow (a turned elbow
@@ -274,6 +403,15 @@ VH_API void drawImagePartSdf(int texture, float sx, float sy, float sw, float sh
 // code in (getHookFeature). pedBoneRotationClear gives a bone back to its animation (BONETAG 0: all of that ped's).
 VH_API BOOL pedBoneRotationSet(Ped ped, int boneTag, float x, float y, float z);
 VH_API void pedBoneRotationClear(Ped ped, int boneTag);
+// A ped's bone moved and scaled on top of its animation, every frame until it is cleared or the plugins reload (newer than
+// 0.28.0). Script thread. (TX, TY, TZ) is added to the bone's own place in its parent's frame, in metres, and the bone's scale is
+// multiplied by (SX, SY, SZ); the bones under it follow, as they follow a turn. An offset is at most 1 m each way and a scale 0.1 to
+// 4, and FALSE for a value outside that, no such ped or bone, 64 bones changed already, or a build ViceHook can't find the pose code
+// in (getHookFeature "pedBoneTransformSet"). A bone's turn and its transform are separate: setting one leaves the other, and
+// pedBoneRotationClear gives back only the turn, pedBoneTransformClear only the transform (BONETAG 0: all of that ped's). The pose
+// code is hooked only when the first bone is set, so a plugin that never sets one leaves the game's own code as it is.
+VH_API BOOL pedBoneTransformSet(Ped ped, int boneTag, float tx, float ty, float tz, float sx, float sy, float sz);
+VH_API void pedBoneTransformClear(Ped ped, int boneTag);
 
 // ---- Spawning -------------------------------------------------------------
 // Creates an object, vehicle or ped and waits for it (a few frames): only from a script fiber, as it calls
@@ -348,7 +486,8 @@ VH_API void uiPictureRestore(uint64_t key);
 // Gives a ped one weapon, as the game's own weapon cheats do, and waits for it (a few frames): only from a script
 // fiber. weaponKey is the 32-bit joaat of the uppercase WEAPONSPEC_* name (WEAPONSPEC_PISTOL_SERVICE_DEFAULT,
 // 0x63701876, is the Duke 1922), the key HAS_PED_GOT_WEAPON and SET_CURRENT_PED_WEAPON take too. FALSE when the
-// game refused it or this build is unknown; ViceHook.log says why. Since ViceHook 0.6.0.
+// game refused it, the ped hasn't got it after the give (a key the game makes no item of; through 0.27.1 that was TRUE) or this build is unknown;
+// ViceHook.log says why. Since ViceHook 0.6.0.
 VH_API BOOL giveWeapon(Ped ped, uint32_t weaponKey);
 // Gives a ped COUNT (1 to 65535) of an inventory item, by the 32-bit joaat of its name, the same way: only from a
 // script fiber. TRUE only when the ped got it: a weapon by that key it hadn't had, or more of the item than before;
@@ -395,6 +534,79 @@ VH_API int streamFiles(uint32_t type, VhStreamFile* out, int cap);
 #define VH_WORLD_OBJECTS 2
 #define VH_WORLD_PICKUPS 3
 VH_API int worldGetAll(int kind, Entity* out, int cap);
+// How full the ped, vehicle or object pool is (VH_WORLD_PEDS, _VEHICLES, _OBJECTS): the entities in it now and how
+// many it holds, from the pool's own count (peds 130 of 600 and vehicles 306 of 700 in one run). FALSE for pickups or
+// when the pool can't be read. Any thread. Newer than 0.20.0.
+// A pool being full is not the limit a script meets first. What a script makes it owns, and in game on build 1.0.2.1
+// spawnVehicle stopped after 98 cars and spawnPed after 120 peds (the spawn then waits and fails: "not done after 300
+// frames"), the ped pool then with about 370 of 600 slots free. Letting each one go as it is made
+// (SET_VEHICLE_AS_NO_LONGER_NEEDED, SET_PED_AS_NO_LONGER_NEEDED) moved the stop: 180 cars (the vehicle pool at about
+// 655 of 700, where the game's own traffic keeps it), and 300 peds with no stop yet.
+VH_API BOOL poolCapacity(int kind, int* used, int* max);
+// What a script owns, against the limit the game stops its spawns at. The game doesn't stop a script at the pool's size but at
+// what the script owns as mission entities: on build 1.0.2.1 a script's spawnVehicle stopped after 98 vehicles and spawnPed
+// after 120 peds, however empty the pool (the call then waited and failed: "not done after 300 frames"). Letting one go
+// (SET_VEHICLE_AS_NO_LONGER_NEEDED) or deleting it takes it off the script's count. spawnVehicle and spawnPed now refuse at
+// that count at once, with a line in ViceHook.log, instead of timing out. scriptSpawnCount: how many of KIND (VH_WORLD_PEDS,
+// _VEHICLES, _OBJECTS) the calling script owns, and its limit (120 peds, 98 vehicles; 0 for objects: no stop was seen at 200).
+// scriptSpawnCounts: every script thread that owns a mission entity in the world (the game's own scripts too), how many of
+// each; returns how many (cap 0 counts) or -1 off a script. Script thread only. Newer than 0.21.1.
+typedef struct VhScriptSpawns {
+    uint32_t thread;  // the script thread's id (GET_ID_OF_THIS_THREAD's, GET_ENTITY_SCRIPT's)
+    uint32_t script;  // its script's name hash (GET_HASH_OF_THIS_SCRIPT_NAME's), 0 when the thread is gone
+    int vehicles, peds, objects;
+} VhScriptSpawns;
+VH_API BOOL scriptSpawnCount(int kind, int* count, int* limit);
+VH_API int scriptSpawnCounts(VhScriptSpawns* out, int cap);
+// Radio stations of a plugin's own. radioStationAdd makes one named NAME (UTF-8) on the radio wheel, keyed
+// joaat(lower-case ID) (its hash, returned; 0 when it can't: ViceHook.log says why), with the icon of the game's Symphony
+// FM until radioStationIcon gives it another (a UI picture's name64). While the player's radio plays it, ViceHook plays
+// the sound files in FOLDER (WAV, MP3, FLAC, WMA, M4A, AAC; by name) one after another with audioPlay; the game itself
+// plays nothing on it. radioStationTune puts the player's car radio on a station (the game's or ours; 0 gives the car
+// its own choice back); radioStationNow: the station the player's radio plays, 0 for none. A plugin's stations go when
+// it is unloaded. Script thread. Newer than 0.23.0. A station's files play only while the radio is switched on
+// (newer than 0.26.0; before that they also played with it off). radioStationNow is the selected station, on or off.
+VH_API uint32_t radioStationAdd(const char* id, const char* name, const wchar_t* folder);
+VH_API BOOL radioStationRemove(uint32_t station);
+VH_API BOOL radioStationIcon(uint32_t station, uint64_t icon);
+VH_API BOOL radioStationTune(uint32_t station);
+VH_API uint32_t radioStationNow();
+// The 8 characters of a vehicle's plate, then a NUL (OUT needs room for 9): the game's own plates read like "AH3  76Y", the
+// two blanks in the middle sitting under the plate's logo. FALSE when the vehicle has no plate object yet (made a moment
+// ago) or the build isn't known (getHookFeature("vehiclePlateGet")). Script thread. Newer than 0.20.0.
+VH_API BOOL vehiclePlateGet(Vehicle v, char* out, int cap);
+// Gives a vehicle's plate this text: 1 to 8 of A-Z, 0-9 and space (lower case is made upper, short text is padded with
+// spaces on the right; keep the 4th and 5th blank for a plate that reads clean). It works only until the game draws the
+// plate, about a second after the vehicle is made, so call it right after spawnVehicle returns: later the plate stays as
+// it was and this returns FALSE. FALSE too for text that isn't valid or a vehicle that doesn't exist. Script thread.
+// Newer than 0.20.0.
+VH_API BOOL vehiclePlateSet(Vehicle v, const char* text);
+// The update check, off unless the player says yes (ViceHook.ini [updates] check = 1). With it on, ViceHook asks GitHub's
+// releases API for its own latest release and for each plugin whose manifest names a repo (version, github and asset under
+// [plugin]), once per start and when updatesCheck is called: GET https://api.github.com/repos/OWNER/REPO/releases/latest
+// with the User-Agent "ViceHook", nothing else sent, nothing downloaded. With it off no request is made.
+// Newer than 0.20.0.
+typedef struct VhUpdate {
+    char name[64];     // "ViceHook", or a plugin's file name (MyPlugin.asi)
+    char current[24];  // the version it is now
+    char latest[24];   // GitHub's latest tag as given ("v1.2.3")
+    int newer;         // 1 when the latest is newer than the current
+    int answered;      // 1 when GitHub gave an answer for it
+    char file[128];    // the release file (a plugin's: the first that starts with its asset); "" for none
+    char sha256[65];   // that file's SHA-256, 64 hex digits, as GitHub gives it; "" when it gave none
+    char url[200];     // the release's page
+} VhUpdate;
+// 1 yes, 0 no, -1 not asked yet. A yes in ViceMenu.ini's old checkUpdates line is taken over once.
+VH_API int updatesState();
+// Records the player's answer. Call it only from the player's own choice: a yes lets ViceHook go online.
+VH_API void updatesAnswer(BOOL yes);
+// Starts a pass. FALSE when the answer isn't yes, a pass is running, or the last one was under a minute ago. ViceHook
+// also makes one pass by itself about 15 s after start when the answer is yes.
+VH_API BOOL updatesCheck();
+// 0 no pass yet, 1 running, 2 done; *requests: how many requests ViceHook has made since it started (0 while the check is off)
+VH_API int updatesStatus(int* requests);
+// What the last pass found: ViceHook first, then each plugin that names a repo, newer or not. Returns how many (cap 0 counts).
+VH_API int updatesList(VhUpdate* out, int cap);
 // Spawns a ped as spawnPed does, then puts OUTFIT (from outfitSave) on it. FALSE when either failed (*OUT is set when
 // the ped was made). Script fiber only. Since ViceHook 0.14.0.
 VH_API BOOL spawnPedOutfit(uint64_t modelKey, Vector3 pos, float heading, uint32_t outfit, Ped* out);
@@ -449,6 +661,42 @@ VH_API BOOL textLabelSet(uint32_t label, const char* text);
 VH_API void textLabelClear(uint32_t label);
 VH_API int textLabelGet(uint32_t label, char* out, int cap);
 
+// A row of the plugin's own in the game's pause menu, below Settings (up to 4 rows from all plugins). LABEL (UTF-8, 1 to
+// 127 bytes) is what the row says; when the player picks it, the game's own alert page opens with LABEL as its heading,
+// TEXT (up to 511 bytes, or null) as its body and a Back button, and FN(id, ctx) runs, on the game's UI thread: keep it
+// short. Both texts: no control characters. A row shows the next time the game reads the pause menu's layout, which it
+// does when the pause menu first opens in a run (not for every opening): add it from ViceHookOnLoad to have it from the
+// start. Its id, or 0 (ViceHook.log says why). pauseRowRemove takes it out; a plugin's rows go when it is unloaded.
+// pauseRowInfo: whether pause rows are ready, the row is in the list the game built last, has the focus, how often it was
+// picked, and whether its page is open. Newer than 0.28.0 (GetProcAddress).
+typedef void (*VhPauseRowFn)(int id, void* ctx);
+typedef struct VhPauseRowInfo {
+    int ready, inList, focused, opened, pageOpen;
+} VhPauseRowInfo;
+VH_API int pauseRowAdd(const char* label, const char* text, VhPauseRowFn fn, void* ctx);
+VH_API BOOL pauseRowRemove(int id);
+VH_API BOOL pauseRowInfo(int id, VhPauseRowInfo* out);
+
+// Texture swaps: the bytes the game reads for a piece of a texture store (data\ttdb\...\*.ttpf), swapped. A read the
+// game asks for from the store file STORE (its name, as "ttdb_vehicles.ttpf"; null for any) at file OFFSET of STOREDSIZE
+// bytes, that fills SIZE bytes, gets the SIZE bytes at BYTES instead (copied here). Those are the bytes as the game holds them once read: tiled and not compressed, as vicerpf's texture encode
+// writes them for each piece. The texture shows them from the next time the game streams it in (a model not loaded yet,
+// or loaded again). A store texture is often shared by many models (most vehicle textures are), and the swap shows on
+// every model that uses it. Returns the swap's id, or 0 when the game's storage queue couldn't be hooked (ViceHook.log says
+// why). textureSwapRemove takes one away; a plugin's swaps go when it is reloaded. Any thread; newer than 0.24.0
+// (GetProcAddress).
+VH_API int textureSwapAdd(const char* store, uint64_t offset, uint32_t storedSize, uint32_t size, const void* bytes);
+VH_API BOOL textureSwapRemove(int id);
+// The same for a whole texture from a PNG: the texture KEY (its 64-bit name, as vicerpf names store textures) of the
+// store STORE (its path in the game folder, as "data/ttdb/vehicles/ttdb_vehicles.ttpf") gets the picture in the PNG file
+// PNG (UTF-8 path, the texture's own width and height). vicerpf.exe makes the bytes (texture encode, vicerpf 0.8.0
+// or later), which takes a second or more: call it from a thread of your own or at load, not every frame. Returns an id
+// for textureSwapRemove (all the texture's pieces go together), or 0 (ViceHook.log says why). Newer than 0.24.0.
+VH_API int textureReplace(const char* store, uint64_t key, const char* png);
+// How often the game has read a swap's pieces (all of textureReplace's), or -1 when no swap has that id (removed, or
+// its plugin reloaded). Newer than 0.24.0.
+VH_API int textureSwapReads(int id);
+
 // For a launcher or loader that maps the game itself, where the module list doesn't show it: BASE is the mapped game
 // executable and SIZE its SizeOfImage (64 MB or more). Call it once, after loading ViceHook.dll and before the game's
 // first code; ViceHook then uses that image instead of looking for one. FALSE when BASE is no image of SIZE or the
@@ -463,6 +711,40 @@ VH_API uint32_t outfitSave(Ped ped);
 // game build lacks the loader ViceHook calls). The outfit stays saved.
 VH_API BOOL outfitApply(Ped ped, uint32_t outfit);
 VH_API void outfitRelease(uint32_t outfit);
+// A ped's whole look: outfitSave keeps every piece the ped wears, those no catalogue names too, and outfitApply of it
+// gives the same pieces back (seen in game, 26 of 26). pedsDressed: the peds the game dressed itself during the last
+// frame, as it makes them or streams them in, or as its scripts change them (a ped outfitApply dresses isn't counted
+// for 3 s after), into OUT (at most CAP): their count, or -1 when this build can't tell. The first call starts watching,
+// so it gives 0 until the next frame; from then on ViceHook also raises ped_dressed ({"count":N}) each frame with
+// some. Script thread. Newer than 0.22.0.
+VH_API int pedsDressed(Ped* out, int cap);
+// What a ped wears, piece by piece (newer than 0.27.1). Script thread. pedWorn lists the pieces of PED's look into OUT (at
+// most CAP) and returns how many it wears (more than CAP when OUT is short), or -1 when it can't tell: not a ped, a ped with no
+// look, or a game build ViceHook doesn't know (ViceHook.log says which). A piece is its item (the joaat of its id, what
+// giveItem and itemCount take) and its category (the slot it is worn in: hair, top, trousers and so on). pedWornRemove takes
+// one piece off by its item, pedWornRemoveCategories every piece of up to 64 categories. They are TRUE when the pieces are gone
+// from the list within a second, FALSE when the ped doesn't wear them or the game didn't take them off. They go through the
+// game's own removal, so the ped's look is rebuilt as the game does it. outfitSave, outfitApply and outfitRelease are as before.
+typedef struct VhWornPiece {
+    uint32_t item;
+    uint32_t category;
+} VhWornPiece;
+VH_API int pedWorn(Ped ped, VhWornPiece* out, int cap);
+VH_API BOOL pedWornRemove(Ped ped, uint32_t item);
+VH_API BOOL pedWornRemoveCategories(Ped ped, const uint32_t* categories, int count);
+// A ped's body controls: the named values the game shapes a body with (fat and muscle of each part, breasts, hips and so on),
+// newer than 0.28.0. Script thread. pedBody lists PED's controls into OUT (at most CAP) as an id (the joaat of the control's name)
+// and its value now, and returns how many the ped has (more than CAP when OUT is short; with CAP 0 it only counts), or -1 when it
+// can't tell: not a ped, a ped with no controls, or a game build ViceHook doesn't know (ViceHook.log says which). pedBodySet sets
+// one by its id through the game's own setter and is TRUE when the control reads back as set; FALSE when the ped has no such
+// control, the value is not a number from -10 to 10 (ViceHook's own limit), or the game didn't keep it. The game puts back a
+// control that its animation drives, so a value may not last.
+typedef struct VhBodyControl {
+    uint32_t id;
+    float value;
+} VhBodyControl;
+VH_API int pedBody(Ped ped, VhBodyControl* out, int cap);
+VH_API BOOL pedBodySet(Ped ped, uint32_t id, float value);
 // The game's time-cycle modifier (the look of a place or an effect: joaat of its name, such as "EquipmentNightVision")
 // at STRENGTH (1 is full), over the weather, until timecycleClear. From a script fiber it waits until the game has taken
 // it on (a frame or two) and is FALSE when the game has no modifier of that name; off one it is TRUE at once.
@@ -504,6 +786,18 @@ VH_API BOOL moneyAdd(int which, int64_t amount);
 VH_API int getVehicleParts(Vehicle vehicle, uint32_t* out, int cap);
 VH_API BOOL addVehiclePart(Vehicle vehicle, uint32_t part);
 VH_API BOOL removeVehiclePart(Vehicle vehicle, uint32_t part);
+// Paint by RGB, to the nearest colour the game has. This game has no custom RGB: a car's paint is a part that stands for one
+// colour of the game's palette, and a colour of your own is a palette entry of your own added through vicerpf's mod loader
+// (docs/PAINT.md). paintNearest finds, in SLOT (1 to 5: Paint 1 to Paint 5, as ViceMenu's Looks names them), the paint part
+// whose colour is nearest to RGB (0xRRGGBB) and touches nothing; vehiclePaintNearest then puts that part on VEHICLE as
+// addVehiclePart does. *PART gets the part's id, *COLOUR the colour it stands for (0xRRGGBB) and *DISTANCE how far that is from
+// RGB, as CIE76 delta E (0 is the same colour, about 2 the least an eye tells apart, 100 black against white); each may be
+// null. Slots 1 to 3 hold 250 colours each, slot 4 59 and slot 5 21 (build 1.0.2.1; the table is the game's own data, ViceHook
+// carries it). Slot 1 colours the body (seen in game 2026-12-19); what the other slots colour is not named here. FALSE for a slot
+// outside 1 to 5 (the outputs are left alone); vehiclePaintNearest is also FALSE when addVehiclePart is (the outputs are
+// set whenever a colour was found). paintNearest any thread; vehiclePaintNearest script thread only. Newer than 0.26.0.
+VH_API BOOL paintNearest(int slot, uint32_t rgb, uint32_t* part, uint32_t* colour, float* distance);
+VH_API BOOL vehiclePaintNearest(Vehicle vehicle, int slot, uint32_t rgb, uint32_t* part, uint32_t* colour, float* distance);
 
 // ---- Story ----------------------------------------------------------------
 // Runs the story cheat "playercash" (+$250,000; the carried cash stops at its cap). From a script fiber (off the script thread: FALSE). FALSE when
@@ -553,7 +847,7 @@ VH_API int getFlowActiveNodes(uint32_t* out, int cap);
 // ViceHook raises these itself, with "{}" unless said: player_spawned (a new player ped, or alive again),
 // player_died, entered_vehicle, left_vehicle, wanted_changed ({"level":N,"was":M}), mission_started and
 // mission_ended (the story flow's runner held and let go: build 1.0.2.1 only), save_started and save_done (the
-// free-roam autosave; not a save from the pause menu). ViceMenu raises menu_opened and menu_closed, and its Lua host
+// free-roam autosave; not a save from the pause menu), ped_dressed ({"count":N}, once pedsDressed has been called). ViceMenu raises menu_opened and menu_closed, and its Lua host
 // mod_loaded ({"mod":"<folder>"}) and mods_reloading. Since ViceHook 0.12.0 (GetProcAddress for older ones).
 typedef void (*VhEventHandler)(const char* name, const char* json, void* ctx);
 VH_API int eventSubscribe(HMODULE module, const char* name, VhEventHandler handler, void* ctx);
@@ -676,6 +970,38 @@ VH_API BOOL phoneAppRemove(uint32_t id);
 // How many times ViceHook has put the tile ID in the phone's list since it was added (once per phone open), -1 when
 // ID is not added. 0 after the phone was opened means the list was not as expected: the tile is not there.
 VH_API int phoneAppShown(uint32_t id);
+// The ids of the game's own tiles on the phone's home screen, as the list was last seen (the game builds it each time the
+// phone opens; tiles that plugins added with phoneAppAdd are left out): up to CAP of them into OUT, and how many there are,
+// so call it with CAP 0 to count. 0 until the phone has been opened. -1 when this build's phone isn't known or this isn't
+// the script thread (the first call starts the looking, so it needs the script thread). The ids are the joaat of names
+// such as "camera" and "settings". A reload stops the looking: call again from ScriptMain. Newer than 0.25.0.
+VH_API int phoneHomeApps(uint32_t* out, int cap);
+// The game's own tiles on the phone's home screen with their flags words, copied together so an id always has its own flags:
+// up to CAP of each into IDS and FLAGS (the order of phoneHomeApps), and how many tiles there are (call it with CAP 0 to
+// count). Bit 0, VH_PHONE_TILE_BADGE, is set when the tile carries the red notification badge (a new text, fitness or social
+// media notice); the other bits are not known. 0 and -1 as phoneHomeApps. Script thread for the first call. Newer than 0.26.0.
+#define VH_PHONE_TILE_BADGE 1
+VH_API int phoneHomeStatus(uint32_t* ids, uint32_t* flags, int cap);
+// A counter that changes each time the phone's home list is rebuilt (the phone was opened again) or one of its tiles changes (a badge came or
+// went), so a plugin can tell a new grid from the same one. 0 and up; -1 when this game build's phone isn't known or this isn't the script thread
+// for the first call (it starts the looking, as phoneHomeApps). Newer than 0.27.1.
+VH_API int phoneHomeGeneration();
+// The app id of the tile that last had focus on the phone's home screen, 0 when none has been seen (or the phone is not known).
+// It stays on that tile while the phone is in one of its apps. The first call starts the looking, as phoneHomeApps. ViceHook also
+// emits the event "phone_select" with {"focused":ID,"item":N,"home":BOOL} each time the player chooses an item of the phone
+// (ITEM_SELECTED on the CELLPHONE channel; HOME is true when the item last focused was a home tile), once the looking has started. Script thread for the first call, any thread after. Newer than 0.25.0.
+VH_API uint32_t phoneFocusedApp();
+// A screen of the plugin's own on the in-game phone. LAYER is a recorded layer (layerBegin, the drawing calls, layerEnd): it is
+// drawn on the phone's own screen while the phone is open, over what the game draws there, in the game's frame. The
+// screen is a 512 x 1024 picture: x and y of the layer run 0 to 1 across and down it, and a text size of 0.03 is 30 pixels.
+// Colours blend as anywhere else, so a box that isn't opaque lets the game's screen show through. Record the layer again
+// and the screen changes (a few ms later). LAYER 0 gives the game's own screen back. FALSE for a layer that isn't there,
+// or when the game's phone can't be drawn on here (the first call puts the hooks in, and ViceHook.log says what it
+// found). One layer at a time: the last call wins. Any thread. Newer than 0.23.0.
+VH_API BOOL phoneScreenShow(int layer);
+// Whether the phone's screen was drawn in the last moments, so whether the phone is open. FALSE until the phone has been
+// seen after the first call to this or to phoneScreenShow (that call starts the looking). Any thread. Newer than 0.23.0.
+VH_API BOOL phoneScreenOpen();
 
 // ---- Sound ----------------------------------------------------------------
 // Sound files through Windows (XAudio2), not the game's own mixer, so the game's volume settings don't change them.
@@ -728,6 +1054,16 @@ typedef void (*VhPresentFn)(const VhPresent* info, void* ctx);
 VH_API int presentRegister(VhPresentFn fn, void* ctx);
 VH_API BOOL presentUnregister(int id);
 VH_API BOOL presentSeen();
+// Saves the game's frame as a PNG at PATH (UTF-8: absolute, or relative to ViceHook's folder; it must end in .png and
+// its folder must exist; an existing file is replaced). The frame is taken when the game next presents it, so this
+// returns at once with a request id above 0, or 0 when it is refused (no swap chain ViceHook hooks, a bad path, or 8
+// requests waiting; ViceHook.log says which). OVERLAY FALSE gives the game's picture alone, as it is before ViceHook's
+// overlay and the plugins' present callbacks draw; TRUE has those in it too (in_frame drawing). Any thread. Newer than
+// 0.20.0.
+VH_API int captureScreen(const char* utf8Path, BOOL overlay);
+// 0 while the request waits, 1 once the file is written, -1 when it failed or no frame took it in 10 s (or no such id).
+// A file is complete only at 1. Any thread.
+VH_API int captureScreenState(int id);
 
 // ---- Misc -----------------------------------------------------------------
 // Everything in this part takes any thread, except setHookKey.
@@ -777,6 +1113,7 @@ VH_API void* getGameImage(size_t* size);
 // and returns 1, or 0 with the reason when this build's code differs ("unavailable: ..."), or -1 for a name that isn't
 // a field. Any thread. gameFieldGet and gameFieldSet read and write it in entity E (a vehicle or a ped, as its name
 // says); FALSE when the field is unavailable or E isn't one. A write is the raw field: the game's own checks don't run.
+// A field of the world ("weather.snow_level") belongs to no entity: E is ignored, give Entity{}.
 // Script thread (they call the game's lookups).
 VH_API void* gameFn(const char* name);
 VH_API int gameFieldInfo(const char* name, char* out, int cap);
@@ -794,6 +1131,31 @@ VH_API int inputClaim(HMODULE module, const char* owner, const int* keys, int co
 VH_API void inputRelease(int id);
 VH_API int inputConflicts(int id, char* out, int cap);
 VH_API int inputClaimsText(char* out, int cap);
+// Who has input (B30): one stack of owners for keyboard, mouse and pad, so two menus open at once don't both take a key.
+// A menu or window pushes an owner when it opens and pops it when it closes; only the owner on top gets input. While
+// there is one, ViceHook keeps from the game what the top owner's BLOCK asks (VH_BLOCK_* above, every frame, as
+// blockGameInput), and a plugin with an owner in the stack that isn't the top one gets no key presses in its keyboard
+// handler (releases still come) and reads no buttons, sticks, clicks or wheel through getPadState and getMouseState. A
+// plugin with no owner in the stack is left alone (its hotkeys still work). Ask inputOwnerIsTop before acting on input
+// when one plugin has more than one owner (a menu and its own popup). inputOwnerPush returns the owner's id (1 and up), 0
+// for no NAME (up to 100 bytes) or 64 owners already; NAME shows in ViceHook.log. inputOwnerPop takes it out wherever it
+// is in the stack: FALSE for an id that isn't there. inputOwnerTop gives the top owner's id and NAME (0 and "": the game
+// has input). A plugin's owners go when it is unloaded. Any thread. Newer than 0.20.0.
+VH_API int inputOwnerPush(HMODULE module, const char* name, uint32_t block);
+VH_API BOOL inputOwnerPop(int id);
+VH_API BOOL inputOwnerIsTop(int id);
+VH_API int inputOwnerTop(char* name, int cap);
+// Shared entity ownership (B32): a tag on an entity saying which mod made it or uses it, so cleanup tools and other menus
+// can leave other mods' entities alone, or ask first. Tagging is only saying: nothing stops anyone deleting the entity.
+// entityOwnerSet tags ENTITY with OWNER (up to 64 bytes; a second call replaces it; null or "" takes the tag off):
+// FALSE for no such entity, an owner over 64 bytes, 4096 tagged already, or "" on an untagged one. A tag stays while
+// its entity exists, also after its plugin is unloaded; tags of entities that are gone are dropped each second, so a
+// handle the game gives out again isn't still tagged. entityOwnerGet writes the owner (cut to CAP with its 0) and
+// returns its whole length, 0 for none. entitiesOwnedBy fills OUT (up to CAP) with the entities OWNER tagged (null or
+// "": every tagged one) and returns how many there are. Script thread (FALSE, 0 off it). Newer than 0.20.0.
+VH_API BOOL entityOwnerSet(Entity entity, const char* owner);
+VH_API int entityOwnerGet(Entity entity, char* out, int cap);
+VH_API int entitiesOwnedBy(const char* owner, Entity* out, int cap);
 // For a bug report, since ViceHook 0.9.0: the natives bound in this game; the layer ("larp (larp.exe; game image
 // larp-image-....dll)"); ViceHook.log's full path. The texts are UTF-8 into OUT, cut to CAP bytes; they return the
 // whole length.
@@ -833,6 +1195,18 @@ VH_API float getPluginTime(int index, float* most);
 // handler, a menu callback or a native watcher): its scripts end and its handlers, pages and hooks are gone until the
 // next reload. Since ViceHook 0.12.0.
 #define VH_PLUGIN_SWITCHED_OFF 0x20564801u
+// A plugin's manifest (B33): MyPlugin.manifest.ini beside MyPlugin.asi says what the plugin needs, so a player with an
+// older ViceHook or without a tool is told what's missing instead of the plugin failing. Its [plugin] section:
+//   min_vicehook = 0.21.0               the oldest ViceHook it runs on
+//   exports = textStyleCreate, layerDraw ViceHook exports it calls
+//   tools = vicerpf.exe                  programs it runs: found as ViceHook finds vicerpf.exe, else in the mods folder,
+//                                        beside ViceHook.dll or on PATH
+// A plugin that needs something missing isn't loaded: ViceHook.log and a notification name it and every reason, its
+// ERROR is VH_PLUGIN_NEEDS, and getPluginNeeds gives the reason ("needs ViceHook 0.22.0 or newer (this is 0.21.0); it
+// needs vicerpf.exe, which isn't here ..."), returning its whole length (0 for a plugin that loaded or failed for
+// another reason). install.bat -Doctor checks the same. Newer than 0.20.0.
+#define VH_PLUGIN_NEEDS 0x20564802u
+VH_API int getPluginNeeds(int index, char* out, int cap);
 VH_API int getPluginInfo(int index, char* name, int cap, uint32_t* error);
 
 // Since ViceHook 0.9.1 (GetProcAddress for older ones): this build, such as "0.9.1 release 1a2b3c4": the version,
@@ -840,6 +1214,13 @@ VH_API int getPluginInfo(int index, char* name, int cap, uint32_t* error);
 // "-dirty" when it had changes not committed). UTF-8 into OUT, cut to CAP bytes; returns the whole length. Any thread.
 // "release" only says how it was built: the release page's SHA-256, not this text, proves a file official.
 VH_API int getHookBuild(char* out, int cap);
+// Zips what a bug report needs into one file next to ViceHook.dll, ViceHook-support-<date>-<time>.zip, and writes its
+// path to OUTPATH (UTF-8, CAP bytes; empty when it failed). In it: info.txt (versions, layer, runner, plugins, the
+// engine patterns that resolved), mods.txt (each file under the mods folder with its size, date and file version), the
+// logs (the last 4 MB of ViceHook.log, 1 MB of each other), the crash report if there is one, and the settings files.
+// The Windows user's profile folder is written as %USERPROFILE% in them. Nothing is sent anywhere. FALSE when the zip
+// can't be written. Any thread. The console's `bundle` does the same. Newer than 0.20.0.
+VH_API BOOL supportBundle(char* outPath, int cap);
 
 // ViceHook's own keys: VH_KEY_CONSOLE (` unless changed) opens the console, VH_KEY_RELOAD (Insert unless changed)
 // reloads every plugin. Their presses never reach keyboardHandler. getHookKey: the key's virtual-key code, 0 for none,

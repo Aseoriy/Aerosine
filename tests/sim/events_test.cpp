@@ -36,7 +36,7 @@ BOOL busEmit(const char* name, const char* json) {
     gBusSeen.push_back(gBusQueue.back());
     return TRUE;
 }
-int autosaveRunning() { return gSaving; }
+int eventsAutosaveRunning() { return gSaving; }  // not autosaveRunning: ViceHook's main.h declares that one
 // The start of ViceHook's next tick: every waiting event to every handler of its name or "*".
 void busTick() {
     std::vector<std::pair<std::string, std::string>> q;
@@ -119,7 +119,7 @@ bool eventsTest(WsHarness& h) {
     simVhExports()["eventSubscribe"] = reinterpret_cast<FARPROC>(&busSubscribe);
     simVhExports()["eventUnsubscribe"] = reinterpret_cast<FARPROC>(&busUnsubscribe);
     simVhExports()["eventEmit"] = reinterpret_cast<FARPROC>(&busEmit);
-    simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&autosaveRunning);
+    simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&eventsAutosaveRunning);
     simSetHookVersion(0x000E00);  // ViceHook 0.14.0, the release
     h.attach();
     auto loggedSince = [&](const std::string& s, size_t from) { for (size_t i = from; i < h.logs->size(); ++i) if ((*h.logs)[i].find(s) != std::string::npos) return true; return false; };

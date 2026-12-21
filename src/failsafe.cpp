@@ -127,7 +127,7 @@ bool g_holdSaid = false;  // the hold was logged (a short one while the lead is 
 int g_saveStep = 0;                          // 1: a save let go with the held outfits taken out: waiting for it to be written
 uint32_t g_heldWas[2] = {0, 0};
 double g_saveLetGoAt = 0, g_waitSince = -1;
-enum : int { kNoReason, kLookOn, kBroken, kModel, kUnchecked };
+enum : int { kNoReason, kLookOn, kBroken, kModel, kUnchecked, kKeeping };
 
 const char* whoName(int w) { return w == 1 ? "Jason" : "Lucia"; }
 std::wstring path() { return util::dataDir() + L"restore_point.ini"; }
@@ -622,11 +622,33 @@ int saveReason() {
     // Kerosene can't read never keeps the saves waiting)
     if (w >= 0 && g_uncheckedSince >= 0 && util::now() - g_uncheckedSince < kUncheckedHold) return kUnchecked;
     if (wearlook::onMask()) return kLookOn;
+    // 0.14.2 (#364): a change of Kerosene's to their clothes not written for the save yet (Keep Changes in Save): the
+    // save waits for it (bounded: the wardrobe lets a write go after 90 s, and drops it in a mission)
+    if (w >= 0 && wardrobe::saveWritePending(w)) return kKeeping;
     return kNoReason;
 }
 const char* reasonText(int r) {
     return r == kModel ? "you're not Jason or Lucia" : r == kBroken ? "the lead you play has no head or body"
-         : r == kUnchecked ? "the lead you play is checked after a change" : "a look of Wear Their Look is on";
+         : r == kUnchecked ? "the lead you play is checked after a change"
+         : r == kKeeping ? "a change to the lead's clothes is written for the save" : "a look of Wear Their Look is on";
+}
+// 0.14.2 (#364): when the game is seen saving, into Kerosene\keep_changes.log with Keep Changes in Save's steps, so a
+// report shows whether a save went by while a change waited (ViceHook.log starts afresh at each start).
+void saveSeenTick(double now) {
+    static double next = 0;
+    static int was = 0;
+    if (now < next) return;
+    next = now + 0.25;
+    if (!g_runningFn) saveApi(now);
+    if (!g_runningFn) return;
+    const int running = g_runningFn();
+    if (running == 1 && was != 1) {
+        const int w = game::lead();
+        wardrobe::keepLog("the game is saving (%s's changes %s)", w == 1 ? "Jason" : w == 0 ? "Lucia" : "no lead",
+                          w >= 0 && wardrobe::saveWritePending(w) ? "NOT written yet" : "written or none");
+    }
+    if (running != 1 && was == 1) wardrobe::keepLog("the game's save is done");
+    was = running;
 }
 void saveGuardTick(double now) {
     if (g_cantHold) return;
@@ -672,6 +694,10 @@ void saveGuardTick(double now) {
         g_waitSince = now;
         util::log("failsafe: a save of the game's waits (%s, 0x%X)", reasonText(why), waiting);
     }
+    if (why == kKeeping) {  // 0.14.2 (#364): the noted change written first; the save goes ahead once it's done
+        wardrobe::writeForSave();
+        return;
+    }
     if (why == kLookOn && !jobs::busy() && !g_restoring && weatherfix::missionNow() != 1) {
         // The look stays on you; the outfits the game made for it come out of what the save holds while it's written.
         for (int i = 0; i < 2; ++i) {
@@ -691,7 +717,7 @@ void saveGuardTick(double now) {
         util::log("failsafe: the save goes ahead, with Jason and Lucia as themselves in it");
         return;
     }
-    if (!g_saidWait && now - g_waitSince > 60.0) {
+    if (!g_saidWait && now - g_waitSince > 60.0 && why != kKeeping) {
         g_saidWait = true;
         util::notify("%s", i18n::tr(why == kModel ? "The game's autosave waits until you're Jason or Lucia again (a save made as someone else loads "
                                                     "wrong). To save anyway: Restore Character (Failsafe) > Hold Saves While a Model"
@@ -719,6 +745,7 @@ void tick(double now) {
     load();
     autoTick(now);       // 0.13.1: Repair Automatically
     saveGuardTick(now);  // 0.13.1: the game's saves wait while the lead you play isn't themselves
+    saveSeenTick(now);   // 0.14.2 (#364)
     if ((g_taken[0] || g_changed[0]) && (g_taken[1] || g_changed[1])) return;  // both kept: nothing more this session
     if (now < g_next) return;
     load();

@@ -1,11 +1,27 @@
 # Aerosine changelog
 
 Aerosine is a fork of [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT) by ACDevkit and the Kerosene contributors.
-Aerosine has its own versions from 1.0.0-alpha; the entries from 0.13.5-alpha down are Kerosene's own, kept as they were
+Aerosine has its own versions from 1.0.0-alpha; the entries from 0.14.2-alpha down are Kerosene's own, kept as they were
 (Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old names).
 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
+
+## 1.0.1-alpha (2026-12-21)
+
+**Aerosine on Kerosene 0.14.2-alpha: Korean and Italian, pictures of animals, weapons, items and props, clothes kept
+after a load, every quick press caught and a Mod Shop that keeps the wheels on, with ViceHook 0.28.1.**
+
+### Added
+
+- **Kerosene 0.14.1 and 0.14.2**: everything in the two Kerosene entries below, Aerosine's own pages kept as they were.
+- **Korean and Italian**: Settings > Language, with the rest of the menu filled in for every language.
+- **Pictures of animals, weapons, items and props**, and the car you highlight in ScooterBros.
+
+### Changed
+
+- **ViceHook 0.28.1**: the release zips carry the ViceHook.dll this build needs.
+- **Aerosine's name in the new texts**: Picture Previews, Add All to Wardrobe and Back to Stock say Aerosine.
 
 ## 1.0.0-alpha (2026-12-20)
 
@@ -27,6 +43,326 @@ Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-b
 - **Release zips named Aerosine**: Aerosine-<version>-larp.zip, -victory-darner.zip and -SHA256SUMS.txt.
 - **Kerosene's licence and credit kept**: licenses\Kerosene-LICENSE.txt beside Aerosine's own.
 - **install.bat moves a Kerosene.asi out**: in the same mods folder both would open on F4 and run twice.
+
+## 0.14.2-alpha (2026-12-21)
+
+**Korean, and the whole menu in every language; pictures of animals, weapons, items and props, and of the car you
+pick in ScooterBros; clothes that stay after a load; a menu that catches every quick press; a Mod Shop that keeps the
+wheels on; Fill and Infinite Consumables, Add All to Wardrobe and Lucia's chapter 2 hair; and Clear Wanted Level and
+loadouts no longer freeze the game.**
+
+<!-- highlights: Korean, and every menu text in all eleven languages (bscyn, fraustiz, bugycugy, akarakalp, codeApe-7) | Pictures of animals, weapons, items and props beside the menu (afkarxyz, #151) | ScooterBros shows the vehicle you highlight (Daniel210191, #257) | Clothes you put on stay after loading a save: Keep Changes in Save (#364, EgoHeroic) | The menu no longer misses quick presses (#335, xrnrvn, SanderH89) | Mod Shop: Random Look keeps the wheels on and Back to Stock undoes it (#363, Vektor010) | Mod Shop: Rims lists the game's rim styles (#146, Eisbrecher17) | Fill Consumables and Infinite Consumables (Gamen0ut, #236) | Add All to Wardrobe (ReSerendipity, #223) | Lucia's chapter 2 hair in Hairstyles (D-E-N-U, #350) | Clear Wanted Level and Clear Heat no longer freeze the menu for up to a minute (#368, Vektor010) | Loadouts no longer freeze the game for 2 seconds (#345, zw19881023-ops) | Lock Wanted Level holds the chase (PhialsBasement, #348) | Super Punch no longer throws someone you just walk up to (codeApe-7, #355) | Vehicle pictures show where they stayed empty (arnaudaprahamian, #371) -->
+
+Fourteen pull requests from twelve people are in this release: Korean from [bscyn](https://github.com/bscyn), French
+from [fraustiz](https://github.com/fraustiz), Turkish from [bugycugy](https://github.com/bugycugy) and
+[akarakalp](https://github.com/akarakalp), Chinese and Super Punch's fix from [codeApe-7](https://github.com/codeApe-7),
+ScooterBros' pictures from [Daniel210191](https://github.com/Daniel210191), pictures of animals, weapons, items and
+props from [afkarxyz](https://github.com/afkarxyz), Fill and Infinite Consumables from
+[Gamen0ut](https://github.com/Gamen0ut), Add All to Wardrobe from [ReSerendipity](https://github.com/ReSerendipity),
+Lucia's chapter 2 hair from [D-E-N-U](https://github.com/D-E-N-U), Lock Wanted Level from
+[PhialsBasement](https://github.com/PhialsBasement) and the vehicle pictures' fix from
+[arnaudaprahamian](https://github.com/arnaudaprahamian). Thanks also to everyone whose reports and logs found the bugs
+fixed here (named with each fix), above all [Vektor010](https://github.com/Vektor010),
+[zw19881023-ops](https://github.com/zw19881023-ops), [xrnrvn](https://github.com/xrnrvn) and
+[SanderH89](https://github.com/SanderH89). Thank you all (the list is at the end).
+
+Issues fixed: [#364](https://github.com/ACDevkit/Kerosene/issues/364) (its saves part),
+[#368](https://github.com/ACDevkit/Kerosene/issues/368), [#345](https://github.com/ACDevkit/Kerosene/issues/345),
+[#308](https://github.com/ACDevkit/Kerosene/issues/308), [#327](https://github.com/ACDevkit/Kerosene/issues/327),
+[#363](https://github.com/ACDevkit/Kerosene/issues/363), [#146](https://github.com/ACDevkit/Kerosene/issues/146),
+[#335](https://github.com/ACDevkit/Kerosene/issues/335), [#215](https://github.com/ACDevkit/Kerosene/issues/215) and
+[#359](https://github.com/ACDevkit/Kerosene/issues/359) (the installers say so).
+
+### Added
+
+- **Korean** (bscyn, #360; Settings > Language > 한국어): every menu text and category, and the game's own Korean names
+  for items, weapons and wardrobe pieces. Shown in game on the pull request.
+- **Every menu text in every language**: French (fraustiz, #370: 1,755 texts), Turkish (bugycugy, #352: 5,588 texts
+  and names; akarakalp, #199 and #164: 0.12.0's texts and a wording review), Chinese (codeApe-7,
+  #259: 1,083 texts and names; #309 by LexingtonCV2-hub asked for the same rows). The about 13,900 texts still in
+  English in the ten languages were translated by Claude (AI) with each file's own terms, and are marked so in each
+  file: corrections welcome ([docs/TRANSLATING.md](docs/TRANSLATING.md)). Italian and Korean also get the game's own
+  names for items, weapons and wardrobe pieces (4,564 and 6,216). People's and places' names stay in English.
+- **Pictures of animals, weapons, items and props** (afkarxyz, #151; Settings > Appearance > Picture Previews): the
+  vehicles' card for 269 animals (Model Changer, Ped Spawner), 113 weapons and the 130 unique variants by their gun
+  (Give Weapons), 40 items (Item Spawner) and 12 Spooner props, from the game's own picture file. The inventory icons
+  are fitted, not stretched; a row the game has no picture for shows no card. **Works in game**.
+- **ScooterBros shows the vehicle you highlight** (Daniel210191, #257; Settings > Appearance > ScooterBros Preview, on
+  by default): the car's picture on the left of the phone app while you browse and on its request screen. **Works in
+  game**.
+- **Rims lists the game's rim styles** (Eisbrecher17, #146; Vehicle > Wheels & Tires > Rims): the 475 named rims that
+  suit your car. The old Rims page was the wheel's own slot ("Wheel 38"), now called Wheels. **Works in game**.
+- **Fill Consumables and Infinite Consumables** (Gamen0ut, #236; asked for in #215 by gabbeaudin017; Player > Health &
+  Abilities): Zombix, Adrenaline, cigarettes, cigars and vapes topped up to the most you can carry, or put back as
+  you use them (up to the most you've had since switching it on). Jason or Lucia only. **Works in game**.
+- **Add All to Wardrobe** (ReSerendipity, #223; Wardrobe, EXP): every catalog piece the character doesn't own goes
+  into their wardrobe, 25 at a time, in about a minute (`Kerosene\addall.txt`). It can't be undone, so it asks for a
+  second press. **Works in game**.
+- **Lucia's chapter 2 hair in Hairstyles** (D-E-N-U, #350; asked for in #327 by TheCuteMargaret): the hairstyle the
+  game takes away after chapter 2. **Works in game**.
+
+### Fixed
+
+- **Clothes you put on with Kerosene stay after loading a save** (#364, EgoHeroic, crimzind; Wardrobe > Keep Changes
+  in Save, on by default): each change is written into the outfit the game keeps for the save a few seconds after
+  your last one. Not during a mission. **Works in game**.
+- **The menu no longer misses quick presses** (#335, xrnrvn, SanderH89): on PCs where the game's scripts run 12 to 40
+  times a second, a quick tap could fall between two of ViceHook's key reads ("press twice"). Every press of the
+  menu's keys now gets through, keyboard and Xbox pads. **Works in game**.
+- **The Mod Shop's Random Look keeps the wheels on, and Back to Stock undoes it** (#363, Vektor010): Random Look no
+  longer picks the wheel's own part, parts no longer pile up (two tire sets, a lift kit on a lift kit) when you press
+  quickly, and Back to Stock puts the car's whole factory part list back. **Works in game**.
+- **Clear Wanted Level and Clear Heat no longer freeze the menu for up to a minute** (#368, Vektor010), and the game
+  no longer grows by gigabytes while Kerosene looks for the heat. **Works in game**.
+- **Loadouts no longer freeze the game for 2 seconds** (#345, zw19881023-ops). **Works in game**.
+- **Lock Wanted Level holds the chase** (PhialsBasement, #348): the police can't be lost and the stars can't climb
+  while it's on; it used to restart the chase every time the stars moved. **Works in game**.
+- **Super Punch no longer throws someone you just walk up to** (codeApe-7, #355): it needs a real punch or kick now.
+  **Works in game**.
+- **Vehicle pictures show on installs where every card stayed empty** (arnaudaprahamian, #371; reported in #308 by
+  zw19881023-ops): Kerosene could open a pack's small patch layer of the picture file instead of the game's own.
+  **Works in game** (the author's).
+
+### Changed
+
+- **ViceHook 0.28.1 in the zips** (was 0.27.0), ViceHook's official release: its fixes for a crash right after it
+  loads on Vodka and larp under Wine (0.27.1, ViceHook's #87), for other mods' hooks failing next to it (#93), a black
+  screen at save load under Wine on macOS (#89) and the installer next to VISE. Releases now stop if a newer ViceHook
+  is out, so every zip ships the newest.
+- **The installers warn about the Americas Launcher** (#359, Runixzan; #286, tanzilrafin6-crypto): Kerosene doesn't
+  load when the game is started from it; use Vodka's own launcher. INSTALL-larp.txt also says how to switch Kerosene
+  off under Vodka, whose Mods page can't (#265, yace0).
+- **Clear Wanted Level says the stars are gone at once**, and "Heat cleared" when the heat is found a moment later;
+  a second press while the stars are still held does nothing (#368).
+- **Lock Wanted Level on no stars keeps them at 0**, and Clear Wanted Level releases the lock so the clear sticks
+  (#348).
+- **Hairstyles the wardrobe won't take go straight onto the live look**, with no flicker, and pressing a piece again
+  while it's going on does nothing (#350).
+- **Mod Shop part names read as the game shows them** ("00s Classic Six Rims"), and the Inflatable Flamingo has its
+  picture (#151; 279 of 327 vehicles).
+- **The picture options sit together** in Settings > Appearance: Picture Previews, then ScooterBros Preview (#257).
+
+### Known limits
+
+- **#364's other two reports are still open**: Favorites not putting a clothing piece on until its category has been
+  opened once, and a saved outfit coming back without a mesh top (crimzind). Neither has a log yet.
+- **Some NPC clothes come out dark grey** (#306, ChanLizzz, Deptrai154): an NPC piece's colour is in tags Kerosene
+  doesn't put on yet. Needs research in game.
+- **Pictures for the Mod Shop's parts, the wardrobe and paint aren't in yet** (#151), nor in the Spooner's free-camera
+  browser.
+- **Add All to Wardrobe keeps Kerosene's other jobs waiting for about a minute** (#223), and what it adds stays in the
+  save.
+- **The menu still moves once per frame of the game's scripts** (#335): on a slow PC a press can take up to about 70 ms
+  to show. The layer's SDL pads and PlayStation pads read over HID are still read once a frame.
+- **Back to Stock knows a car from Kerosene's first change to it this session** (#363).
+- **A change made during a mission isn't kept in the save**, and the look can blink once a few seconds after a change
+  (#364).
+- **ScooterBros' card needs game build 1.0.2.1**, and shows the model's picture, not your car's own paint and parts.
+
+### Developer notes
+
+- **Translations**: each pull request three-way merged against its merge base (about 900 keys English no longer has
+  skipped); the Claude pass ran one job per language with that file's short labels as its glossary, and every line was
+  checked (placeholders, key, no new identifiers) before it went in. HUD labels much longer than the English, Polish's
+  compass, the key list "R / F" and the lone "s" stay English. Italian and Korean game names come from GTA VI
+  1.0.2.1's text tables through the `tools/re` generators, added key by key.
+- **Pictures** (`vpreview.cpp`, `picture_keys.h` from #151 as it is): the cache keeps vehicles by name and the new kinds
+  by texture key, so the vehicle and ScooterBros paths are unchanged; the store is looked for again in the worker loop.
+  #151's store finder is superseded by #371; its other icon tables are still to come. `tests/picture_keys_test.cpp`
+  decodes all 434 pictures from the game's store.
+- **Menu input** (`ui.cpp`, `tap_rescue.h`, #335): the game window's key messages (through the text-box guard of #202
+  and #332) and an XInput reading every 4 ms
+  (`XInputGetStateEx`, which ViceHook's hook doesn't filter) catch taps between two of ViceHook's once-a-frame reads; a
+  press ViceHook did give is never added twice (`tests/tap_rescue_test.cpp`).
+- **Mod Shop** (`vehshop.cpp`, `vehshop_stock.h`, `rim_styles.inc`, #363, #146): parts go on and off through ViceHook's
+  `addVehiclePart` / `removeVehiclePart`, which swap the part in its slot; Back to Stock puts back the part list kept at
+  the first change (`tests/vehshop_stock_test.cpp`). Eisbrecher17's reworked vehshop.cpp on #146 gave the rim slot
+  and list.
+- **Heat** (`heat.cpp`, `heat_scan.h`, #368): the search runs on a thread of its own, reads only memory the game uses
+  and looks first where the last heat was; Clear Wanted Level's star hold is a UI-fiber state machine, no job.
+- **Loadouts** (#345): the gun is read once per loadout, and which character you are is remembered.
+- **Keep Changes in Save** (`wardrobe.cpp`, `failsafe.cpp`, #364): `keepInSave` (#159's calls) a few seconds after the
+  last change,
+  watched and written again when the game re-dresses the character, with the game's saves held until it's done;
+  every step in `Kerosene\keep_changes.log`.
+- **Ported by hand with changes**: #348 (Clear Wanted Level releases the lock), #350 (live hair, no rebuild), #257 (My
+  Vehicles' local renders, which ran `node.exe` and `openrage-cli.exe`, left out), #236 (the game's item count, Jason
+  or Lucia only, no endless retry) and #223 (a yield while it sorts, no other gender's or cut pieces). #355 (on #227's
+  Super Punch) and
+  #371 went in as they are.
+- **Installers**: a path in `\AmericasLauncher\` is warned about before installing.
+- **Malware Guard** (`.github/workflows/malware-guard.yml`): fake "paste this into PowerShell" fixes are removed and
+  suspicious file-host links hidden as spam, on issues, pull requests and comments from non-collaborators.
+- **Tests**: every new standalone test passes with MSVC `/W4 /WX`; all but `heat_scan_test` (it needs Windows'
+  memory calls) are in `tests/sim/run_sim.sh`. The Linux simulator wasn't run.
+
+### Pull requests in this release
+
+- [#360](https://github.com/ACDevkit/Kerosene/pull/360), [bscyn](https://github.com/bscyn): Korean. Thank you!
+- [#370](https://github.com/ACDevkit/Kerosene/pull/370), [fraustiz](https://github.com/fraustiz): the French texts
+  that had none. Thank you!
+- [#352](https://github.com/ACDevkit/Kerosene/pull/352), [bugycugy](https://github.com/bugycugy): the rest of Turkish.
+  Thank you!
+- [#199](https://github.com/ACDevkit/Kerosene/pull/199) and [#164](https://github.com/ACDevkit/Kerosene/pull/164),
+  [akarakalp](https://github.com/akarakalp): Turkish for 0.12.0, and its wording review. Thank you!
+- [#259](https://github.com/ACDevkit/Kerosene/pull/259), [codeApe-7](https://github.com/codeApe-7): Chinese for
+  0.13.0. Thank you!
+- [#151](https://github.com/ACDevkit/Kerosene/pull/151), [afkarxyz](https://github.com/afkarxyz): pictures of
+  animals, weapons, items and props, and the Inflatable Flamingo's (the Mod Shop and wardrobe icons to follow). Thank
+  you!
+- [#257](https://github.com/ACDevkit/Kerosene/pull/257), [Daniel210191](https://github.com/Daniel210191): ScooterBros'
+  vehicle pictures. Thank you!
+- [#236](https://github.com/ACDevkit/Kerosene/pull/236), [Gamen0ut](https://github.com/Gamen0ut): Fill Consumables and
+  Infinite Consumables (#215). Thank you!
+- [#223](https://github.com/ACDevkit/Kerosene/pull/223), [ReSerendipity](https://github.com/ReSerendipity): Add All to
+  Wardrobe. Thank you!
+- [#350](https://github.com/ACDevkit/Kerosene/pull/350), [D-E-N-U](https://github.com/D-E-N-U): Lucia's chapter 2
+  hair in Hairstyles (#327). Thank you!
+- [#348](https://github.com/ACDevkit/Kerosene/pull/348), [PhialsBasement](https://github.com/PhialsBasement): Lock
+  Wanted Level holds the chase instead of clearing and raising it. Thank you!
+- [#355](https://github.com/ACDevkit/Kerosene/pull/355), [codeApe-7](https://github.com/codeApe-7): Super Punch only
+  on a real melee hit. Thank you!
+- [#371](https://github.com/ACDevkit/Kerosene/pull/371), [arnaudaprahamian](https://github.com/arnaudaprahamian):
+  Vehicle pictures from the game's own store, not a pack's patch layer. Thank you!
+
+## 0.14.1-alpha (2026-12-20)
+
+**Wardrobe Anywhere, Freeze Time In Menu and Italian; Auto Repair no longer makes the car twitch; Indestructible that
+really turns off; a Spooner that works on Vodka, drops what you let go of and shows its keys in a short guide; and a
+round of fixes for traffic, typing, weapons and saved outfits.**
+
+<!-- highlights: Wardrobe Anywhere: the game's own wardrobe wherever you are (Solilord, #206) | Freeze Time In Menu (Holacarlely, #336) | Italian (MarcoDo, #204) | Auto Repair no longer makes everyone in the car twitch (Maksim1235678901, #256) | Indestructible keeps bumpers on (Daniel210191, #318) and really turns off (#275) | Engine Power's Stock is stock again (Daniel210191, #320) | Traffic Density None keeps your ScooterBros delivery and gives traffic back afterwards (Daniel210191, #292, #321) | Spooner: the mouse works on Vodka and what you let go of falls (Maksim1235678901, #293, #294) | Spooner's keys in a short guide, and Hide HUD | Typing in a text box can't lock your controls (#332) | Weapons give on Lucia again (#338) | Saved outfits with Extra Pieces come back after a restart (#317) -->
+
+Fifteen pull requests from eight people are in this release: Wardrobe Anywhere from
+[Solilord](https://github.com/Solilord), Auto Repair, bookmarks and the Spooner fixes from
+[Maksim1235678901](https://github.com/Maksim1235678901), Indestructible, Engine Power and the traffic fixes from
+[Daniel210191](https://github.com/Daniel210191), Freeze Time In Menu and the missing texts from
+[Holacarlely](https://github.com/Holacarlely), Italian from [MarcoDo](https://github.com/MarcoDo), notifications on
+ultrawide screens from [Paladin173](https://github.com/Paladin173), a theme colour from
+[artinMirzay](https://github.com/artinMirzay) and research notes from [DarthPotato](https://github.com/DarthPotato).
+Thanks also to everyone who reported the bugs fixed here (named with each fix). Thank you all (the list is at the end).
+
+### Added
+
+- **Wardrobe Anywhere** (Solilord, #206; Wardrobe, EXP): the game's own wardrobe, outfits and trunk storage included,
+  wherever you are as Jason or Lucia in free roam. **Works in game** (both characters, away from a safehouse).
+- **Freeze Time In Menu** (Holacarlely, #336; World > Time & Weather): slow the game down to almost a stop (0.01x to
+  1.0x) while the menu is open; your Game Speed comes back when it closes.
+- **Italian** (MarcoDo, #204; Settings > Language > Italiano). What isn't translated yet shows in English.
+- **Spooner: Hide HUD** (H): hides everything Spooner Mode draws for a clean view or a screenshot; H brings it back.
+  **Spooner > Controls Panel** turns the key guide off for good.
+- **Themes can colour the selected row's arrow** (artinMirzay, #228): `selected_arrow`, also in Theme Studio.
+- **96 more texts in English and Chinese** (Holacarlely, #337), and Wear Their Clothes in Chinese (#336).
+
+### Fixed
+
+- **Auto Repair no longer makes everyone in the car twitch** (Maksim1235678901, #256; reported in #245 by
+  RichieWeed420 and #266 by ruoyuhan93-wq and weishen1121): it repaired healthy cars twice a second, which also made
+  the phone flicker. Now only real damage is repaired. **Works in game**.
+- **Indestructible keeps bumpers and other parts on** (Daniel210191, #318). **Works in game**.
+- **Indestructible really turns off** (#275, manyuedefuyun): switched off on foot or after changing cars, the car stayed
+  indestructible for good, so "destroy the vehicle" missions couldn't be finished. **Works in game**.
+- **Engine Power's Stock is stock again** (Daniel210191, #320): x1 left the car at 2x, and each step was too strong. A
+  boost now also comes off the car you leave.
+- **Traffic Density None keeps your ScooterBros delivery** (Daniel210191, #292): a car you ordered no longer vanishes
+  as you walk up to it. **Works in game**.
+- **Traffic comes back after Traffic Density None** (Daniel210191, #321): the roads stayed empty until a restart.
+- **Spooner: left-click select and drag work on Vodka** (Maksim1235678901, #293). **Works in game**.
+- **Spooner: what you let go of falls and lands** (Maksim1235678901, #294): a car, ped or prop freed in the air hung
+  there; props spawned unfrozen fall too, freed objects land instead of dropping through the map, and anything you
+  placed can be picked even without a collision shape. **Works in game**.
+- **Force Field leaves the car you just got out of alone** (#272, GuitarFreak027), and so do the other Sandbox toys.
+  **Works in game**.
+- **Typing in a text box can't lock your keyboard and pad** (#332, XIYBHK): after Search the game could stay without
+  input until a restart. **Works in game**.
+- **Weapons that wouldn't give on Lucia give again** (#338, Paradox101): leftover records in her weapon locker made the
+  game refuse Sticky Bombs, Molotovs and Flashbangs. If your loadouts said "The game didn't take" (#297), try again.
+  **Works in game**.
+- **Saved outfits with Extra Pieces come back after a restart** (#317, Kaidan-29; the same cause found by Syarx in
+  #289), keep each piece's style, and swap pieces instead of piling them up. **Works in game**.
+- **Bookmarks: Delete asks again on each one, and names starting with # load** (Maksim1235678901, #205).
+- **Notifications are the right size on ultrawide screens** (Paladin173, #334). **Works in game** (an ultrawide).
+
+### Changed
+
+- **ViceHook 0.27.0 in the zips** (was 0.20.0): ViceHook's newest release, with ViceHook's own fix for a crash at
+  start under Vodka that 0.25.0 to 0.27.0 have. It no longer stays off beside a mod that detours game natives, such as
+  bbc-mods (asked about in #247), reads the game's peds and objects again under Vodka 0.8.1, and fixes a crash when
+  switching the car radio after a radio mod.
+- **Spooner Mode's keys in a short guide**: the long line across the bottom is gone; a small card in your theme shows
+  only what you can do now, and the top left says which key opens the object browser.
+- **Turn Everything Off, Reset and Unload Kerosene switch vehicle options off too** (#266): Indestructible, Auto
+  Repair, Engine Power and Top Speed Boost.
+- **Indestructible protects one car at a time**: the one you're in, kept while you step out.
+
+### Known limits
+
+- **An APC's turret added by a preset doesn't respond** (#263): a separate bug, still open.
+- **Spooner can't pick up pieces built into the map**: they aren't separate objects to the game. One that won't fall
+  is named.
+- Some NPC pieces show nothing on Jason or Lucia whatever is done (Swimming Underwear 2 style 4 on Jason).
+
+### Developer notes
+
+- **Vehicles** (`vehicles.cpp`): `damaged()` compares health on the getters' 0-to-1 scale (#256); `protect` and
+  `g_guarded` keep the one car Indestructible protects, given back by `unguard` (toggle, tick, `vehicles::reset`,
+  ViceHook's unload handler); #320's `PerformanceOverrides` joined `vehicles::reset()`.
+- **Spooner** (`spooner.cpp`): #294's release (`restoreAfterGrab`, `setSpoonerFrozen`, `checkRelease`); objects are
+  made with the create call's dynamic flag (`vspawn::object`'s cell 6, where GTA V's CREATE_OBJECT has "dynamic"),
+  given collision and load-collision on release; `rayBox` picks what the game's line misses; the key guide
+  (`guideRows`, `drawPanel`, `keyChip`) and `aHide` / `spooner_show_panel`.
+- **Input** (`ui.cpp`, #332): the linger after a text box keeps only keyboard keys and ends after 2 s.
+- **Weapons** (`weapons.cpp`, #338): `clearGhosts` removes a weapon-locker record that isn't on you, by its GUID, after
+  a failed give.
+- **Traffic** (`world.cpp`): `keepForClear` spares population type 8 in the Density None sweep (#292);
+  `suppressTraffic` gives the ambient vehicle range back once, also after a hot reload (`state.ini`, #321).
+- **Wardrobe Anywhere** (`native_wardrobe.cpp`, #206): MSVC-only, with a stub for the Linux simulator; 1.0.2.1 only.
+- **Notifications** (`toast_layout.h`, #334): widths scaled against 16:9 on wider screens; the Spooner guide too.
+- **ViceHook 0.27.0**: upstream's v0.27.0 merged into `ACDevkit/vicehook` `larp-support` (76e7c93), with one commit
+  of upstream's `main` picked on top, 8459188 (upstream #87): from 0.25.0 the natives scan kept the first image file it
+  mapped, under Vodka `vodka.exe`, and read the game's offsets in it, a crash at start (tested here with 0.26.0). Drop
+  the pick at the next upstream release. `sdk\vicehook` refreshed by `update_vicehook.cmd source` (58 new exports
+  since 0.20.0, none removed or changed). Its `radio.cpp` lacks `<intrin.h>` for MSVC 14.38, so
+  `update_vicehook.ps1` builds ViceHook with `/FIintrin.h` (MSVC's `CL` variable), leaving ViceHook's source as
+  upstream's.
+- **Locales**: #337 and #336 kept side by side; two log-only entries dropped; Italian added to `kLanguages`.
+- Checked: `build.bat` with no warnings after each change, `tools/validate_locales.py`, and the changed code compiled
+  on its own with MSVC where the simulator couldn't run (no Linux toolchain here). Research notes from DarthPotato
+  (#340) are in `research/temperament`, `research/photos` and `research/streets`.
+
+### Pull requests in this release
+
+- [#206](https://github.com/ACDevkit/Kerosene/pull/206), [Solilord](https://github.com/Solilord): Wardrobe Anywhere.
+  Thank you!
+- [#256](https://github.com/ACDevkit/Kerosene/pull/256), [Maksim1235678901](https://github.com/Maksim1235678901): Auto
+  Repair on the game's health scale. Thank you!
+- [#293](https://github.com/ACDevkit/Kerosene/pull/293), [Maksim1235678901](https://github.com/Maksim1235678901):
+  Spooner's left-click drag on Vodka. Thank you!
+- [#294](https://github.com/ACDevkit/Kerosene/pull/294), [Maksim1235678901](https://github.com/Maksim1235678901):
+  Spooner physics after a drag or unfreeze. Thank you!
+- [#205](https://github.com/ACDevkit/Kerosene/pull/205), [Maksim1235678901](https://github.com/Maksim1235678901):
+  Bookmarks' delete and names starting with #. Thank you!
+- [#318](https://github.com/ACDevkit/Kerosene/pull/318), [Daniel210191](https://github.com/Daniel210191): Indestructible
+  keeps parts on. Thank you!
+- [#320](https://github.com/ACDevkit/Kerosene/pull/320), [Daniel210191](https://github.com/Daniel210191): Engine Power
+  and Top Speed Boost. Thank you!
+- [#292](https://github.com/ACDevkit/Kerosene/pull/292), [Daniel210191](https://github.com/Daniel210191): ScooterBros
+  deliveries with Density None. Thank you!
+- [#321](https://github.com/ACDevkit/Kerosene/pull/321), [Daniel210191](https://github.com/Daniel210191): Traffic after
+  Density None. Thank you!
+- [#336](https://github.com/ACDevkit/Kerosene/pull/336), [Holacarlely](https://github.com/Holacarlely): Freeze Time In
+  Menu. Thank you!
+- [#337](https://github.com/ACDevkit/Kerosene/pull/337), [Holacarlely](https://github.com/Holacarlely): 96 missing
+  texts. Thank you!
+- [#204](https://github.com/ACDevkit/Kerosene/pull/204), [MarcoDo](https://github.com/MarcoDo): Italian. Thank you!
+- [#334](https://github.com/ACDevkit/Kerosene/pull/334), [Paladin173](https://github.com/Paladin173): Notifications on
+  ultrawide screens. Thank you!
+- [#228](https://github.com/ACDevkit/Kerosene/pull/228), [artinMirzay](https://github.com/artinMirzay): The
+  `selected_arrow` theme colour. Thank you!
+- [#340](https://github.com/ACDevkit/Kerosene/pull/340), [DarthPotato](https://github.com/DarthPotato): Research notes.
+  Thank you!
+- [#289](https://github.com/ACDevkit/Kerosene/pull/289), [Syarx](https://github.com/Syarx): Saved outfits' Extra
+  Pieces after a restart (not merged: 0.14.1 fixes the same cause its own way). Thank you!
 
 ## 0.14.0-alpha (2026-12-19)
 

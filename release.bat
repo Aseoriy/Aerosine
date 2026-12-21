@@ -77,6 +77,12 @@ powershell -NoProfile -Command "$ok = $true; $k = (Get-Item -LiteralPath $env:KA
 echo Version info: Aerosine %VER% on Aerosine.asi (description, publisher, copyright), ViceHook's on ViceHook.dll and its loader.
 echo  (Explorer's Properties ^> Details shows it for .dll and .exe files only, never for an .asi: rename a copy to .dll to see it.)
 
+rem ---- 2c. The newest ViceHook (0.14.2) ---------------------------------------------------------------------------
+rem The zips ship the newest official ViceHook release: tools\check_vicehook_latest.ps1 stops here when GitHub has a
+rem newer one than build\ViceHook.dll (update_vicehook.cmd brings it in) or when the DLL, its loader and sdk\vicehook\VERSION
+rem disagree. Offline it only says so; KEROSENE_VICEHOOK_PIN=1 ships an older ViceHook on purpose.
+powershell -NoProfile -File "%~dp0tools\check_vicehook_latest.ps1" -Dll "%VICEHOOK_DLL%" -Loader "%VICEHOOK_LOADER%" || goto fail
+
 rem SDL 3 for the larp zip (sdl3\SDL3.dll): install.bat puts it into larp's bin only when there is none (tools\get_sdl3.cmd).
 call "%~dp0tools\get_sdl3.cmd" || goto fail
 

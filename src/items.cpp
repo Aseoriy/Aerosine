@@ -453,6 +453,8 @@ std::string detail(uint32_t h) {
     if (!it) return std::string();
     return it->group ? catName(it->cat) + ", " + groupName(it->group) : catName(it->cat);
 }
+// 0.14.2 (#236): how many of an item the ped holds, by the game's own count (-1: not Jason or Lucia, or unreadable).
+int heldCount(const Ped& p, uint32_t item) { return quantity(wardrobe::inventoryOf(p), item); }
 void giveMe(uint32_t h) {
     const std::string nm = label(h).empty() ? util::fmt("0x%08X", h) : label(h);
     giveJob(h, nm);

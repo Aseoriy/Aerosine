@@ -180,6 +180,8 @@ std::string numText(float f) {
 uint32_t colourOf(const std::string& key) {
     uint32_t c = 0;
     const std::string* t = keyText(key);
+    // 0.14.1 (#228): selected_arrow left out is the Arrows colour
+    if (key == "selected_arrow" && !t && valueOf(key).empty()) return colourOf("arrow_text");
     if (!ui::themeColor(t ? *t : valueOf(key), &c)) ui::themeColor(valueOf(key), &c);
     return c;
 }
@@ -191,6 +193,7 @@ std::string colourText(const std::string& key) {
     } else if (valueOf(key) == "accent") {
         return "Accent";
     }
+    if (key == "selected_arrow" && !keyText(key) && valueOf(key).empty()) return "As Arrows";
     const uint32_t c = colourOf(key);
     if ((c & 0xFFu) == 0 && key == "particle_color") return "Their Own";
     return (c & 0xFFu) == 0 ? std::string("None") : hexText(c);
@@ -621,6 +624,8 @@ const std::vector<Section>& sections() {
              {"list_text", "List Text", K::Colour, "A list's value."},
              {"list_radius", "List Box Corners", K::Corners, "Rounded list boxes."},
              {"arrow_text", "Arrows", K::Colour, "The < > of lists and sliders, and the > of links."},
+             // 0.14.1 (artinMirzay's #228): the theme key existed, the Studio couldn't set it
+             {"selected_arrow", "Selected Arrow", K::Colour, "The > on the row you're on, when it opens a page. Left out: as Arrows."},
              {"arrow_visible", "Show Arrows", K::Toggle, "Off: no arrows."},
              {"badge_color", "Tag Color", K::Colour, "Behind the NEW, EXP and N/A tags (instead of their own tint)."},
              {"badge_text", "Tag Text", K::Colour, "The tags' words."},

@@ -9,6 +9,43 @@ g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include s
 # Super Punch's hit rules (0.14.0, codeApe-7's #227): 1,440 approach angles on four vehicle lengths, damage sources,
 # stale flags, body contact, grapples, slaps and riding.
 g++ -std=c++17 -O1 -I"$VICEHOOK/sdk/inc" -I../../src punch_rules_test.cpp -o punch_rules_test && ./punch_rules_test
+(
+toast_test=$(mktemp)
+trap 'rm -f -- "$toast_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../toast_layout_test.cpp -o "$toast_test"
+"$toast_test"
+)
+# Vehicle Pictures: the game's own store, not a pack's patch layer (#308).
+(
+store_test=$(mktemp)
+trap 'rm -f -- "$store_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../vpreview_store_test.cpp -o "$store_test"
+"$store_test"
+)
+# ScooterBros (0.14.2, #257): the app's focus (10,000 selection changes).
+(
+scooter_test=$(mktemp)
+trap 'rm -f -- "$scooter_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../scooter_focus_test.cpp -o "$scooter_test" && "$scooter_test"
+)
+# Mod Shop (0.14.2, #363, #146): Back to Stock's plan and part names without the game's text markup.
+(
+shop_test=$(mktemp)
+trap 'rm -f -- "$shop_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../vehshop_stock_test.cpp -o "$shop_test" && "$shop_test"
+)
+# Menu input (0.14.2, #335): taps between two of ViceHook's key reads reach the menu, once.
+(
+tap_test=$(mktemp)
+trap 'rm -f -- "$tap_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../tap_rescue_test.cpp -o "$tap_test" && "$tap_test"
+)
+# Picture cards for animals, weapons, items and props (0.14.2, #151): the tables, and with KEROSENE_SIM_TTPF every picture.
+(
+pic_test=$(mktemp)
+trap 'rm -f -- "$pic_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../picture_keys_test.cpp ../../src/ttpf.cpp -o "$pic_test" && "$pic_test"
+)
 rm -rf run && mkdir -p run/mods/Kerosene && cp -r ../../data/* run/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run/" ./sim
 # Two sessions in a fresh trainer folder, including saved per-character lock targets.
@@ -151,6 +188,9 @@ KEROSENE_SIM_ROOT="$PWD/run_shop/" KEROSENE_SIM_SHOP=1 ./sim
 # Vehicle Pictures (0.13.0): the game's own pictures, when its store is there (KEROSENE_SIM_TTPF, else skipped).
 rm -rf run_vpic && mkdir -p run_vpic/mods/Kerosene && cp -r ../../data/* run_vpic/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_vpic/" KEROSENE_SIM_VPIC=1 ./sim
+# ScooterBros (0.14.2, Daniel210191's #257): the phone card and its settings, on a fresh folder (the same store).
+rm -rf run_vpic && mkdir -p run_vpic/mods/Kerosene && cp -r ../../data/* run_vpic/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_vpic/" KEROSENE_SIM_VPIC=1 KEROSENE_SIM_SCOOTER=1 ./sim
 rm -rf run_vpic
 # HUD widgets, addon hotkeys and input, events, services and dependencies (0.13.5, addon API 1.3): fake addons that draw,
 # read and keep input, hear the game (through a stand-in for ViceHook's event bus) and each other, need each other and

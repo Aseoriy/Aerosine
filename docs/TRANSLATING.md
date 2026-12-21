@@ -15,14 +15,20 @@ The locale files are in `data/locales/`:
   code and the data files themselves (so renaming something in `vehicles.txt` shows at once), and reads `en-US.ini`
   only to check that each translation keeps the same format placeholders.
 - One file per language with its overrides: `zh-CN.ini` (Simplified Chinese), `fr-FR.ini` (French), `de-DE.ini`
-  (German), `pl-PL.ini` (Polish, 0.12.1), `es-MX.ini` (Latin American Spanish), `pt-BR.ini` (Brazilian Portuguese),
-  `ru-RU.ini` (Russian), `tr-TR.ini` (Turkish).
+  (German), `it-IT.ini` (Italian, 0.14.1), `pl-PL.ini` (Polish, 0.12.1), `es-MX.ini` (Latin American Spanish), `pt-BR.ini` (Brazilian Portuguese),
+  `ru-RU.ini` (Russian), `tr-TR.ini` (Turkish), `ko-KR.ini` (Korean, 0.14.2).
+
+0.14.2: every language has all of the menu's texts. Those that were still in English (about 13,900) were translated
+by Claude (AI) from the English, with each file's own terms; each file marks them under a
+`# 0.14.2: the texts that were still in English, translated by Claude (AI)` line. Corrections are welcome, the same way
+as any translation. Short HUD labels whose translation is much longer than the English (BRK, STALL, PASS...) and a few
+key names stay in English on purpose.
 
 If a target-language key is missing, the English text is shown. A translation whose placeholders (`%d`, `%s`...)
 don't match its `en-US.ini` entry, or that has a `%` and no `en-US.ini` entry, is skipped at load (the log says
 which) and English is shown, because a mismatched placeholder would crash the game. The supported language values in
-`settings.ini` are the file names above (`en-US`, `zh-CN`, `fr-FR`, `de-DE`, `pl-PL`, `es-MX`, `pt-BR`, `ru-RU`,
-`tr-TR`), the codes in `kLanguages` (`src/i18n.cpp`): a locale file whose code isn't there isn't offered, and an
+`settings.ini` are the file names above (`en-US`, `zh-CN`, `fr-FR`, `de-DE`, `it-IT`, `pl-PL`, `es-MX`, `pt-BR`, `ru-RU`,
+`tr-TR`, `ko-KR`), the codes in `kLanguages` (`src/i18n.cpp`): a locale file whose code isn't there isn't offered, and an
 unsupported value falls back to English.
 
 ## Adding a language
@@ -54,6 +60,17 @@ folders where the Chinese ones go, then `gen_wardrobe2.py --zh` with the `（…
 nail words to Krótkie / Długie; that run reproduces all 6,311 English names. Weapon, vehicle, place and animal names
 are the game's own where another language's game name confirms the same text entry. The animation names are
 translated.
+
+Italian (`it-IT.ini`) and Korean (`ko-KR.ini`), 0.14.2: the game names their contributors hadn't translated are the
+game's own, from `data.rpf/171e842fc8904b0a.rpf` + `story000.rpf/8fefaa5512dd40a1.rpf` (Italian) and
+`data.rpf/b2e07982db85140e.rpf` + `story000.rpf/5141cd1de39048d8.rpf` (Korean) through `gen_items.py`,
+`gen_weapons.py` and `gen_weapon_mods.py`'s locale rule (`name_in`, the en-US list of `name.weapon_part` keys) with
+`it-IT=...` / `ko-KR=...`, and `gen_wardrobe2.py --zh` with the ` (…)` separator and the nail words corte / lunghe and
+짧은 손톱 / 긴 손톱. They were merged key by key, under their own header at the end of each file: a key the file already
+had kept its contributor's text, even where the game words it differently (the Korean wardrobe pieces #360 translated
+say 흰색 & 빨강 where the game says 화이트 & 레드). Korean's game text writes makers and people in Hangul (호크 & 리틀,
+에이미); rule 3 below lets the game's own text decide that. The generators rewrite whole sections, so a later run for
+these two files needs the same key-by-key merge, or it replaces the contributors' names with the game's.
 
 Locale files are UTF-8 text files with one `key=value` entry per line. Lines beginning with `#` or `;` are comments.
 Do not add duplicate keys.

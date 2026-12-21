@@ -1321,9 +1321,9 @@ bool createVehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out) {
 // An object (a prop, Spawn by Hash, 0.12.0; the same create as Kyuhl's Spooner, #106): Kerosene's own slot first, then
 // ViceHook's spawnObject. Kept as Kerosene's
 // (Clear Area clears it); addons hear of peds and vehicles only (their API has no object kind).
-bool createObject(uint64_t key, Vector3 pos, Object* out) {
+bool createObject(uint64_t key, Vector3 pos, Object* out, bool dynamic) {
     std::string why;
-    if (!vspawn::object(key, pos, out, &why)) {
+    if (!vspawn::object(key, pos, out, &why, dynamic)) {
         // 0.13.1: one the game is still making isn't asked for again (it would land too: a second one later).
         if (vspawn::lastTimedOut()) {
             util::log("create object 0x%016llX: %s; not asked for again", (unsigned long long)key, why.c_str());

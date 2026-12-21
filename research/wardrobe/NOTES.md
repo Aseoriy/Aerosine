@@ -467,3 +467,49 @@ by SWAT / tactical / police / security models joins those groups). Looks share a
 same piece (one item, several packs): the menus list each, Spawn by Hash (item hashes) finds the item once.
 Not in any kit: `costumeanimal_fr1_000` (the women's animal costume is in the name list, but no kit defines an item for it,
 so it has no item id); no radio drawable exists.
+
+## 2026-12-15: Add All to Wardrobe — the give native drops unowned pieces, a transaction change is kept
+
+Asked for: one row that puts every catalog piece a story character doesn't own into the wardrobe. What the game answers:
+
+- **The give native drops unowned pieces.** `VI_GIVE_ITEM_TO_PED_ASYNC` (`vspawn::giveItem`) came back status 5, the
+  async task's own "done", for every piece: 50 tops first, then 50 pieces spread over 35 categories (hair, makeup, nails,
+  tattoos, jewellery, shoes, armour...), 0 kept, the wardrobe at 138 throughout. A dump of the whole inventory the
+  wardrobe hangs from (root, 15 children, both characters' wardrobes, 138 and 83 entries) was byte-identical before and
+  after each give: no node, no entry, not even in a sibling. KNOWN-LIMITS' "a piece the game won't add" is this, and it
+  isn't the wardrobe's filter.
+- **A transaction change is kept.** The builder 0.12.0 pays BuckMe in with (`guardedBankPay`: `NewTransaction`,
+  `FindSlots`, `MakeChange`, `AddChange`, `Commit`, from #98/#125) takes items as its changes:
+  `FindSlots(query, item, 1, &slots, nullptr, nullptr)` returns the wardrobe slot (`slot + 0x30` = 0x3DABBFA7), and
+  `MakeChange(change, item, 1, slot, slotId, 0, kPayReason, idFromNoItemId, 0, 1)` on a fresh transaction, committed,
+  adds the piece. One piece in game (2026-12-15): `owned after: yes`, wardrobe 138 -> 139. A 3,149-piece run, 25 pieces
+  to a transaction, 126 commits: 140 -> 3,110, every commit `result 0`. The definition argument being null is fine
+  (0x03338D40 looks up currency definitions; `FindSlots` works without one).
+- The 179 difference between 3,149 changes and +2,970 (2026-12-16): **hairstyles and hair colours, which the wardrobe
+  has no slot for.** Asked for again (Lucia, wardrobe 3110): 179 pieces, 8 transactions (7 x 25 + 4), every one
+  `result 0`, 179 kept, 0 without a slot, the wardrobe stayed 3110 -> 3110 (`Kerosene\addall.txt`). A diagnostic build
+  logging each piece a committed batch left out (`Kerosene\addall-miss.txt`) showed all 179 are catalog category 31
+  (Hairstyles, 101) or 32 (Hair Color, 78), and `FindSlots` offers each of them exactly one slot: `0x68146FBF` for a
+  hairstyle, `0xC428C925` for a hair colour, owner `0000000080000000D47183CF9FDD66F8` (the character's own head slots).
+  `wallet::addItems` takes the first slot offered, books the change there, and the commit is accepted; the wardrobe lists
+  nothing new because hair is not a wardrobe item (the game offers every hairstyle and colour at the barber without
+  owning one). The row's first filter (only slots of type `kWardrobeSlot` 0x3DABBFA7) was wrong: that slot is the
+  wardrobe container's own slot on the character item, not the type of the clothing slots (2026-12-16, as Jason: 30
+  slot types by category, e.g. tops `025DD593`; every unowned piece skipped).
+- **The slot the wardrobe offers room in decides, not its type** (2026-12-16, Jason, wardrobe 83). A diagnostic build
+  logging `wallet::slotOwners(ped, item, 0, ...)` per unowned piece (`Kerosene\addall-diag.txt`: slot, owner == wardrobe
+  GUID, `fits`) showed every offered slot is owned by the wardrobe container (`0000000080000000D47183D99FDD66F8`),
+  clothing ones with `fits = 1`; 295 of 2,995 unowned pieces come back with `fits = 0`: hairstyle slot `68146FBF` 130,
+  hair colour `C428C925` 78, `104DDB0A` 44 and `1EEEB258` 42 (facial hair / brow slots) and `DA736954` 1. The row now
+  keeps a piece only if the slot search offers a slot owned by `g_c.wardrobe` with `fits > 0`, and skips (and reports)
+  the rest. In game as Jason: 2,700 pieces, 295 skipped, 108 transactions of 25, every one `result 0` and 25 kept,
+  wardrobe 83 -> 2,783 (`Kerosene\addall.txt`, `addall-plan.txt`). No change to `wallet::addItems` itself: the generic
+  call still books whatever slot the game offers.
+- **Pace** (2026-12-16, as Jason): 250 ms between commits with a wardrobe read-back after each crashed the game twice in
+  a row (once after 30 commits, once after 15; unhandled breakpoint 0x80000003 in the game's own thread,
+  `larp-image+0x375702F`, same registers both times; 90 s idle did not). 600 ms between commits, the read-back every 4
+  commits and a progress notice every 10 ran all 108 commits through (about 70 s). The crash's cause is not known; the
+  slower pace is what shipped.
+
+What ships (0.14.2, ReSerendipity's #223; `wallet::addItems` already since 0.13.0): `addAllToWardrobe` (wardrobe.cpp),
+menu Wardrobe > Add All to Wardrobe (EXP). The simulator has no transaction code, so the row reports it unavailable there.

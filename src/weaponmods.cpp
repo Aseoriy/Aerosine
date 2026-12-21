@@ -1201,6 +1201,9 @@ std::string kitText(const Kit& k) {
     return t.empty() ? i18n::tr("stock") : t;
 }
 // Worker fiber: the base part first (a unique variant, or the standard one back: in the gun's own slot), then every slot.
+// 0.14.2 (#345): the gun is read once, and again only after a part went on or off (a fit can change what the other
+// slots hold); it read the whole gun again for every slot, 10 to 15 times a weapon, without a WAIT between them, and a
+// loadout ran 2 s in one frame. A WAIT follows every read and every fit, so no stretch of it holds the frame.
 int applyKit(const Ped& p, const Kit& k, int* failedOut) {
     const WmWeapon* g = findGun(k.weapon);
     int changed = 0, failed = 0;
@@ -1210,24 +1213,35 @@ int applyKit(const Ped& p, const Kit& k, int* failedOut) {
         if (failedOut) *failedOut = 1;
         return 0;
     }
+    WAIT(0);
+    bool stale = false;  // a part went on or off since the gun was read
     const Part* b = basePart(gun);
     if (k.base && g->baseSlot && (!b || b->item != k.base)) {
         const std::string r = fit(p, k.weapon, k.base, g->baseSlot);
         (r.empty() ? changed : failed) += 1;
+        stale = true;
+        WAIT(0);
     }
     for (const auto& [slot, part] : k.slots)
         for (uint16_t i = 0; i < g->count; ++i) {
             const int si = g->first + i;
             if (kWmSlots[si].slot != slot) continue;
-            bool same = false;
-            if (readGun(p, k.weapon, &gun)) {
-                uint32_t on = 0;
-                for (const Part& pt : gun.parts)
-                    if (pt.slot == slot && pt.fitted && inUse(gun, pt)) on = pt.item;
-                same = on == part;
+            if (stale) {
+                const bool read = readGun(p, k.weapon, &gun);
+                WAIT(0);
+                if (!read) {  // gone meanwhile: what's left can't be checked
+                    ++failed;
+                    break;
+                }
+                stale = false;
             }
-            if (same) break;
+            uint32_t on = 0;
+            for (const Part& pt : gun.parts)
+                if (pt.slot == slot && pt.fitted && inUse(gun, pt)) on = pt.item;
+            if (on == part) break;
             (setSlot(k.weapon, kWmSlots[si], part, nullptr).empty() ? changed : failed) += 1;
+            stale = true;
+            WAIT(0);
             break;
         }
     if (failedOut) *failedOut = failed;

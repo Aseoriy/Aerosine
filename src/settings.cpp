@@ -298,6 +298,7 @@ void load() {
     s.menuSoundVolume = std::max(0, std::min(100, ini.geti("menu_sound_volume", s.menuSoundVolume)));
     s.warnings = ini.geti("warning_notifications", s.warnings) != 0;  // 0.13.1
     s.pictures = ini.geti("picture_previews", s.pictures) != 0;
+    s.scooterPreview = ini.geti("scooterbros_preview", s.scooterPreview) != 0;  // 0.14.2 (#257)
     s.padWindow = std::clamp(ini.geti("pad_combo_window", s.padWindow), 0, 400);
     s.pricedown = ini.geti("pricedown_headings", s.pricedown) != 0;
     s.textNudge = std::max(-0.3f, std::min(0.3f, ini.getf("text_nudge", s.textNudge)));
@@ -370,6 +371,7 @@ void save() {
     ini.seti("menu_sound_volume", s.menuSoundVolume);
     ini.seti("warning_notifications", s.warnings);
     ini.seti("picture_previews", s.pictures);
+    ini.seti("scooterbros_preview", s.scooterPreview);
     ini.seti("pad_combo_window", s.padWindow);
     ini.seti("pricedown_headings", s.pricedown);
     ini.set("language", s.language.empty() ? "en-US" : s.language);
@@ -445,9 +447,14 @@ int buildMenu() {
         .real("Position X", &s.x, 0.0f, 0.75f, 0.005f, "%.3f", "Horizontal position (0 = left edge). Saved automatically.", persist)
         .real("Position Y", &s.y, 0.0f, 0.40f, 0.005f, "%.3f", "Vertical position (0 = top edge).", persist)
         .real("Menu Width", &s.width, 0.20f, 0.34f, 0.005f, "%.3f", "Width as a fraction of the screen.", persist)
-        .toggle("Picture Previews", &s.pictures, "Shows the selected vehicle's picture from the game in a card "
-                "beside the menu. Off: no card, and nothing is read from the game's files.", persist)
+        // The picture options together (0.14.2): the menu's card, then the ScooterBros phone app's (Daniel210191's #257).
+        // Each switch works on its own.
+        .toggle("Picture Previews", &s.pictures, "Shows vehicle pictures beside the Aerosine menu. "
+                "ScooterBros has its own switch.", persist)
         .markNew("0.13.0")
+        .toggle("ScooterBros Preview", &s.scooterPreview, "Shows the vehicle on the left while browsing or requesting it in "
+                "ScooterBros. Paint and upgrades may differ.", persist)
+        .markNew("0.14.2")
         .toggle("Show Logo Banner", &s.showLogo, "The Aerosine banner (Aerosine\\banner.png) in the header, or the drawn wordmark.", persist)
         .toggle("Pricedown Headings", &s.pricedown, "Page titles in the GTA Pricedown font. Off: the overlay's Segoe UI.", persist)
         .toggle("Snow", &s.snow, "The Christmas banner's snow, twinkling lights and stars. Off: nothing moves, so "
@@ -526,6 +533,7 @@ int buildMenu() {
             npc::reset();
             drive::off();
             vautodrive::reset();
+            vehicles::reset();  // 0.14.1: nothing left indestructible or boosted (#275, #320)
             aimassist::off();
             bodyshape::off();
             addons::shutdown();
@@ -588,6 +596,7 @@ int buildMenu() {
             npc::reset();
             drive::off();
             vautodrive::reset();
+            vehicles::reset();  // 0.14.1: Indestructible, Auto Repair (#266, #275), Engine Power and Top Speed Boost (#320)
             aimassist::off();
             util::notify("All Aerosine effects off");
             addons::event(KEROSENE_EVENT_EFFECTS_OFF);

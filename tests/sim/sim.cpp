@@ -1,3 +1,4 @@
+#include <fstream>
 #include <thread>
 #include <mutex>
 #include <sstream>
@@ -164,7 +165,7 @@ namespace wardrobe { void testWear(uint32_t id); void testRemove(uint32_t id); v
                      bool testListed(uint32_t id, bool both); std::string testRowName(uint32_t id, bool both); bool testPedListed(uint32_t id, bool male, int key); int testWhoMale(); void testTakeAll(); void testPutBack(); bool testWearingNow(std::vector<std::string>* rows, const std::string& select); void testDressingReload(); std::string testOutfitsKey(const std::string& key); std::string testPieceName(uint32_t id); std::string testCatTitle(uint32_t id, bool male); int testBehaviourCat(uint32_t id);
                      int testExtraCount(int kind); uint32_t testExtraPick(int kind, int gender, uint32_t* pack); void testWearExtraStory(uint32_t item, uint32_t pack); void testPhoneCase(uint32_t id);
                      bool testExtraRows(const std::string& group, bool both, std::vector<std::string>* rows, const std::string& select);
-                     int testExtraScans(); void testExtraFilter(const std::string& f);
+                     int testExtraScans(); void testExtraFilter(const std::string& f); void testNewSession();
                      std::vector<std::pair<uint32_t, std::string>> findItems(const std::string& text, size_t most);
                      void testStoryLook(int index); int testStoryLastLook(); bool testOpenWardrobePage(int i, uint32_t catItem);
                      int testSlotCount(const std::string& which); void testAddSlots(const std::string& which);
@@ -192,7 +193,7 @@ std::wstring dataDir(); bool writeFile(const std::wstring& path, const std::stri
 bool fileExists(const std::wstring& p); std::vector<std::string> readLines(const std::wstring& path); void holdFiles(const std::vector<std::wstring>& paths, double seconds);
 }
 namespace resetkero { void testArmReset(); }
-namespace spooner { bool active(); bool browserShown(); }
+namespace spooner { bool active(); bool browserShown(); bool hudHidden(); }
 namespace pads { extern int g_simCamKeep; extern bool g_simCamRight; }
 namespace sandbox { void recoverAfterReload(); }
 namespace remember { void forget(); }
@@ -225,7 +226,7 @@ extern std::vector<uint64_t> simDefs; extern std::function<void(const std::vecto
 struct Component { uint32_t cat = 0; uint64_t def = 0; };
 extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf;  // a hidden ped's own look (the way back)
 bool removeItem(const Ped& p, uint32_t item, std::string* why);
-extern int simLoadRequests; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simNoKey; extern int simGender; extern std::set<uint32_t> simKeyless; extern std::set<uint32_t> simUnregistered; extern std::set<uint32_t> simNoLoad; extern std::set<uint32_t> simDefaultPackOnly;  // one piece onto any ped (0.10.0)
+extern int simLoadRequests; extern std::map<uint32_t, int> simRequests; extern std::set<uint32_t> simNoKey; extern int simGender; extern std::set<uint32_t> simKeyless; extern std::set<uint32_t> simUnregistered; extern std::set<uint32_t> simNoLoad; extern std::set<uint32_t> simDefaultPackOnly; extern std::set<uint32_t> simSpoiled;  // one piece onto any ped (0.10.0)
 std::string name(uint32_t category);
 std::string list(const std::vector<uint32_t>& categories);
 }
@@ -538,7 +539,7 @@ static BYTE g_simPadRT = 0, g_simPadLT = 0;
 static bool g_simShop = false, g_simCarMove = false;
 static std::map<uint64_t, std::map<uint32_t, uint32_t>> g_simFitted;
 static std::map<uint32_t, uint32_t> g_simItemSlot;
-static float g_simCarVx = 0.f, g_simCarVy = 0.f, g_simCarHealth = 1000.f;
+static float g_simCarVx = 0.f, g_simCarVy = 0.f, g_simCarHealth = 1.f;
 // Grip (KEROSENE_SIM_GRIP): the car's own state, and a game timer that stands while paused.
 static bool g_simCarAir = false, g_simCarWater = false, g_simPaused = false;
 static float g_simUpright = 1.f;
@@ -568,8 +569,9 @@ static void simMove() {
 // The wanted level (0.12.1, Clear Wanted Level, #85), only when a test turns it on (g_simWanted): a chase keeps the crime
 // (g_wCrime), so a level cleared comes back while the cap is above 0, as in game mid-chase (research/wanted/NOTES.md);
 // the police drop it once the cap has been 0 for half a second (Never Wanted on and off got to 0), unless g_wStubborn.
-static bool g_simWanted = false, g_wDisabled = false, g_wStubborn = false;
-static int g_wLevel = 0, g_wCrime = 0, g_wMax = 5;
+// The police pursuit behind the stars (Lock Wanted Level, #348): its id while there are stars, and whether its evasion is off.
+static bool g_simWanted = false, g_wDisabled = false, g_wStubborn = false, g_wEvasionOff = false;
+static int g_wLevel = 0, g_wCrime = 0, g_wMax = 5, g_wPursuit = 7;
 static double g_wZeroSince = -1;
 static bool simWantedNative(const std::string& n, const std::vector<uint64_t>& c) {
     auto E = [&](size_t i) { return c.size() > i ? c[i] : 0; };
@@ -586,6 +588,8 @@ static bool simWantedNative(const std::string& n, const std::vector<uint64_t>& c
         if (g_wMax == 0 && g_wZeroSince >= 0 && g_simTime - g_wZeroSince >= 0.5 && !g_wStubborn) g_wCrime = 0;
     } else if (n == "_SET_DISABLE_PLAYER_WANTED_LEVEL") g_wDisabled = E(2) != 0;  // a ped is two cells
     else if (n == "VI_RAISE_PLAYER_WANTED_LEVEL") g_wLevel = std::max(g_wLevel, std::min(int(E(2)), g_wMax));
+    else if (n == "_0xC6083B9EAAA46238") g_ret[0] = uint64_t(int64_t(g_wLevel > 0 ? g_wPursuit : -1));  // (ped, law group, bool)
+    else if (n == "_0xA60F156AFF14261A") { if (int(E(0)) == g_wPursuit) g_wEvasionOff = E(1) == 0; }  // (pursuit, allowed)
     else return false;
     return true;
 }
@@ -671,7 +675,7 @@ uint64_t* nativeCall() {
     else if (n == "GET_ENTITY_HEALTH" && g_healthModel && g_simKoAt.count(E(0)) && g_simTime > g_simKoAt[E(0)]) {
         g_simKoAt.erase(E(0)); g_hp[E(0)] = 10; g_ret[0] = 10; }
     // Super Punch's (#227) damaged buses; the shop session's car keeps its own health below (g_simShop: Auto Repair's
-    // checks read every health as g_simCarHealth, and 1.0 here made its car look wrecked, repaired every frame).
+    // checks read every health as g_simCarHealth: 1.0 at full health, as in game since #256).
     else if (n == "GET_VEHICLE_BODY_HEALTH" && (g_simBody.count(E(0)) || !g_simShop)) { const float f = g_simBody.count(E(0)) ? g_simBody[E(0)] : 1.f; memcpy(&g_ret[0], &f, 4); }
     else if (n == "GET_MODEL_DIMENSIONS" && g_simDims.count(E(0))) {
         float* mn = (float*)E(1); float* mx = (float*)E(2); const SimDims& d = g_simDims[E(0)];
@@ -1673,6 +1677,7 @@ static int rememberRun(int phase) {
 // through the test memory it's handed. Clear Identification, the icon switches (at once, no new search), a record whose
 // heat ended (never written again), Clear Heat, no heat, and the page left out of Remember Options.
 namespace heat { void setTestMemory(const void* p, size_t n); bool* outfitIcon(); bool* faceIcon(); bool* carIcon(); std::string levelText(); }
+namespace jobs { bool busy(); }
 static uint32_t& simAt(uint8_t* rec, size_t off) { return *reinterpret_cast<uint32_t*>(rec + off); }
 static void simRecord(uint8_t* r, bool car) {
     memset(r, 0, 0xE0);
@@ -1782,6 +1787,18 @@ static int heatRun() {
     n0 = g_notes.size();
     press(); frames(360);
     CHECK(notedSince("No wanted level or heat to clear", n0), "nothing to clear: says so");
+    // 0.14.2 (#368): the press isn't a job, so nothing waits behind it; and a heat that starts after the first search is
+    // still found by the next one: "Wanted level cleared" at once, then the heat on its own.
+    g_wLevel = 2; g_wCrime = 0;
+    n0 = g_notes.size();
+    press();
+    CHECK(!jobs::busy(), "Clear Wanted Level leaves the jobs queue free (#368)");
+    frames(200);
+    CHECK(g_wLevel == 0 && notedSince("Wanted level cleared", n0) && !notedSince("eat cleared", n0), "no heat at the first search: the stars said at once");
+    simRecord(a, false);
+    frames(200);
+    CHECK(simAt(a, 0xD0) == 0 && notedSince("Heat cleared (1 police record, heat level 3)", n0),
+          "the heat that came after the stars: found by the next search, said on its own");
     // heat only (the stars already gone): the heat is cleared
     simRecord(a, false);
     n0 = g_notes.size();
@@ -1806,6 +1823,48 @@ static int heatRun() {
     CHECK(g_wMax == 5 && !g_wDisabled, "Turn Everything Off mid-hold: the cap is 5 again at once (cap %d)", g_wMax);
     frames(420);
     CHECK(g_wMax == 5, "and the press finishing afterwards leaves it at 5");
+
+    // Lock Wanted Level holds the chase the way the game's missions do: the pursuit's evasion off, the cap at the level.
+    printf("== Lock Wanted Level: the chase can't be lost or raised\n");
+    // the game's own moves: losing the police ends the pursuit unless its evasion is off; a crime raises up to the cap
+    auto loseThePolice = [] { if (!g_wEvasionOff) g_wLevel = g_wCrime = 0, ++g_wPursuit; };
+    auto commitCrime = [](int level) { g_wCrime = level; g_wLevel = std::max(g_wLevel, std::min(level, g_wMax)); };
+    auto toggleLock = [] { selectRow("Lock Wanted Level", 40); tap(VK_RETURN); frames(90); };
+    g_wLevel = g_wCrime = 3; g_wMax = 5;
+    const int pursuit = g_wPursuit;
+    const double t0 = g_simTime;
+    n0 = g_notes.size();
+    toggleLock();
+    CHECK(notedSince("Wanted level locked on 3", n0) && g_wEvasionOff && g_wMax == 3,
+          "locked at 3 stars: the pursuit's evasion off and the cap at 3 (cap %d)", g_wMax);
+    loseThePolice(); frames(90);
+    CHECK(g_wLevel == 3 && g_wPursuit == pursuit, "hiding from the police doesn't lose the stars (level %d)", g_wLevel);
+    commitCrime(5); frames(90);
+    CHECK(g_wLevel == 3, "a 5-star crime doesn't raise them (level %d)", g_wLevel);
+    CHECK(countCalls("CLEAR_PLAYER_WANTED_LEVEL", t0) == 0, "the stars are never cleared and raised again to hold them");
+    player::reset(); frames(1);
+    CHECK(!g_wEvasionOff && g_wMax == 5, "Turn Everything Off: evasion and the 5-star cap back at once (cap %d)", g_wMax);
+    frames(90);
+    CHECK(g_wEvasionOff && g_wMax == 3, "and held again while the switch stays on (cap %d)", g_wMax);
+    toggleLock();
+    CHECK(!g_wEvasionOff && g_wMax == 5, "unlocked: evasion and the 5-star cap back (cap %d)", g_wMax);
+    loseThePolice(); frames(90);
+    CHECK(g_wLevel == 0, "and the police can be lost again (level %d)", g_wLevel);
+    // 0.14.2: Clear Wanted Level with the lock on: the lock goes to 0 stars and lets the chase go at once (evasion back
+    // on), so the press isn't fought by it; afterwards the lock holds no chase and no stars.
+    g_wLevel = g_wCrime = 3; g_wMax = 5; frames(5);
+    toggleLock();
+    CHECK(g_wEvasionOff && g_wMax == 3, "locked again at 3 stars (cap %d)", g_wMax);
+    n0 = g_notes.size();
+    press(); frames(3);
+    CHECK(!g_wEvasionOff, "Clear Wanted Level: the chase's evasion is back on at once");
+    frames(420);
+    CHECK(g_wLevel == 0 && !g_wEvasionOff && notedSince("Wanted level cleared", n0) && !notedSince("came back", n0),
+          "the stars cleared and not back, with the lock still on (level %d)", g_wLevel);
+    frames(120);
+    CHECK(g_wLevel == 0 && !g_wEvasionOff && g_wMax == 0, "the lock holds 0 stars, no chase (level %d, cap %d)", g_wLevel, g_wMax);
+    toggleLock();
+    CHECK(g_wMax == 5, "unlocked: the 5-star cap back (cap %d)", g_wMax);
     g_simWanted = false;
     printf("\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
@@ -2247,9 +2306,42 @@ static int shopRun() {
     CHECK(ini.find("count=20") != std::string::npos, "20 slots now");
     back();
 
-    printf("== 0.11.1 Brake Power\n");
+    printf("== Engine Power and Top Speed Boost\n");
     if (made) { g_playerVeh = made; }
-    CHECK(open("Performance") && selectRow("Brake Power", 40), "Vehicle > Performance > Brake Power");
+    CHECK(open("Performance") && selectRow("Engine Power", 40), "Vehicle > Performance > Engine Power");
+    {
+        const char* power = "SET_VEHICLE_CHEAT_POWER_INCREASE";
+        const char* speed = "MODIFY_VEHICLE_TOP_SPEED";
+        auto sent = [](const char* name, uint64_t vehicle, float value) {
+            for (auto it = g_calls.rbegin(); it != g_calls.rend(); ++it)
+                if (it->name == name && it->cells.size() == 3 && it->cells[0] == vehicle)
+                    return fcell(it->cells[2]) == value;
+            return false;
+        };
+        tap(VK_RIGHT);
+        CHECK(sent(power, made, 0.5f), "x1.5 sends an increase of 0.5");
+        tap(VK_LEFT);
+        CHECK(sent(power, made, 0.f), "x1 restores stock power");
+        tap(VK_RIGHT);
+        CHECK(selectRow("Top Speed Boost", 40), "Top Speed Boost");
+        tap(VK_RIGHT); frames(3);
+        CHECK(sent(speed, made, 5.f), "boost requested on the first car");
+        const auto other = newEnt(1, mkey("buffalo"), 110.f, 200.f, 30.f, 0.f);
+        g_playerVeh = other; frames(35);
+        CHECK(sent(speed, made, 0.f) && sent(power, made, 0.f), "switching cars clears both overrides on the previous car");
+        CHECK(sent(speed, other, 5.f) && sent(power, other, 0.5f), "the new car gets both settings");
+        g_playerVeh = 0; frames(3);
+        CHECK(sent(speed, other, 0.f) && sent(power, other, 0.f), "getting out clears the second car");
+        tap(VK_LEFT);  // boost off on foot
+        CHECK(selectRow("Engine Power", 40), "Engine Power on foot");
+        tap(VK_LEFT);
+        const int calls = countCalls(power) + countCalls(speed);
+        g_playerVeh = made; frames(35);
+        CHECK(countCalls(power) + countCalls(speed) == calls, "stock settings leave the car alone on re-entry");
+    }
+
+    printf("== 0.11.1 Brake Power\n");
+    CHECK(selectRow("Brake Power", 40), "Vehicle > Performance > Brake Power");
     tap(VK_RIGHT); tap(VK_RIGHT); tap(VK_RIGHT); frames(3);  // Stock -> 2x -> 3x -> 5x
     tap(VK_F7); frames(5);  // the menu closed: braking keys are the game's
     g_simCarMove = true; W[g_playerVeh].h = 0.f; g_simCarVx = 0.f; g_simCarVy = 20.f;
@@ -2274,17 +2366,17 @@ static int shopRun() {
     double t = g_simTime;
     frames(120);
     CHECK(countCalls("SET_VEHICLE_FIXED", t) == 0, "an undamaged car isn't repaired over and over (turrets stay turned)");
-    g_simCarHealth = 600.f; t = g_simTime; frames(60);
+    g_simCarHealth = 0.6f; t = g_simTime; frames(60);
     CHECK(countCalls("SET_VEHICLE_FIXED", t) > 0, "a damaged one is");
     // 0.12.1 (#186): a car standing against a step loses a sliver of body health where it touches.
-    g_simCarHealth = 990.f; t = g_simTime; frames(120);
+    g_simCarHealth = 0.99f; t = g_simTime; frames(120);
     CHECK(countCalls("SET_VEHICLE_FIXED", t) == 0, "a scrape on a car standing still waits (no repair twice a second, #186)");
     { const bool seat = g_simSeat; const float sp = g_simCarSpeed; g_simSeat = true; g_simCarSpeed = 12.f; t = g_simTime; frames(60);
       CHECK(countCalls("SET_VEHICLE_FIXED", t) > 0, "the same scrape is fixed once the car moves");
       g_simSeat = seat; g_simCarSpeed = sp; }
-    g_simCarHealth = 960.f; t = g_simTime; frames(60);
+    g_simCarHealth = 0.96f; t = g_simTime; frames(60);
     CHECK(countCalls("SET_VEHICLE_FIXED", t) > 0, "real damage on a car standing still is fixed at once");
-    g_simCarHealth = 1000.f;
+    g_simCarHealth = 1.f;
     back(); back();
 
     printf("== 0.11.1 Every vehicle and every version\n");
@@ -2668,16 +2760,78 @@ static int simCreatePx(const uint32_t* px, int w, int h) {
     return int(g_texPaths.size() - 1);
 }
 static BOOL simSetPx(int, const uint32_t*, int, int) { return TRUE; }
+namespace vpreview { void drawPhoneVehicle(uint64_t); bool* enabled(); }  // 0.14.2: ScooterBros (Daniel210191's #257)
+namespace settingsm { void load(); }
 static int vpicRun() {
     const char* store = getenv("KEROSENE_SIM_TTPF");
     if (!store || !fopen(store, "rb")) { printf("vehicle pictures: no store (KEROSENE_SIM_TTPF): skipped\n0 passed, 0 failed\n"); return 0; }
     Ent pl; pl.model = PLAYER_KEY; pl.x = 100; pl.y = 200; pl.z = 30; pl.h = 0.f; W[PLAYER] = pl;
     g_pedOk.insert(PLAYER_KEY);
-    for (const char* m : {"banshee", "lazer", "baletrailer", "comet7"}) g_vehKeys.insert(mkey(m));
+    for (const char* m : {"banshee", "lazer", "baletrailer", "comet7", "tempesta", "emerus", "elegy", "growler", "thrax", "schafters"}) g_vehKeys.insert(mkey(m));
     simVhExports()["createTextureFromPixels"] = reinterpret_cast<FARPROC>(&simCreatePx);
     simVhExports()["setTexturePixels"] = reinterpret_cast<FARPROC>(&simSetPx);
     DllMain((HMODULE)0x5000, DLL_PROCESS_ATTACH, nullptr);
     frames(60);
+    // 0.14.2 (Daniel210191's #257, KEROSENE_SIM_SCOOTER=1): the ScooterBros card on the left, and its two settings just
+    // under Picture Previews, each on its own.
+    if (getenv("KEROSENE_SIM_SCOOTER")) {
+        CHECK(!ui::isOpen(), "phone card with the trainer closed");
+        CHECK(mkey("tempesta") == 0xc5dfeb180225a12aULL, "focus key matches Tempesta");
+        auto phoneImage = [](uint64_t id) {
+            g_drawOut = tmpfile();
+            vpreview::drawPhoneVehicle(id);
+            rewind(g_drawOut);
+            char line[512]; bool left = false;
+            while (fgets(line, sizeof line, g_drawOut)) {
+                float x, y, w, h, opacity;
+                if (sscanf(line, "I mem:512x256 %f %f %f %f %f", &x, &y, &w, &h, &opacity) == 5)
+                    left = std::fabs(x - 31.f / 1920.f) < .001f && x + w < .31f &&
+                           std::fabs(w - .25875f) < .001f && std::fabs(h - .23f) < .001f &&
+                           std::fabs(y + h * .5f - .43f) < .001f && opacity > .95f;
+            }
+            fclose(g_drawOut);
+            g_drawOut = nullptr;
+            return left;
+        };
+        for (auto name : {"tempesta", "emerus", "growler", "elegy", "thrax", "schafters"}) {
+            const size_t before = g_pxSizes.size();
+            bool visible = false;
+            for (int i = 0; i < 250 && !visible; ++i) {
+                visible = phoneImage(mkey(name));
+                if (!visible) { frames(1); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+            }
+            CHECK(visible && g_pxSizes.size() > before, "phone: new 512x256 picture on left for %s", name);
+        }
+        CHECK(!phoneImage(0) && !phoneImage(0xFFFFFFull), "no stale image for a closed app or unknown model");
+        CHECK(phoneImage(mkey("tempesta")), "Tempesta instantly available when scrolling back");
+        CHECK(!phoneImage(mkey("baletrailer")), "no stale image for a trailer");
+        const auto tempesta = mkey("tempesta");
+        CHECK(phoneImage(tempesta), "ScooterBros defaults to on without a settings entry");
+        tap(VK_F7); frames(12);
+        CHECK(open("Settings") && open("Appearance") && selectRow("Picture Previews", 40), "find spawner pictures");
+        tap(VK_DOWN); frames(3);
+        CHECK(ui::testSelectedLabel()=="ScooterBros Preview", "phone toggle immediately below Picture Previews");
+        tap(VK_RETURN); frames(3);
+        tap(VK_F7); frames(16);
+        CHECK(!ui::isOpen() && !phoneImage(tempesta) && *vpreview::enabled(), "phone off leaves spawner pictures enabled");
+        auto written = [](const char* entry) {
+            std::ifstream f(g_root + "mods/Kerosene/settings.ini");
+            std::string line;
+            while (std::getline(f,line)) if (line==entry || line==std::string(entry)+"\r") return true;
+            return false;
+        };
+        CHECK(written("scooterbros_preview=0"), "disabled state saved");
+        tap(VK_F7); frames(12);
+        for (int i=0; i<10 && ui::testCurrentTitle()!="Main Menu"; ++i) { tap(VK_BACK); frames(3); }
+        CHECK(open("Settings") && open("Appearance") && selectRow("ScooterBros Preview", 40), "find phone toggle again");
+        tap(VK_RETURN); frames(3);
+        tap(VK_F7); frames(16);
+        CHECK(written("scooterbros_preview=1") && phoneImage(tempesta), "enabled state saved and picture restored");
+        *vpreview::enabled()=false;
+        CHECK(phoneImage(tempesta), "phone preview independent of spawner pictures");
+        settingsm::load();
+        CHECK(*vpreview::enabled() && phoneImage(tempesta), "reload saved choices");
+    }
     tap(VK_F7); frames(10);
     printf("== 0.13.0 Vehicle Pictures\n");
     auto pictureFor = [](const char* search, const char* row) {
@@ -3780,6 +3934,15 @@ static int quickRun(int phase) {
         CHECK(g_block & VH_BLOCK_KEYBOARD, "while Esc is still held it's kept from the game (its pause menu)");
         key(VK_ESCAPE, false); frames(3);
         CHECK(ui::testCurrentTitle() == "Saved Locations", "and the menu stays where it was");
+        // 0.14.1 (#332): a key read as held when the text box closed, its release never seen, kept the keyboard and the
+        // pad's d-pad, A and B from the game for good (until a restart). At most kTypedLingerMost (2 s) now.
+        selectRow("Save Current Location", 20); tap(VK_RETURN); frames(2);
+        key('K', true); frames(2); tap(VK_ESCAPE); frames(3);
+        CHECK(!ui::textInputActive() && (g_block & VH_BLOCK_KEYBOARD), "#332: K held as the text box closes: kept from the game");
+        frames(150);
+        CHECK(!(g_block & VH_BLOCK_KEYBOARD), "#332: K never let go: the game has the keyboard again after 2 s");
+        key('K', false); frames(3);
+        CHECK(ui::testCurrentTitle() == "Saved Locations" && !(g_block & VH_BLOCK_KEYBOARD), "#332: K let go later: nothing else changes");
         selectRow("Save Current Location", 20); tap(VK_RETURN); frames(2);
         hold(VK_BACK, 3.0);  // to nothing, held on: the menu's Back mustn't fire once the box is empty
         CHECK(ui::textInputActive() && ui::testCurrentTitle() == "Saved Locations", "a text box: Backspace held past empty stays in the box");
@@ -5554,7 +5717,12 @@ int main() {
         g_simDrivers[car] = driver;
         uint64_t far = newEnt(0, someKit, me0.x + 150.f, me0.y, me0.z, 0.f);
         auto toNone = [](const char* row) { if (!selectRow(row, 60)) return false; for (int i = 0; i < 4; ++i) { tap(VK_LEFT); frames(2); } return true; };  // Normal (4) to None (0)
-        auto toNormal = [](const char* row) { if (!selectRow(row, 60)) return false; for (int i = 0; i < 4; ++i) { tap(VK_RIGHT); frames(2); } return true; };
+        auto toNormal = [](const char* row, int from = 0) { if (!selectRow(row, 60)) return false; for (int i = from; i < 4; ++i) { tap(VK_RIGHT); frames(2); } return true; };
+        const char* range = "SET_AMBIENT_VEHICLE_RANGE_MULTIPLIER_THIS_FRAME";
+        auto restoredOnce = [&](int before) {
+            const Call* c = lastCall(range);
+            return countCalls(range) == before + 1 && c && fcell(c->cells[0]) == 1.f;
+        };
         double t = now0();
         CHECK(open("Traffic & Peds"), "World > Traffic & Peds");
         CHECK(toNone("Pedestrian Density"), "World > Traffic & Peds > Pedestrian Density: None");
@@ -5574,9 +5742,22 @@ int main() {
                     countCalls("SET_RANDOM_BOATS", t) == 1 && bo && bo->cells[0] == 0 && rg && fcell(rg->cells[0]) == 0.f && countCalls("CLEAR_AREA", t) == 0,
                 "#52: Traffic Density None removes the traffic within 100 m with its driver, and switches the game's random trains "
                 "and boats off once (%d, %d)", countCalls("SET_RANDOM_TRAINS", t), countCalls("SET_RANDOM_BOATS", t)); }
+        // A ScooterBros delivery is not necessarily the player's current or last vehicle.
+        // Put a parked car of the very same model next to it while both densities are None.
+        uint64_t delivery = newEnt(1, mkey("elegy"), me0.x + 12.f, me0.y, me0.z, 0.f);
+        uint64_t parked = newEnt(1, mkey("elegy"), me0.x + 16.f, me0.y, me0.z, 0.f);
+        W[delivery].pop = 8;
+        W[parked].pop = 2;
+        frames(150);
+        CHECK(alive(delivery) && !alive(parked), "Density None keeps the ScooterBros delivery but removes its parked twin");
         t = now0();
-        CHECK(toNormal("Traffic Density") && toNormal("Pedestrian Density"), "both back to Normal");
+        int before = countCalls(range);
+        tap(VK_RIGHT); frames(2);  // Traffic Density: None -> x0.25
+        CHECK(restoredOnce(before), "Leaving None restores the ambient vehicle range at x0.25");
+        const int afterQuarter = countCalls(range);
+        CHECK(toNormal("Traffic Density", 1) && toNormal("Pedestrian Density"), "both back to Normal");
         frames(10);
+        CHECK(countCalls(range) == afterQuarter, "Positive densities leave the restored range alone");
         { const Call* tr = lastCall("SET_RANDOM_TRAINS");
           CHECK(countCalls("SET_RANDOM_TRAINS", t) == 1 && tr && tr->cells[0] == 1, "#52: back to Normal: trains and boats on again, once"); }
         uint64_t walker3 = newEnt(0, someKit, me0.x + 20.f, me0.y, me0.z, 0.f);
@@ -5586,8 +5767,10 @@ int main() {
         CHECK(toNone("Traffic Density"), "Traffic Density: None again");
         frames(10);
         t = now0();
+        before = countCalls(range);
         world::reset();
         frames(10);
+        CHECK(restoredOnce(before), "Turning everything off from None restores the ambient vehicle range once");
         { const Call* tr = lastCall("SET_RANDOM_TRAINS");
           CHECK(countCalls("SET_RANDOM_TRAINS", t) == 1 && tr && tr->cells[0] == 1, "#52: Turn Everything Off / Unload Kerosene turns the trains back on"); }
         g_simDrivers.clear();
@@ -7713,11 +7896,14 @@ int main() {
                       && loggedSince("not loaded after", ts) == 1,
                       "extras: a piece the game never loads: given up after %.1f s (was 6 s per item), one notification, one log line (%zu notes)",
                       g_notes.size() > nb ? g_noteT[nb] - ts : -1.0, g_notes.size() - nb);
+                // 0.14.1 (#317): picked again by hand, it's waited for again (it failed at once for the rest of the session, "the
+                // game didn't load it earlier, so it isn't waited for again", even once it could load)
                 nb = g_notes.size(); ts = g_simTime;
                 wardrobe::testExtraRows("Costumes", false, nullptr, a1);
-                frames(120);
-                CHECK(g_notes.size() == nb + 1 && notedSince("didn't load Animal Costume 1 (style 1) earlier, so it isn't waited for again", nb) && g_noteT[nb] - ts < 0.5,
-                      "extras: picked again, it fails in %.2f s and says it didn't load earlier", g_notes.size() > nb ? g_noteT[nb] - ts : -1.0);
+                frames(600);
+                CHECK(g_notes.size() == nb + 1 && notedSince("Jason: the game didn't load Animal Costume 1 (style 1)", nb) && !notedSince("earlier", nb)
+                      && g_noteT[nb] - ts > 2.0 && g_noteT[nb] - ts < 6.4,
+                      "#317: picked again by hand, it's waited for again (%.1f s) and fails the same way, not \"earlier\"", g_notes.size() > nb ? g_noteT[nb] - ts : -1.0);
                 // a second click on the piece being put on is the same pick; another pick supersedes it at once
                 nb = g_notes.size(); ts = g_simTime;
                 wardrobe::testExtraRows("Costumes", false, nullptr, a12);
@@ -7850,6 +8036,98 @@ int main() {
                 metaped::simUnregistered.clear();
                 looks::simPin = nullptr; looks::simOn = looksWas;
             }
+            {   // 0.14.1 (#317, Vodka 0.7.7: "Outfits with Extra Pieces fail to reload"). Kaidan-29's log: a saved outfit with NPC
+                // kit pieces, worn after a restart. The outfit's build asked for the pieces' keys at once, before wearOnPed had
+                // registered their kits; in game such a key fails for good, so Swimming Underwear 1 (style 4) never loaded
+                // ("not loaded after 6.2 s") and every later try failed at once ("isn't waited for again"). Its 1:1 pass
+                // also took Casual Shirt 1 off when it went on by its record's holder, and the pack (style) wasn't saved.
+                const uint32_t swim4 = 0x0947BDCCu, swim = 0xDFC27996u, shirt = 0x2B2E3EBAu, shirtBy = 0xD0700983u;
+                const uint32_t base = 0x44E21C90u, swim5 = 0xCF975B72u;
+                const uint64_t swimKit = 0x03A4CC467E25A67Bull;
+                const bool looksWas = looks::simOn;
+                looks::simOn = true;
+                looks::simPinned.clear();
+                looks::simPin = [&](uint64_t m) { if (m == swimKit) metaped::simUnregistered.erase(swim4); };
+                for (uint32_t it : {swim4, swim}) g_pieceCat[it] = joaat("undies");
+                for (uint32_t it : {shirt, shirtBy}) g_pieceCat[it] = joaat("shirts");
+                for (uint32_t it : {swim4, swim, shirt, shirtBy}) metaped::simKeyless.insert(it);  // in game their records hold no key
+                auto wearsItem = [](uint32_t it) { return std::count(metaped::simDefs.begin(), metaped::simDefs.end(), uint64_t(it)) > 0; };
+                auto takeOff = [](std::initializer_list<uint32_t> v) { for (uint32_t it : v) metaped::removeItem(Ped{}, it, nullptr); frames(5); };
+                auto packsWorn = [](double since, uint32_t item) {
+                    std::vector<uint32_t> v;
+                    for (auto& c : g_calls) if (c.t >= since && c.name == "_0x33E80177B03DA5B6" && c.cells.size() >= 3 && uint32_t(c.cells[2]) == item) v.push_back(uint32_t(c.cells[2] >> 32));
+                    return v; };
+                // a fresh session: its kit isn't registered until a piece of it is put on
+                metaped::simUnregistered.insert(swim4);
+                takeOff({swim4, swim});
+                wardrobe::testWearExtraStory(swim4, base); frames(900);
+                CHECK(wearsItem(swim4), "#317 setup: Swimming Underwear 1 (style 4), only in an NPC kit, on Jason (%s)", metaped::list(metaped::simLook).c_str());
+                const std::string saved = wardrobe::testStoryOutfit();
+                CHECK(saved.find("live:0947BDCC:44E21C90") != std::string::npos,
+                      "#317: Save Current As keeps a piece outside the catalog with the pack it went on in (%s)", saved.c_str());
+                // a restart: nothing pinned or remembered, the kit gone from the game's memory
+                takeOff({swim4});
+                wardrobe::testNewSession();
+                metaped::simUnregistered.insert(swim4); metaped::simSpoiled.clear(); metaped::simRequests.erase(swim4);
+                size_t m = g_notes.size();
+                double t0 = g_simTime;
+                wardrobe::testApplyStoryList(saved); frames(1500);
+                CHECK(wearsItem(swim4) && !metaped::simSpoiled.count(swim4) && notedSince("exactly as saved", m) && loggedSince("registered with model", t0) == 1,
+                      "#317: after a restart the outfit brings the NPC kit piece back: its kit registered before its key was asked for (%s)",
+                      metaped::list(metaped::simLook).c_str());
+                // its key spoiled anyway (asked for early by something else): a pick by hand still waits for it, and once the
+                // game can load it again it goes on (before, it failed at once for the rest of the session)
+                takeOff({swim4});
+                metaped::simNoLoad.insert(swim4);
+                m = g_notes.size();
+                wardrobe::testWearExtraStory(swim4, base); frames(600);
+                metaped::simNoLoad.erase(swim4);
+                m = g_notes.size();
+                t0 = g_simTime;
+                wardrobe::testWearExtraStory(swim4, base); frames(600);
+                CHECK(wearsItem(swim4) && !notedSince("earlier", m), "#317: picked again by hand once it can load, it goes on (%s)", metaped::list(metaped::simLook).c_str());
+                takeOff({swim4});
+                // the style: Swimming Underwear 1 style 1 and style 5 are one item, DFC27996, in two packs
+                t0 = g_simTime;
+                wardrobe::testWearExtraStory(swim, base); frames(600);
+                const std::string style1 = wardrobe::testStoryOutfit();
+                wardrobe::testWearExtraStory(swim, swim5); frames(600);
+                std::vector<uint32_t> pk = packsWorn(t0, swim);
+                CHECK(wearsItem(swim) && pk.size() == 2 && pk[0] == base && pk[1] == swim5 && style1.find("live:DFC27996:44E21C90") != std::string::npos,
+                      "#317: style 5 picked over style 1 goes on in its own pack, not \"already on\" (%zu wears)", pk.size());
+                const std::string style5 = wardrobe::testStoryOutfit();
+                CHECK(style5.find("live:DFC27996:CF975B72") != std::string::npos, "#317: and is saved as style 5 (%s)", style5.c_str());
+                m = g_notes.size();
+                t0 = g_simTime;
+                wardrobe::testApplyStoryList(style1); frames(1500);
+                pk = packsWorn(t0, swim);
+                CHECK(!pk.empty() && pk.back() == base && !notedSince("already in", m), "#317: the style 1 outfit over style 5 puts style 1 back (%zu wears)", pk.size());
+                takeOff({swim});
+                wardrobe::testNewSession();
+                t0 = g_simTime;
+                wardrobe::testApplyStoryList(style5); frames(1500);
+                pk = packsWorn(t0, swim);
+                CHECK(wearsItem(swim) && !pk.empty() && pk.back() == swim5, "#317: after a restart the style 5 outfit comes back as style 5 (pack %08X)", pk.empty() ? 0u : pk.back());
+                takeOff({swim});
+                // an outfit holding Casual Shirt 1 by 2B2E3EBA, a tag variant with no record: it goes on by D0700983, and that
+                // is the outfit's shirt (the 1:1 pass took it off and couldn't put 2B2E3EBA on: the shirt was gone)
+                metaped::simNoLoad.insert(shirt);
+                wardrobe::testWearExtraStory(shirt, base); frames(900);
+                CHECK(wearsItem(shirtBy) && !wearsItem(shirt), "#317 setup: Casual Shirt 1 goes on by D0700983 (%s)", metaped::list(metaped::simLook).c_str());
+                std::string withShirt = wardrobe::testStoryOutfit();
+                for (size_t at; (at = withShirt.find("D0700983")) != std::string::npos;) withShirt.replace(at, 8, "2B2E3EBA");  // as Kaidan-29's was saved
+                takeOff({shirtBy});
+                wardrobe::testNewSession();
+                m = g_notes.size();
+                wardrobe::testApplyStoryList(withShirt); frames(1500);
+                CHECK(wearsItem(shirtBy) && notedSince("exactly as saved", m) && !notedSince("except", m),
+                      "#317: an outfit saved with 2B2E3EBA puts the shirt on and keeps it on, exactly as saved (%s)", metaped::list(metaped::simLook).c_str());
+                takeOff({shirtBy});
+                metaped::simNoLoad.erase(shirt);
+                for (uint32_t it : {swim4, swim, shirt, shirtBy}) metaped::simKeyless.erase(it);
+                metaped::simUnregistered.clear(); metaped::simSpoiled.clear();
+                looks::simPin = nullptr; looks::simOn = looksWas;
+            }
             wardrobe::testWearExtraStory(kitHat, pack); frames(900);  // the kit hat from above back on, as the tests below found him
         }
         n = g_notes.size();
@@ -7966,6 +8244,20 @@ int main() {
             CHECK(alive2 == 2 && alive3 == 1, "Placed lists them; Delete removes the one selected (%zu -> %zu)", alive2, alive3);
             tap(VK_ESCAPE); frames(3);
             CHECK(!spooner::browserShown() && spooner::active(), "Esc closes the browser, Spooner Mode stays on");
+            tap('V'); frames(60);  // spawn another frozen cone, selected outside the browser
+            const int wakes = countCalls("ACTIVATE_PHYSICS");
+            tap('F'); frames(5);
+            CHECK(countCalls("ACTIVATE_PHYSICS") > wakes, "F wakes a placed object without another drag");
+            const int afterRelease = countCalls("ACTIVATE_PHYSICS");
+            tap('F'); frames(5);
+            CHECK(countCalls("ACTIVATE_PHYSICS") == afterRelease, "freezing the object leaves physics asleep");
+            // 0.14.1: Hide HUD (H) hides everything Spooner Mode draws, and H again brings it back
+            CHECK(!spooner::hudHidden(), "the Spooner HUD shows by default");
+            tap('H'); frames(3);
+            CHECK(spooner::hudHidden(), "H hides the Spooner HUD");
+            tap('H'); frames(3);
+            CHECK(!spooner::hudHidden(), "H again shows it");
+            tap(VK_DELETE); frames(10);
             hold('W', 0.5);
             CHECK(std::hypot(g_camPos[0] - camX, g_camPos[1] - camY) > 1.f, "closed: W flies again");
             tap(VK_F6); frames(10);

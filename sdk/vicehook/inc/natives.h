@@ -2983,7 +2983,7 @@ namespace OBJECT {
 	// corroborated
 	static inline void FIX_OBJECT_FRAGMENT(Entity p0) { vh::invoke<void>(0xB83742EA063E97ECull, p0); }
 	// corroborated
-	static inline Entity GET_CLOSEST_OBJECT_OF_TYPE(Entity p0, float p1, Hash p2, BOOL p3, BOOL p4, BOOL p5) { return vh::invoke<Entity>(0xB6C9BC961EBC05DDull, p0, p1, p2, p3, p4, p5); }
+	static inline Entity GET_CLOSEST_OBJECT_OF_TYPE(Vector3 p0, float p1, Hash p2, BOOL p3, BOOL p4, BOOL p5) { return vh::invoke<Entity>(0xB6C9BC961EBC05DDull, p0, p1, p2, p3, p4, p5); }
 	// corroborated
 	static inline float GET_OBJECT_FRAGMENT_DAMAGE_HEALTH(Entity p0, BOOL p1, BOOL p2) { return vh::invoke<float>(0x6472FA69490402F8ull, p0, p1, p2); }
 	// inferred-medium

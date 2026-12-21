@@ -30,6 +30,7 @@ typedef union { struct { uint32_t LowPart; int32_t HighPart; }; long long QuadPa
 #define MOVEFILE_COPY_ALLOWED 2
 #define DLL_PROCESS_ATTACH 1
 #define DLL_PROCESS_DETACH 0
+#define VK_XBUTTON2 0x06
 #define VK_BACK 0x08
 #define VK_RETURN 0x0D
 #define VK_SHIFT 0x10
@@ -42,6 +43,8 @@ typedef union { struct { uint32_t LowPart; int32_t HighPart; }; long long QuadPa
 #define VK_RIGHT 0x27
 #define VK_DOWN 0x28
 #define VK_NUMPAD0 0x60
+#define VK_PROCESSKEY 0xE5
+#define VK_PACKET 0xE7
 #define VK_NUMPAD2 0x62
 #define VK_NUMPAD4 0x64
 #define VK_NUMPAD5 0x65

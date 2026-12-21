@@ -439,8 +439,29 @@ if "%RC%"=="1" goto finish
 goto larp_all_next
 
 :larp_go
+rem 0.14.2 (#359): the Americas Launcher plays its own copy of Vodka, which Aerosine doesn't load under (no
+rem ViceHook.log, no menu). Said before installing there; N cancels, /y installs anyway.
+call :americas_check "%%LARP%%"
+if "%AMERICAS_NO%"=="1" goto cancelled
 call :install_any "%%LARP%%"
 goto finish
+
+:americas_check
+set "AMERICAS_NO="
+set "AW=%~f1"
+if not defined AW exit /b 0
+set "AW2=%AW:\AmericasLauncher\=%"
+if "%AW2%"=="%AW%" exit /b 0
+echo.
+echo  This is the Americas Launcher's own copy of Vodka:
+echo    "%AW%"
+echo  Aerosine doesn't load when the game is started from the Americas Launcher: no menu and no ViceHook.log.
+echo  Play with Vodka's own launcher (vodka-launcher.exe, from Vodka's download) and install into that Vodka's
+echo  folder instead: run install.bat again and drag vodka-launcher.exe or vodka.exe onto it.
+if defined YES exit /b 0
+choice /c YN /n /m " Install here anyway? Y = yes, N = no: "
+if errorlevel 2 set "AMERICAS_NO=1"
+exit /b 0
 
 
 rem =================================================================================================

@@ -1,7 +1,8 @@
 <!--
 Thanks for contributing! A few notes before you fill this in:
 - One topic per PR: a fix and an unrelated feature are two PRs. Small, focused PRs get merged fastest.
-- PRs are reviewed and merged in batches before releases (usually every 2-3 days), so no worries if you don't get an immediate reply.
+- No untested AI code: if you used AI to help write this, you must still compile it, test it in-game, and understand what every line does.
+- Merge conflicts: if `main` updates and causes conflicts on your PR, please rebase and resolve them on your branch.
 -->
 
 ### What does this PR change?
@@ -31,6 +32,7 @@ Fixes #
 ### Checklist
 - [ ] Builds with `build.bat` (or `make` on Linux) with no new warnings
 - [ ] Tested in game without crashes
+- [ ] Reviewed every changed line personally (no blind AI copy-paste)
 - [ ] Not a lab build: nothing depends on `KEROSENE_LAB` / `src/lab.cpp`
 - [ ] Did **not** edit `CHANGELOG.md` or the version in `src/version.h`
 - [ ] Did **not** touch unrelated language files (to avoid merge conflicts)
@@ -38,4 +40,4 @@ Fixes #
 - [ ] If it changes the addon API: `docs/ADDONS.md` is updated and existing addons still load
 - [ ] If it touches native calls: ran `tests/sim/run_sim.sh` (or say why not)
 
-> **Note:** Thanks for contributing! Every PR gets read, even when there's no reply right away.
+> **Note:** Thanks for contributing! PRs are reviewed and merged in batches before releases, so no worries if you don't get an immediate reply—every PR gets read.

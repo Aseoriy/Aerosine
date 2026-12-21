@@ -34,8 +34,10 @@ struct Language {
 constexpr Language kLanguages[] = {
     {"en-US", "English (US)"},
     {"zh-CN", "\xE7\xAE\x80\xE4\xBD\x93\xE4\xB8\xAD\xE6\x96\x87"},  // 简体中文
+    {"ko-KR", "\xED\x95\x9C\xEA\xB5\xAD\xEC\x96\xB4"},              // 한국어: 0.14.2, bscyn (github.com/bscyn), pull request #360
     {"fr-FR", "Fran\xC3\xA7" "ais"},                                          // Français
     {"de-DE", "Deutsch"},
+    {"it-IT", "Italiano"},  // 0.14.1: MarcoDo (github.com/MarcoDo), pull request #204
     {"pl-PL", "Polski"},  // 0.12.1: An0th3r (github.com/An0th3r), pull request #141
     {"es-MX", "Espa\xC3\xB1ol (Latinoam\xC3\xA9rica)"},                     // Español (Latinoamérica)
     {"pt-BR", "Portugu\xC3\xAAs (Brasil)"},                                   // Português (Brasil)

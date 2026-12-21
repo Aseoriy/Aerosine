@@ -7,7 +7,8 @@ marked **N/A**, and say what to use instead.
   nearest of the game's own paints (about 4,000 in 1.0.2.1), so an exact RGB value can land a shade off. A vehicle with
   no mod component (some can't be modded) ignores the calls: the menu says so. Mod Shop (0.11.1, build 1.0.2.1 only):
   Full Upgrade picks the highest "Stage" / "Level" by name, else the last part listed, which may not be the strongest
-  in a slot with many parts. Parts for This Vehicle, Every Part in the Game and Show Every Slot use the game's add
+  in a slot with many parts. Back to Stock (0.14.2) knows a car from Kerosene's first change to it in the session:
+  parts put on before that count as its own. Parts for This Vehicle, Every Part in the Game and Show Every Slot use the game's add
   routine without the shop's kit check: a part made for another model may not show, or sit in the wrong place. Wheel
   and tire steps other than wheel size and rim offset are numbered (Width 1, 2...) in the game's order: their values
   aren't decoded yet. Part names are the game's English ones in every language; the game names only the 11,461 parts its shops sell. A colour without a name shows by its colour and hex, and a model's own part with no name anywhere in the game's files (about 15,900) as its slot and place, "Spoiler 3 (factory)". Saved Vehicles can't save the dirt
@@ -34,9 +35,17 @@ marked **N/A**, and say what to use instead.
   Lucia go back to the first whole look Kerosene saw of them, which is their look from before Kerosene only if Kerosene
   0.12.0 saw them before you changed them; with no restore point yet they aren't changed (you're told). The game's own
   progress (cash, training levels, story) is never reset.
+- NPC pieces' colours (#306, 0.14.2): some NPC pieces come out in one flat dark grey (a white medical coat, scrubs,
+  gloves on a spawned NPC). Their colour is in tags on the game's child versions of the item, and Kerosene puts on the
+  parent the game can load by key, which carries none. No colour can be picked yet.
+- Add All to Wardrobe (0.14.2, EXP, #223): about 3,000 pieces through the game's own transaction, 25 to a commit,
+  600 ms apart (about a minute, while Kerosene's other jobs wait); what it adds stays in the save. Hairstyles, hair
+  colours, facial hair and brow colours are left out: the game offers them only slots with no room (`fits = 0`), where
+  a booked change never shows in the wardrobe. The simulator has no transaction code: the row says so there.
 - NPC gear in Extra Pieces (0.12.0, EXP): the pieces come from the NPCs' kits and are made for their bodies. One marked
   "big body" is cut for a larger model and may not show, or show oddly, on Jason or Lucia; the game decides. A piece
-  that still shows nothing after its other keys are tried says so ("nothing changed on screen"). Most NPC pieces need
+  that still shows nothing after its other keys are tried says so ("nothing changed on screen"). Some show nothing on
+  Jason or Lucia whatever is done, their kits loaded (Swimming Underwear 2 style 4 on Jason, 0.14.1). Most NPC pieces need
   the kit of a ped model that wears them: the first one from a kit takes a few seconds while the game reads that kit, and
   Kerosene keeps the last 24 kits registered; a piece whose kit doesn't come in within about 8 s says so. An animal costume's
   head is a separate mask ("Animal Costume N Head", in Costumes): the four suits the game's outfits give a head put it
@@ -113,6 +122,10 @@ marked **N/A**, and say what to use instead.
 - Another program in front (0.11.0): the controller works the menu only while nothing of that program lies over the
   game; drag it to the other monitor (or minimize it). The keyboard needs the game in front. Both need the ViceHook.dll
   from the 0.11.0 download (an older one hides the menu whenever another program is in front).
+- Menu speed on a slow PC (0.14.2, #335): the menu moves once per frame of the game's scripts (ViceHook.log's "script
+  ticks" lines; 12 to 60 a second), so at 14 a second a press can take up to about 70 ms to show. A quick press that
+  falls between two frames is caught (the game window's key messages; Xbox pads read every 4 ms), but the layer's
+  SDL 3 pads and the PlayStation pads Kerosene reads itself are still read once a frame.
 - Hotkeys on a controller (0.11.0): a combo with the d-pad, A or B (the buttons that work the menu) runs only with the menu
   closed; RB + d-pad right can't be picked (ViceMenu's key); - can't be a hotkey (it's Back). Checked in the simulator,
   not yet in game.
@@ -185,8 +198,10 @@ marked **N/A**, and say what to use instead.
   the landing's protected second can still hurt you).
 - Heat (0.11.0, build 1.0.2.1 only; Player > Wanted Level > Heat): Clear Heat and the clothing, appearance and vehicle
   icons work on the police records in the game's memory, with the wanted stars still on too (0.11.1, #114), which have no fixed address: the first option looks for them
-  (a few seconds), in writable memory below 8 GB, where every record seen in game was. If a heat is on and an option says
-  there's none, they weren't there: tell us (ViceHook.log has a `heat: searched` line). The weapon icon isn't stored: the
+  (a few seconds), in writable memory below 8 GB, where every record seen in game was. Since 0.14.2 (#368) that search
+  runs on a thread of its own, so the rest of the menu never waits for it, and it reads only the memory the game is
+  using (its working set), not memory paged out or never touched. If a heat is on and an option says there's none,
+  they weren't there: tell us (ViceHook.log has a `heat: searched` line, with how much was left out). The weapon icon isn't stored: the
   game checks it live (a weapon in your hands in the area), so it can't be cleared. The heat level can only be ended:
   writing a higher or lower tier changed the record but not the red stars. The CCTV, cloud CCTV and couple icons haven't
   been seen in game yet. See [research/heat/NOTES.md](../research/heat/NOTES.md).
@@ -208,7 +223,10 @@ marked **N/A**, and say what to use instead.
   parts were), and hair only comes off once the saved hair is on, so those can still differ: the notice says how many,
   ViceHook.log which. Body Shape isn't part of an outfit. Checked in the simulator, not yet in game.
 - Jason and Lucia: a piece the game won't add to their wardrobe (most unowned ones) is worn on the live look only, so a
-  safe house, a respawn, a mission or Put Clothes Back takes it off again (they dress from the wardrobe). Since 0.11.0 a
+  safe house, a respawn, a mission or Put Clothes Back takes it off again (they dress from the wardrobe). Since 0.14.2
+  (#364) Keep Changes in Save writes each change into the outfit the game keeps for the save a few seconds after the
+  last one, so a load brings it back; not during a mission. Writing it makes the game dress them again, so the look can
+  blink once (what came off goes straight back on). Since 0.11.0 a
   saved outfit, and a piece put on from the Wardrobe, goes on in one build of the game's own dressing with every piece in
   it (what's on now, less what the new piece replaces; over a mission or cutscene look a piece still goes on over it);
   a piece the build leaves out goes on by hand once the build has landed and is checked twice
@@ -272,6 +290,8 @@ marked **N/A**, and say what to use instead.
   clip's edge is soft (ViceHook's mask is a grid over the window, about 4 pixels a cell at 1080p) and a glow isn't
   clipped. Windows' fonts other than the menu's are measured closely, not exactly, by measure_text. On a ViceHook older
   than 0.11.0, lines, shapes, clipping and glows are left out (logged once).
+- ScooterBros' vehicle pictures (0.14.2, #257): game build 1.0.2.1 only (the app is read from the game's memory). The
+  card shows the game's picture of the model, as the Vehicle Spawner does, not your car's own paint and parts.
 - Pictures from pixels (Vehicle Pictures, addons' texture_create): where ViceHook can't take a picture's pixels from
   memory (no createTextureFromPixels), each one is written as a PNG into
   Kerosene\cache\pictures (emptied at each start) and loaded from there: a picture that changes many times a
@@ -588,6 +608,9 @@ marked **N/A**, and say what to use instead.
   counts as combat too, but not every fight shows. They need Visuals > Ped ESP on (with its Gangs category for gang
   members), and see only what it sees (64 peds, its filters). All Gang starts fights with peaceful gang members and can
   raise your wanted level.
+- An APC's turret added by Next / Previous Preset doesn't respond ([#263](https://github.com/ACDevkit/Kerosene/issues/263),
+  still open): the look changes, but a turret a preset adds to an existing APC stays still.
+  Auto Repair no longer turns a turret back to the front (0.14.1, #256).
 - No Trackers (0.9.2, checked in game): a tracker is a part from the car's factory preset. Kerosene takes it off with
   the game's own remove-part native. If a build ignores that call from a plugin, a plain spawn is put on a tracker-free preset (its paint and trim can differ from what the game picked), but a police
   version keeps its police preset and so its tracker (you're told), and so do the 16 models whose every preset has one
@@ -622,7 +645,9 @@ marked **N/A**, and say what to use instead.
 - Super Punch (0.14.0, codeApe-7's #227) is off while you're in a car (a crash marks you and the car you hit as the
   damage's source, the same as a punch); on a bike a kick counts. A vehicle counts only when the game says you damaged
   it. A story mission's or a scene's ped isn't knocked down by a task: it's pushed off its feet first, so its throw can
-  start a moment later than a street ped's.
+  start a moment later than a street ped's. Since 0.14.2 (#355) a throw needs a real melee hit: a punch within half a
+  second of a shot doesn't throw, nor does a punch on someone you'd already hurt who is down or getting up, unless that
+  punch is a new hit.
 - Vehicle Spawner > Placement > On the Road is EXP: the game's road nodes (GET_CLOSEST_VEHICLE_NODE_WITH_HEADING) aren't
   checked in game yet; Beside You is the default. `lab vplace` shows what a spawn would do.
 - larp only: larp has its own first-person view (F7, and its F10 menu). While it's on, Kerosene's First Person can't

@@ -936,15 +936,20 @@ bool pieceKey(const Ped&, uint32_t item, PieceKey* out, std::string* why, uint32
     out->gender = 1;
     return true;
 }
+// 0.14.1 (#317): keys asked for while no registered kit defined their item. In game the entry fails for good (state 7)
+// and each later request keeps it failed, so the piece never loads, even once its kit is registered. Tests clear it.
+std::set<uint32_t> simSpoiled;
 int pieceLoaded(const PieceKey& k) {
     if (simNoLoad.count(uint32_t(k.lo))) return 0;
     if (simUnregistered.count(uint32_t(k.lo))) return 0;  // as in game: the request is taken, the entry fails (state 7)
+    if (simSpoiled.count(uint32_t(k.lo))) return 0;
     auto it = simRequests.find(uint32_t(k.lo));
     return it != simRequests.end() && it->second >= simLoadRequests ? 1 : 0;
 }
 bool requestPiece(const PieceKey& k, std::string* why) {
     if (!supported(why)) return false;
     ++simRequests[uint32_t(k.lo)];
+    if (simUnregistered.count(uint32_t(k.lo))) simSpoiled.insert(uint32_t(k.lo));
     return true;
 }
 #endif

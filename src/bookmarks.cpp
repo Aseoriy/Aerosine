@@ -105,18 +105,28 @@ void forgetLastSpot() {
     if (!g_undo.empty()) g_undo.pop_back();
 }
 
+// 0.14.1 (Maksim1235678901's pull request #205): a bookmark is a row with real numbers for its position, so a name that
+// starts with # ("#Pier") loads again; up to 0.14.0 every row starting with # was taken for a comment and dropped on
+// the next start. The header line has words there and is still skipped.
+static bool readNumber(const std::string& text, float& value) {
+    const std::string field = util::trim(text);
+    char* end = nullptr;
+    value = strtof(field.c_str(), &end);
+    return end != field.c_str() && *end == '\0' && std::isfinite(value);
+}
+
 void load() {
     g_marks.clear();
     for (const std::string& raw : util::readLines(path())) {
         std::string l = util::trim(raw);
-        if (l.empty() || l[0] == '#') continue;
-        std::vector<std::string> p = util::split(l, '|');
+        if (l.empty()) continue;
+        const std::vector<std::string> p = util::split(l, '|');
         if (p.size() < 4) continue;
-        Mark m;
-        m.name = util::trim(p[0]);
-        m.pos = game::vec(strtof(p[1].c_str(), nullptr), strtof(p[2].c_str(), nullptr), strtof(p[3].c_str(), nullptr));
-        m.heading = p.size() > 4 ? strtof(p[4].c_str(), nullptr) : 0.f;
-        g_marks.push_back(m);
+        // A row beginning with '#' can still be a bookmark if it has valid coordinates.
+        float x, y, z, heading = 0.f;
+        if (!readNumber(p[1], x) || !readNumber(p[2], y) || !readNumber(p[3], z)) continue;
+        if (p.size() > 4 && !util::trim(p[4]).empty() && !readNumber(p[4], heading)) continue;
+        g_marks.push_back({util::trim(p[0]), game::vec(x, y, z), heading});
     }
     util::log("bookmarks: %zu loaded", g_marks.size());
 }
@@ -190,7 +200,10 @@ int buildMenu() {
             int idx = int(i);
             const Mark& mk = g_marks[i];
             float d = game::dist(here, mk.pos);
-            m.link(mk.name, g_markMenu, util::fmt("%.1f, %.1f, %.1f", mk.pos.x, mk.pos.y, mk.pos.z), [idx] { g_sel = idx; })
+            m.link(mk.name, g_markMenu, util::fmt("%.1f, %.1f, %.1f", mk.pos.x, mk.pos.y, mk.pos.z), [idx] {
+                g_sel = idx;
+                g_deleteArmed = 0;
+            })
                 .val([d] { return d < 1000.f ? util::fmt("%.0f m", d) : util::fmt("%.1f km", d / 1000.f); });
         }
     };
@@ -218,7 +231,7 @@ int buildMenu() {
             })
             .action("Delete", "Press twice to delete this bookmark.", [] {
                 double t = util::now();
-                if (t > g_deleteArmed) { g_deleteArmed = t + 3.0; return util::notify("Press Delete again to confirm"); }
+                if (t >= g_deleteArmed) { g_deleteArmed = t + 3.0; return util::notify("Press Delete again to confirm"); }
                 g_deleteArmed = 0;
                 std::string n = g_marks[size_t(g_sel)].name;
                 g_marks.erase(g_marks.begin() + g_sel);

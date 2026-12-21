@@ -1335,6 +1335,21 @@ larp_ask() {
 }
 # Install into one folder is_larp, is_vodka, is_bandaid or the MiniXS search found.
 install_any() {
+  # 0.14.2 (#359): the Americas Launcher plays its own copy of Vodka, which Aerosine doesn't load under.
+  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+    */americaslauncher/*)
+      say ""
+      say " This is the Americas Launcher's own copy of Vodka:"
+      say "   \"$1\""
+      say " Aerosine doesn't load when the game is started from the Americas Launcher: no menu and no ViceHook.log."
+      say " Play with Vodka's own launcher (vodka-launcher.exe, from Vodka's download) and install into that Vodka's"
+      say " folder instead."
+      if [ -z "$YES" ]; then
+        ask_key " Install here anyway? Y = yes, N = no: " yn
+        case "$REPLY" in n|q) cancelled; return ;; esac
+      fi
+      ;;
+  esac
   kind "$1"
   case "$KIND" in
     Vodka|vodka-rdna) install_vodka "$1" ;;

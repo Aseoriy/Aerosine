@@ -334,6 +334,7 @@ void uiMain() {
             bool tachometer = false;  // #211: Drivetrain & Sound's tachometer takes the speedometer's place while it shows
             PERF("drive::draw", tachometer = drive::draw());
             if (!tachometer) PERF("speedometer::draw", speedometer::draw());
+            PERF("vpreview::drawPhone", vpreview::drawPhone(now));  // 0.14.2 (#257): the ScooterBros card
             wine::frame(now, ui::takeDrew());  // Gamescope: the overlay's last picture cleared (#38)
             perf::frameEnd(now);
         }

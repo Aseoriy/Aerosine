@@ -1,9 +1,9 @@
-# Aerosine v1.0.0-alpha
+# Aerosine v1.0.1-alpha
 
 <p align="center">A free, open-source story-mode mod menu for <b>GTA VI</b>, built on <a href="https://github.com/ACDevkit/Kerosene">Kerosene</a> and the <b>ViceHook</b> SDK, with more on top.</p>
 
 <p align="center">
-  <b><a href="https://github.com/Aseoriy/Aerosine/releases/latest">Download the latest release</a></b> · <a href="CHANGELOG.md">Changelog</a> · Based on <a href="https://github.com/ACDevkit/Kerosene">Kerosene</a> 0.14.0-alpha
+  <b><a href="https://github.com/Aseoriy/Aerosine/releases/latest">Download the latest release</a></b> · <a href="CHANGELOG.md">Changelog</a> · Based on <a href="https://github.com/ACDevkit/Kerosene">Kerosene</a> 0.14.2-alpha
 </p>
 
 Aerosine is a fork of Kerosene. Everything Kerosene does, Aerosine does too. Aerosine adds its own pages and
@@ -68,7 +68,7 @@ Installing by hand and troubleshooting: [release/INSTALL.txt](release/INSTALL.tx
 
 ## Everything from Kerosene
 
-Aerosine 1.0.0-alpha includes all of Kerosene 0.14.0-alpha, including:
+Aerosine 1.0.1-alpha includes all of Kerosene 0.14.2-alpha, including:
 
 - **Player:** God Mode, Run Speed up to 5x, Sprint Indoors, Super Jump, Unlimited Focus, wanted level, Criminal
   Profile, Training Levels, Swap Character, Noclip, First Person, cash and BuckMe.
@@ -77,11 +77,11 @@ Aerosine 1.0.0-alpha includes all of Kerosene 0.14.0-alpha, including:
 - **Wardrobe:** the game's whole 6,311-piece catalog plus 10,001 NPC pieces, 1:1 outfits, Take Off Everything, Body
   Layers, Body Shape.
 - **Weapons:** every weapon and part, Customize Weapons, Saved Weapons, No Spread and No Recoil, Aim Assist, Loadouts.
-- **Vehicles:** all 327 models with pictures, a full Mod Shop, Saved Vehicles, Auto Drive along the GPS route, and
+- **Vehicles:** all 327 models with pictures, a full Mod Shop with the game's rim styles, Saved Vehicles, Auto Drive along the GPS route, and
   Drivetrain & Sound (manual gearbox, launch control, TCS and ESC, exhaust pops, a tachometer).
 - **Spawner, Teleport** (1,414 named places), **World** (weather, No Restricted Areas, Clear Area, Reveal Map),
   **director tools**, the **Spooner** and the **Sandbox**'s 24 toys.
-- **Menu:** Search All, Favorites, Remember Options, hotkeys on keyboard or pad, 9 languages, custom themes and addons.
+- **Menu:** Search All, Favorites, Remember Options, hotkeys on keyboard or pad, 11 languages, custom themes and addons.
 
 The full list with each feature's status: [docs/FEATURES.md](docs/FEATURES.md). **Badges:** no badge = checked in the
 game; **EXP** = not yet confirmed in game (Settings > Experimental Options locks them).

@@ -47,6 +47,7 @@ COLOURS  (#RRGGBB, #RRGGBBAA, or r,g,b / r,g,b,a with 0-255)
   badge_exp, badge_na         EXP and N/A badges
   badge_new                   NEW tags and the dots that lead to them (0.11.0; leave it out: the theme's accent)
   selection_color             selected row highlight (default: accent)
+  selected_arrow              ">" on the selected submenu row (leave it out: arrow_text, else the accent)
   border_color                frame around the whole menu (needs border_width)
   glow_color                  glow around the whole menu (needs glow_size; its alpha sets the strength)
 

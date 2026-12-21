@@ -1,4 +1,4 @@
-; ViceHook exports, from sdk/inc/main.h of ViceHook 0.20.0 (the official release, https://github.com/0x000NULL/vicehook),
+; ViceHook exports, from sdk/inc/main.h of ViceHook 0.28.1 (the official release, https://github.com/0x000NULL/vicehook),
 ; for building Kerosene without a ViceHook build of your own. build.bat (lib.exe) and the Makefile (llvm-lib) turn
 ; this into ViceHook.lib. Written by update_vicehook.cmd.
 LIBRARY ViceHook.dll
@@ -54,8 +54,30 @@ EXPORTS
     gameAtlasSdfError
     gameAtlasSdfGlyph
     drawImagePartSdf
+    textStyleCreate
+    drawTextStyled
+    drawGameText
+    layerBegin
+    layerEnd
+    layerDraw
+    layerFree
+    drawBlur
+    drawGradient
+    clipBegin
+    clipEnd
+    catalogGet
+    catalogGetError
+    vehicleModFits
+    vehiclePartValue
+    thumbGet
+    thumbGetError
+    vehicleHandlingSet
+    vehicleHandlingGet
+    vehicleHandlingReset
     pedBoneRotationSet
     pedBoneRotationClear
+    pedBoneTransformSet
+    pedBoneTransformClear
     spawnObject
     spawnVehicle
     spawnPed
@@ -83,6 +105,21 @@ EXPORTS
     shopItems
     streamFiles
     worldGetAll
+    poolCapacity
+    scriptSpawnCount
+    scriptSpawnCounts
+    radioStationAdd
+    radioStationRemove
+    radioStationIcon
+    radioStationTune
+    radioStationNow
+    vehiclePlateGet
+    vehiclePlateSet
+    updatesState
+    updatesAnswer
+    updatesCheck
+    updatesStatus
+    updatesList
     spawnPedOutfit
     hudObjective
     hudObjectiveClear
@@ -103,10 +140,23 @@ EXPORTS
     textLabelSet
     textLabelClear
     textLabelGet
+    pauseRowAdd
+    pauseRowRemove
+    pauseRowInfo
+    textureSwapAdd
+    textureSwapRemove
+    textureReplace
+    textureSwapReads
     gameImageSet
     outfitSave
     outfitApply
     outfitRelease
+    pedsDressed
+    pedWorn
+    pedWornRemove
+    pedWornRemoveCategories
+    pedBody
+    pedBodySet
     timecycleSet
     timecycleClear
     timecycleVarGet
@@ -117,6 +167,8 @@ EXPORTS
     getVehicleParts
     addVehiclePart
     removeVehiclePart
+    paintNearest
+    vehiclePaintNearest
     addStoryCash
     flowRun
     getFlowState
@@ -146,6 +198,12 @@ EXPORTS
     phoneAppAdd
     phoneAppRemove
     phoneAppShown
+    phoneHomeApps
+    phoneHomeStatus
+    phoneHomeGeneration
+    phoneFocusedApp
+    phoneScreenShow
+    phoneScreenOpen
     audioPlay
     audioPlayAt
     audioError
@@ -157,6 +215,8 @@ EXPORTS
     presentRegister
     presentUnregister
     presentSeen
+    captureScreen
+    captureScreenState
     getGameVersion
     getGameBuildName
     gameStoryKnown
@@ -178,6 +238,13 @@ EXPORTS
     inputRelease
     inputConflicts
     inputClaimsText
+    inputOwnerPush
+    inputOwnerPop
+    inputOwnerIsTop
+    inputOwnerTop
+    entityOwnerSet
+    entityOwnerGet
+    entitiesOwnedBy
     getNativeCount
     getLayerName
     getLogPath
@@ -186,8 +253,10 @@ EXPORTS
     unloadHandlerRegister
     getPluginCount
     getPluginTime
+    getPluginNeeds
     getPluginInfo
     getHookBuild
+    supportBundle
     getHookKey
     setHookKey
     requestPluginReload

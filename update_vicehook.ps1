@@ -123,9 +123,15 @@ if (-not $Opt.Source) {
   if (-not $cmake) { Fail 'CMake not found: install Visual Studio 2022 with the C++ tools (or CMake 3.21 or newer).' }
   Push-Location -LiteralPath $Source
   $commit = (& git rev-parse --short HEAD 2>$null)
+  # ViceHook 0.26.0's and 0.27.0's radio.cpp calls _ReturnAddress() without <intrin.h>; newer Visual Studio headers bring it in, 2022's
+  # (MSVC 14.38) don't, and the build fails. The compiler includes it for this build only (MSVC's CL variable), so
+  # ViceHook's source stays upstream's. Harmless for a ViceHook that includes it itself.
+  $oldCl = $env:CL
+  if ("$env:CL" -notmatch 'intrin\.h') { $env:CL = ("$env:CL /FIintrin.h").Trim() }
   & $cmake -S . -B build -G 'Visual Studio 17 2022' -A x64 | Out-Null
   if ($LASTEXITCODE -eq 0) { & $cmake --build build --config Release --target ViceHook ViceHookLoader -- /m /v:m }
   $code = $LASTEXITCODE
+  $env:CL = $oldCl
   Pop-Location
   if ($code -ne 0) { Fail 'The ViceHook build failed (above).' }
   $dll = Join-Path $Source 'build\Release\ViceHook.dll'

@@ -31,6 +31,14 @@ nail lengths, duplicates numbered), `flags.json` (shops, prices, awards, unlocks
     python3 gen_wardrobe2.py inputs/catalog_all.json inputs/text_en_all.json ../../src/wardrobe_catalog.inc --data wardrobe_audit --zh inputs/text_zh_all.json
     python3 merge_locales.py ../../src/wardrobe_catalog_locale.json wardrobe_audit/display_names.json ../../data/locales
 
+**Added by hand: put back after a rebuild.** The generator only knows the game's catalog, so these lines of
+`wardrobe_catalog.inc` aren't in its output; add them again (string at the end of `kStr`, item in its category's
+alphabetical place in `kItems`) until the generator takes them from a data file:
+
+- 0.14.2, D-E-N-U's #350 (#327): `"Chapter 2 Hair (Lucia, story)"` and `{0xA187DEC1u, 31, <its kStr index>, 0, 2, 4, 31}`
+  in Hairstyles, after "Cecilia Chop": Lucia's chapter 2 hair, an NPC hair piece with no name in the game files, sold in
+  no shop.
+
 ## 0.11.0: ped bodies (Wear Their Look > Match Body)
 
 `gen_ped_bodies.py` writes `src/ped_bodies.inc`: for each human model in `data/peds.txt`, the body it's built on (man,
@@ -73,3 +81,8 @@ own builds (Game Builds) and the tones of the unnamed colors, from `weapon_data/
 `vehicle_pictures/` (0.13.0): `etpf.py` reads the game's texture store index (data\ttdb\ui\ttdb_ui.ttpf) and
 `vehicle_pictures.tsv` maps each vehicle to its picture (research/vehicles/PICTURES.md). Kerosene reads the pictures
 itself at run time (src/ttpf.cpp, a port of bcpack-rs): nothing is extracted or shipped.
+
+`src/picture_keys.h` (0.14.2, afkarxyz's #151): the animals', weapons', items' and props' picture keys in the same store,
+made by the author from the game's files (catalog_sp.zmt's item icons, the GRID_SML_L_ANML_ names). There is no
+generator here yet: after a game update, ask the author for theirs or check the rows with tests/picture_keys_test.cpp
+and the new ttdb_ui.ttpf (a key that no longer decodes fails there).

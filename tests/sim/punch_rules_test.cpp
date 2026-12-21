@@ -39,6 +39,32 @@ int main() {
     assert(!landed(&first, dent, false, true, true, true, false, 5));
     assert(landed(&first, hp, false, true, true, true, false, 5));
     assert(!landed(&first, hp, false, false, false, false, false, 5));
+    // Old player attribution can outlast the shot cooldown. Damage keeps ticking as the player walks up.
+    Sample hurt{v, 70, {}};
+    hurt.v.player = true;
+    Sample bleeding = hurt;
+    --bleeding.hp;
+    for (float distance : {2.7f, 2.5f, 1.0f, .35f}) {
+        assert(!landed(&hurt, bleeding, false, false, false, distance < 3.f, false, 12));
+    }
+    assert(!landed(&hurt, bleeding, false, false, true, true, false, 12));  // stale target
+    assert(!landed(&hurt, bleeding, false, true, false, true, false, 12));  // fighting someone else
+    assert(!landed(&first, hp, false, false, false, true, false, 12)); // even fresh non-melee damage
+    assert(!landed(&first, hp, false, true, true, true, true, 12));    // recent gunfire
+    assert(landed(&first, hp, false, true, false, true, false, 12));   // fresh free-aim swing
+    assert(!landed(&hurt, bleeding, false, false, false, true, false, 12, Travel::Bike));
+    // A previous wound on a downed or recovering target is not a new hit, even with a lingering melee lock.
+    hurt.v.downed = true;
+    assert(!landed(&hurt, bleeding, false, true, true, true, false, 12));
+    hurt.v.downed = false;
+    bleeding.v.downed = true;
+    assert(!landed(&hurt, bleeding, false, true, true, true, false, 12));
+    assert(!landed(&hurt, bleeding, false, false, false, true, false, 120));
+    assert(landed(&first, bleeding, false, true, true, true, false, 12)); // downed by this hit
+    assert(!landed(&first, hp, false, true, true, false, false, 12));     // out of reach
+    assert(!landed(&hurt, hp, false, true, true, true, false, 12)); // HP rose
+    bleeding.v.downed = false;
+    assert(landed(&hurt, bleeding, false, true, true, true, false, 12)); // new strike on a standing target
     // Same displacement, different actions. The blocker follows only the held ped through a release.
     Sample held = hp;
     auto pedHit = [&] { return landed(&first, held, false, true, true, true, false, 5); };

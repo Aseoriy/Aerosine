@@ -21,7 +21,7 @@ How Kerosene is built and where its data comes from. For install and use, see th
 | `scenarios.txt` | `Label|0xHASH` for NPC scenarios |
 | `settings.ini` | menu position, colours, hotkeys (`menu_key`, `clean_key`, `ghost_key`, `noclip_key`, `first_person_key`, `spooner_key`; the Spooner's own `spooner_*` settings), First Person in vehicles (`first_person_vehicles`), Christmas snow on / off (`snow2`: Snow, off by default since 0.11.1, when it was `snow`), noclip speed and transparency, the selected theme (`theme_file`), speedometer (`speedo_*`), Visuals (`vis_*`), experimental lock, the freecam camera hash once found, and the pads (0.10.2): `pad_game_filter=0` (the game's GameInput isn't filtered while the menu is open) , `pad_emulation=0` (a pad the layer doesn't read isn't shown to it as an Xbox pad; `=2`, 0.11.0: shown even when the layer's program has its own reader for that kind) and `menu_keys_only=0` (the open menu keeps the whole keyboard from the game, not only its own keys), `keyboard_driving=0` (W and S aren't added as the throttle and brake in the driver's seat), and Remember Options (0.11.0): `remember_options=0` switches it off (on when missing), and each remembered row is `remember.<page>.<row>=<value>` (the page's title image id or English title, the row's English label; a list as `index\|option text`), Key Bindings (0.11.0, Gamen0ut's #109): `keybind.N=<[Ctrl+][Alt+][Shift+]key or none>\|<pad combo or none>\|<when: 0 always, 1 on foot, 2 in a vehicle>\|<keep from game 0/1>\|<page id name>\|<row's English label>\|<page's English title>` (#109's `key\|when\|keep\|title\|row` is read too), hotkeys set to no key as `none` (0.11.0, Esc on the row; never `menu_key`), `perf_log=1` (0.11.1: every per-frame step timed, the slowest written to ViceHook.log every 10 s as `perf:` lines, and ViceHook 0.3.4's own timings switched on through `setPerfLog`), `sdl3_note=1` (0.11.1, #108: the one notification that `SDL3.dll` in the layer's folder keeps a PlayStation pad's adaptive triggers off was shown), and `reload_plugins_pad` (Reload Plugins' pad combo; its key is ViceHook's, in `ViceHook.ini` beside `ViceHook.dll`: `[keys] reload_key=Insert`, `console_key=`, a key name, `0x2D` or `none`); 0.13.5: the Workshop's `workshop_*`, HUD widgets' `hud_enabled`, `hud_scale` and `hud_widget.<addon>.<widget>=on,anchor,x,y,scale,opacity,menu,clean` (only widgets the player moved), addons' hotkeys `addon_hotkey.<addon>.<hotkey>=<[Ctrl+][Alt+][Shift+]key or none>\|<pad combo or none>` (only ones the player changed), and Addon Settings' `addon_max_huds`, `addon_max_textures`, `addon_max_hotkeys` |
 | `banner.png` | header logo; `titles\<menu>.png` (1024x128, transparent) adds per-menu title art. `pricedown\` holds the heading letters |
-| `outfits.ini` | saved Wardrobe outfits: `jason_N` / `lucia_N` = worn item ids (hex) and `live:ID` for live-look pieces; `slot.N` = `<model name>|<outfit>`, ten outfits of any model: `look:N` (its character look), `LO:HI` piece keys, `-ID` look pieces not worn, `?ID` pieces that can't be saved (0.10.0; `model.<model name>_N` entries from earlier 0.10.0 builds move into free slots); 0.11.0: after either kind, `=item:category[:key lo:key hi:gender]` for every piece worn when it was saved (put back 1:1), `wear:<model>:<look>` on a story outfit saved in Wear Their Look; `count.slots` / `count.jason` / `count.lucia`: how many slots each list has (15 at first, Add More Slots adds 5); 0.14.0 (#83): `jason_undressed` / `lucia_undressed` = what they wore at Take Off Everything, as a story outfit (Put Clothes Back wears it, then it's removed), and `jason_wearing_off` / `lucia_wearing_off` = the `=item:category[:key]` pieces taken off in Wearing Now (its Off rows) |
+| `outfits.ini` | saved Wardrobe outfits: `jason_N` / `lucia_N` = worn item ids (hex) and `live:ID` for live-look pieces (0.14.1: `live:ID:PACK` for a piece outside the catalog, its style); `slot.N` = `<model name>|<outfit>`, ten outfits of any model: `look:N` (its character look), `LO:HI` piece keys, `-ID` look pieces not worn, `?ID` pieces that can't be saved (0.10.0; `model.<model name>_N` entries from earlier 0.10.0 builds move into free slots); 0.11.0: after either kind, `=item:category[:key lo:key hi:gender]` for every piece worn when it was saved (put back 1:1), `wear:<model>:<look>` on a story outfit saved in Wear Their Look; `count.slots` / `count.jason` / `count.lucia`: how many slots each list has (15 at first, Add More Slots adds 5); 0.14.0 (#83): `jason_undressed` / `lucia_undressed` = what they wore at Take Off Everything, as a story outfit (Put Clothes Back wears it, then it's removed), and `jason_wearing_off` / `lucia_wearing_off` = the `=item:category[:key]` pieces taken off in Wearing Now (its Off rows) |
 | `bodyshape.ini` | Body Shape (0.10.0): `jason.` / `lucia.` + `body.<control>`, `size`, `face.<slider>`, `fit.<slider>`, `bounce.<slider>` (percent, or cm for fit), `stand=0` when Stand Straight When Taller is off, and each character's own values (`base.<control id>`, `own_size`), read once; only what differs from the start is written |
 | `locations.txt` | the 1,414 named places of Locations (region, district, category, flags); add your own lines |
 | `locations_fixes.txt` | exact spots saved with Locations > Fix Last Location (they also calibrate the rest) |
@@ -193,10 +193,13 @@ See [Drivetrain & Sound](DRIVETRAIN.md) for vehicle support, settings and a test
   the second way (0.13.1: the description, publisher, copyright and file name too, not only the product and version).
   To have Explorer show it for `.asi` on your own PC, double-click `tools/show_asi_version_info.reg` (admin; it points
   `.asi` at Windows' own version reader, as Microsoft documents for other extensions). It's never shipped or run by the installer.
-- ViceHook (0.13.5): Kerosene builds against ViceHook's official release and ships it as built from
-  `ACDevkit/vicehook` `larp-support`, which is upstream's release tag merged and nothing else in its code (0.14.0: ViceHook 0.20.0
-  at 9e98fa5, tagged `kerosene-vicehook-0.20.0` by the release script; `release_0.14.0_vicehook.cmd` moved the fork and built it,
-  and `build_and_publish_vicehook.cmd` in the ViceHook folder builds it into `build\` after that). `update_vicehook.cmd`
+- ViceHook (0.14.2): Kerosene builds against and ships ViceHook's official release, as it is
+  ([0x000NULL/vicehook](https://github.com/0x000NULL/vicehook/releases)). Up to 0.14.1 the zips shipped a build of
+  `ACDevkit/vicehook` `larp-support` (upstream's release tag merged and, for 0.14.1, upstream's startup crash fix
+  picked); that fix is in the official releases since 0.27.1, and the fork has nothing of its own in the code, so
+  it's no longer built or tagged. `release.bat` runs `tools/check_vicehook_latest.ps1` before zipping: it stops when
+  GitHub has a newer release than `build\ViceHook.dll`, or when the DLL, its loader and `sdk\vicehook\VERSION`
+  disagree (offline it only says so; `KEROSENE_VICEHOOK_PIN=1` ships an older one on purpose). `update_vicehook.cmd`
   takes the newest (or `tag vX.Y.Z`): ViceHook.dll and the loader into `build\` (where `test_build.cmd` and
   `release.bat` take them from, the old ones in `build\backup`), each zip checked against the release's SHA-256 and
   ViceHook.dll against its `vicehook-bundle.json`; the SDK's headers, LICENSE and NOTICE.md into `sdk\vicehook`, with
@@ -242,3 +245,31 @@ bullet under **Added** (or Fixed / Changed when nothing was added), taken from e
 
 `python tools/check_changelog.py` checks the newest release against these rules (`--all` for every release); the release
 command runs it and stops on a problem.
+
+## Writing the release notes
+
+`dist\RELEASE-<version>.md` is what GitHub and Forgejo show as the release (the release script publishes it, and
+`release_<version>_notes.cmd` replaces it on a published release). It's for players, not developers, so it's shorter
+and plainer than the changelog. From 0.14.0 on, every release follows this structure (`dist\RELEASE-0.14.0.md` is the
+example):
+
+1. **One opening paragraph, no heading**: the two or three things players care about most, in plain words, and a
+   bold phrase for the biggest fix or feature. Mention the pull request count when there are contributors.
+2. **`## Highlights`**: the three or four biggest changes, each a `###` heading with one emoji (🚗 🔫 🎭 🛡️ ✨ 🎨 🧰),
+   then its menu path in italics and its credit on one line (`*Vehicle > Drivetrain & Sound* · by [name](profile)
+   ([#N](pull request))`), then 2 to 4 short bullets or a two-sentence paragraph. Mark EXP features in the heading.
+3. **`## Also new`**: the smaller additions, one bullet each: **bold lead**, (*menu path*), one line, credit.
+4. **`## Fixed`**: one bullet each, the **bold lead** saying what works now ("**Locations put you on the street, not
+   the roof**"), not what was broken. Credit at the end.
+5. **`## Changed`**: one bullet each, including the ViceHook version in the zips and what it brings players.
+6. **`## Download`**: the table of launchers and zips, then three bullets (Updating, New install, Linux) and the
+   SHA-256 line, as in 0.14.0.
+7. **A rule (`---`) and the thank-you**: contributors by name in bold, anyone who helped test, and the link to
+   CHANGELOG.md for every detail.
+8. **The community line, last**: `🌐 **Website:** [kerosene.gg](https://kerosene.gg) · 💬 **Discord:**
+   [discord.gg/sDN7XhsYy7](https://discord.gg/sDN7XhsYy7) · 🪶 **Fluxer:** [fluxer.gg/FzUNNmdM](https://fluxer.gg/FzUNNmdM)`.
+
+Rules: write for players (what they can do now, where it is in the menu), not how it was built; one idea per bullet,
+at most two lines; credit every contributor next to their change; no internal names (functions, files, commits); no
+AI credits (the release script refuses notes that name one). Keep the Discord announcement to the same order: Added,
+Fixed, Changed, the update line and the links.

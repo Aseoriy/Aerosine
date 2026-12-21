@@ -48,11 +48,18 @@ struct Near {
     float d;
 };
 
+// 0.14.1 (issue #272 by GuitarFreak027): the scans already leave out the vehicle you're in (game::nearbyVehicles), but
+// the moment you got out it was just another car, so Force Field left on threw your own car across the map. The one you
+// were in last is yours too: never a target, as the Affects rows say ("your vehicle is never ..."). As Clear Area keeps
+// it (world.cpp).
+Vehicle lastMine() { return PLAYER::GET_PLAYERS_LAST_VEHICLE(); }
+
 std::vector<Near> around(float radius, int affect) {
     std::vector<Near> out;
     const Vector3 c = game::coords(game::me());
+    const Vehicle last = affect != 1 ? lastMine() : Vehicle{};
     auto add = [&](const Entity& e) {
-        if (!game::exists(e) || bodyguards::isBodyguard(e)) return;
+        if (!game::exists(e) || bodyguards::isBodyguard(e) || (last.valid() && e == last)) return;
         const Vector3 p = game::coords(e);
         const float d = game::dist(p, c);
         if (d <= radius) out.push_back({e, p, d});
@@ -673,8 +680,9 @@ std::vector<Near> aroundPoint(Vector3 c, float radius, float below, float above,
     std::vector<Near> out;
     const Vector3 me = game::coords(game::me());
     const float reach = std::min(250.f, game::dist(me, c) + radius + above);
+    const Vehicle last = affect != 1 ? lastMine() : Vehicle{};  // #272: your last vehicle, as in around()
     auto add = [&](const Entity& e) {
-        if (!game::exists(e) || bodyguards::isBodyguard(e) || inMag(e)) return;
+        if (!game::exists(e) || bodyguards::isBodyguard(e) || inMag(e) || (last.valid() && e == last)) return;
         const Vector3 p = game::coords(e);
         const float dx = p.x - c.x, dy = p.y - c.y;
         const float d = std::sqrt(dx * dx + dy * dy);
@@ -1776,6 +1784,10 @@ void punchTick(double now) {
         punch::Vitals v;
         v.player = ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(e, by, TRUE, FALSE) != FALSE;
         if (riding) v.mount = ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(e, mine, TRUE, FALSE) != FALSE;
+        if (!vehicle && v.player) {
+            v.downed = PED::IS_PED_RAGDOLL(e) ||
+                       (game::nativeOk(0x0D0FF113D58B1E2Aull) && TASK::IS_PED_GETTING_UP(e));
+        }
         if (vehicle) {
             v.body = VEHICLE::GET_VEHICLE_BODY_HEALTH(e);
             v.engine = VEHICLE::GET_VEHICLE_ENGINE_HEALTH(e);
