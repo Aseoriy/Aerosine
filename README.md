@@ -23,6 +23,7 @@ please don't send Aerosine problems to them: open an [issue here](https://github
 - **Scenes page** (World > Scenes): skip the cutscene playing now, set how fast cutscenes play, and see a log of the
   scenes the game plays.
 - **Small extras:** Blackout, Seat Belt, Never Dirty, Kill Player, To Objective, Forward 5 m and Copy My Position.
+- **Start 1010's Mural Hunt:** starts Find 1010's Murals (the '95 Grotti Cheetah) after you missed the Snapmatic post.
 - **Play Time Export:** the game's own TIME PLAYED stat is written to `Aerosine\playtime.json` every 30 seconds (read
   only, nothing in your save changes), so launchers such as Sail can show your real play time.
 

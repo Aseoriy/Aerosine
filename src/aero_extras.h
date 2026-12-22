@@ -6,7 +6,7 @@
 #pragma once
 
 namespace aeroextras {
-void addWorldRows(int worldMenu);       // World: Blackout (EXP)
+void addWorldRows(int worldMenu);       // World: Blackout, Start 1010's Mural Hunt (EXP)
 void addVehicleRows(int vehicleMenu);   // Vehicle: Seat Belt, Never Dirty
 void addPlayerRows(int playerMenu);     // Player: Kill Player (press twice)
 void addTeleportRows(int teleportMenu); // Teleport: To Objective, Forward 5 m, Copy My Position

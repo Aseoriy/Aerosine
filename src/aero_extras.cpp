@@ -3,6 +3,7 @@
 //
 //   World     Blackout (EXP; Saltline: beta)   SET_ARTIFICIAL_LIGHTS_STATE(true): the city's lights out. Held every 2 s
 //                                              while on (a story script may turn them back on), false once when off.
+//             Start 1010's Mural Hunt (EXP)      Aerosine's own, not Saltline's: see Find 1010's Murals below.
 //   Vehicle   Seat Belt (Saltline: works)      SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(you, 1) in any vehicle, so a crash
 //                                              doesn't throw you through the windscreen. Kerosene's No Vehicle Ejection
 //                                              (Player > Health & Abilities) does the same on bikes only, and gives the
@@ -22,9 +23,11 @@
 #include "kerosene.h"
 #include "aero_extras.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace aeroextras {
 namespace {
@@ -180,6 +183,94 @@ void killPlayer() {
     util::log("extras: kill player: health set to 0");
 }
 
+// ---- Find 1010's Murals ------------------------------------------------------------------------------------------
+// The hunt starts when you open the comments of @1010's Snapmatic post, which the game only shows for a part of
+// chapter 3. In the story flow (pack/story000 .. flow_core.zmt, flow_routes.zmt; build 1.0.2.1) that is one node, 57695A0B,
+// waiting for the result "continue"; the six nodes behind it are the five murals and the hunt. The node goes on waiting
+// after the post is gone, so giving it that result starts the hunt as the comments do. Found by comparing the active nodes
+// before and after the comments, then done on a 58% save (2026-12-21): the map listed the hunt at 0 / 5.
+// ("completed", 362E5B2F, ends the node without starting anything: the hunt is then lost in that save.)
+constexpr uint32_t kMuralsWait = 0x57695A0Bu;
+constexpr uint32_t kMuralsNodes[] = {0xF5025FF2u, 0x08845A64u, 0xB48D94E4u, 0x4CFD555Bu, 0x908F9392u, 0x90C310E2u};
+constexpr const char* kMuralsPost = "post 0x57695A0B 0x304D4EDD";  // joaat("continue")
+
+enum class Murals { Idle, Start, Check };
+Murals g_murals = Murals::Idle;
+double g_muralsArmed = 0, g_muralsNext = 0, g_muralsUntil = 0;
+
+template <class F>
+F hook(const char* name) {
+    HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+    return vh ? reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(vh, name))) : nullptr;
+}
+
+bool activeNodes(std::vector<uint32_t>* out) {
+    static const auto get = hook<decltype(&::getFlowActiveNodes)>("getFlowActiveNodes");
+    if (!get) return false;
+    out->assign(8192, 0u);
+    const int n = get(out->data(), int(out->size()));
+    if (n <= 0 || n > int(out->size())) return false;
+    out->resize(size_t(n));
+    return true;
+}
+
+int muralsActive(const std::vector<uint32_t>& nodes) {
+    int n = 0;
+    for (uint32_t id : kMuralsNodes) n += std::find(nodes.begin(), nodes.end(), id) != nodes.end() ? 1 : 0;
+    return n;
+}
+
+void muralsPressed() {
+    if (g_murals != Murals::Idle) return;
+    const double t = util::now();
+    if (t > g_muralsArmed) {
+        g_muralsArmed = t + 6.0;
+        return util::notify("Make a manual save first, then press again within 6 s to start the hunt");
+    }
+    g_muralsArmed = 0;
+    if (!hook<decltype(&::flowRun)>("flowRun") || !hook<decltype(&::getFlowState)>("getFlowState"))
+        return util::notify("This needs a newer ViceHook");
+    g_murals = Murals::Start;
+    g_muralsNext = t;
+    g_muralsUntil = t + 5.0;
+}
+
+void muralsDone(const char* text) {
+    g_murals = Murals::Idle;
+    util::log("extras: 1010's murals: %s", text);
+    util::notify("%s", i18n::tr(text).c_str());
+}
+
+void muralsTick(double now) {
+    if (g_murals == Murals::Idle || now < g_muralsNext) return;
+    g_muralsNext = now + 0.25;  // each look searches the script heaps for the flow: not every frame
+    const bool late = now > g_muralsUntil;
+    std::vector<uint32_t> nodes;
+    if (g_murals == Murals::Check) {
+        if (activeNodes(&nodes) && muralsActive(nodes) > 0)
+            return muralsDone("The hunt has started: Map > Exploration > Find 1010's Murals");
+        if (late) muralsDone("The hunt didn't start: load the save you made before");
+        return;
+    }
+    // The flow can't be read on some frames (ViceHook says so): look again until the time is up.
+    VhFlow flow{};
+    if (!hook<decltype(&::getFlowState)>("getFlowState")(&flow) || !activeNodes(&nodes)) {
+        if (late) muralsDone("The story can't be read right now: try again in free roam");
+        return;
+    }
+    if (!flow.running || !flow.ticking || flow.busy) return muralsDone("Not during a mission: try again in free roam");
+    if (muralsActive(nodes) > 0) return muralsDone("The hunt is already on: Map > Exploration > Find 1010's Murals");
+    if (std::find(nodes.begin(), nodes.end(), kMuralsWait) == nodes.end())
+        return muralsDone("This save isn't waiting for the hunt: it's too early in the story, or the hunt is done");
+    char out[1024] = {};
+    const int ok = hook<decltype(&::flowRun)>("flowRun")(kMuralsPost, out, int(sizeof(out)));
+    out[sizeof(out) - 1] = 0;
+    util::log("extras: 1010's murals: flow %s -> %d: %s", kMuralsPost, ok, out);
+    if (ok != 1) return muralsDone("The game didn't take it: nothing was started");
+    g_murals = Murals::Check;
+    g_muralsUntil = now + 8.0;
+}
+
 }  // namespace
 
 void addWorldRows(int worldMenu) {
@@ -190,6 +281,11 @@ void addWorldRows(int worldMenu) {
         })
         .exp();
     if (!has(kArtificialLights)) ui::get(worldMenu).na();
+    ui::get(worldMenu)
+        .action("Start 1010's Mural Hunt",
+                "Starts Find 1010's Murals when you missed the Snapmatic post. Chapter 3 on, in free roam. Save first; press twice.",
+                [] { muralsPressed(); })
+        .exp();
 }
 
 void addVehicleRows(int vehicleMenu) {
@@ -217,6 +313,8 @@ void addTeleportRows(int teleportMenu) {
 }
 
 void tick(double now) {
+    muralsTick(now);
+
     // Blackout: held every 2 s while on, given back once.
     if (g_blackout) {
         if (now >= g_nextBlackout) {
@@ -258,6 +356,8 @@ void tick(double now) {
 void reset() {
     g_blackout = g_seatBelt = g_neverDirty = false;
     g_killArmed = 0;
+    g_murals = Murals::Idle;
+    g_muralsArmed = 0;
     if (g_blackoutSet) { setLights(false); g_blackoutSet = false; }
     if (g_beltPed.valid()) { belt(g_beltPed, false); g_beltPed = Ped{}; }
 }

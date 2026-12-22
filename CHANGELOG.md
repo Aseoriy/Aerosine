@@ -14,6 +14,7 @@ menu, and fixes for controllers, Auto Repair and the Wardrobe, with ViceHook 0.2
 
 ### Added
 
+- **Start 1010's Mural Hunt** (World, EXP): starts Find 1010's Murals when you missed the Snapmatic post.
 - **Vehicle Armour** (Mod Shop, EXP): the game's bulletproof glass, tyres and body armour on any vehicle.
 - **Rename saved outfits**: Wardrobe > Outfits > Rename an Outfit...
 - **Keyboard-only menu**: `pad_input=0` in `settings.ini` leaves the controller to the game.
