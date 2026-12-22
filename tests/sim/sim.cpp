@@ -4316,6 +4316,49 @@ static uint32_t versionColour() {  // the colour the banner's version is drawn i
     }
     return col;
 }
+// #319: rename through the actual Wardrobe menu, starting with an older file without names.
+static int outfitNamesRun() {
+    W[PLAYER].model = PLAYER_KEY;
+    g_pedOk.insert(PLAYER_KEY);
+    g_pedOk.insert(mkey("cs_vicki"));
+    DllMain((HMODULE)0x5000, DLL_PROCESS_ATTACH, nullptr);
+    frames(60);
+    const auto path = util::dataDir() + L"outfits.ini";
+    const std::string outfit = "live:12345678:11223344,=12345678:87654321";
+    if (util::fileExists(path) || !util::writeFile(path, "jason_1=" + outfit + "\nlucia_1=" + outfit +
+            "\nslot.2=cs_vicki|look:2\ncount.slots=20\n")) return 1;
+    auto back = [] { tap(VK_BACK); frames(3); };
+    auto value = wardrobe::testOutfitsKey;
+    tap(VK_F7); frames(8);
+    CHECK(open("Player") && open("Wardrobe") && open("Outfits") && selectRow("Wear Outfit 1", 15),
+          "outfits: numbered slots still work");
+    const std::string mine = wardrobe::testWhoMale() ? "jason_1" : "lucia_1";
+    const std::string other = mine == "jason_1" ? "lucia_1" : "jason_1";
+    CHECK(open("Rename an Outfit") && ui::testRowLabels().size() == 2 && open("Outfit 1") && ui::textInputActive(),
+          "outfits: only saved rows can be renamed");
+    type("beach day"); tap(VK_RETURN); frames(3);
+    CHECK(value(mine + ".name") == "beach day" && value(other + ".name").empty() &&
+          value(mine) == outfit && value(other) == outfit, "outfits: rename leaves both characters' saved pieces alone");
+    CHECK(open("1. beach day") && ui::testTextValue() == "beach day", "outfits: edit starts with the saved name");
+    type("x"); tap(VK_ESCAPE); frames(3);
+    CHECK(value(mine + ".name") == "beach day", "outfits: cancel keeps the original name");
+    CHECK(open("Outfit 2") && ui::textInputActive(), "outfits: rename a shared model slot");
+    type("city"); tap(VK_RETURN); frames(3); back();
+    CHECK(value("slot.2") == "cs_vicki|look:2" && value("slot.2.name") == "city" && value("count.slots") == "20" &&
+          selectRow("Cs Vicki: 2. city", 12), "outfits: shared name survives a reload with its model, look and slot count");
+    CHECK(selectRow("1. beach day", 12) && open("Save Current As") && selectRow("1. beach day", 22),
+          "outfits: wear and save both use the name");
+    back();
+    CHECK(open("Rename an Outfit") && open("2. city"), "outfits: reopen the renamed model");
+    g_pending.push_back({VK_CONTROL, true}); frame(); tap('A'); g_pending.push_back({VK_CONTROL, false}); frame();
+    tap(VK_BACK); tap(VK_RETURN); frames(3); back();
+    CHECK(value("slot.2.name").empty() && selectRow("Cs Vicki: Outfit 2", 12), "outfits: blank restores the numbered label");
+    CHECK(open("Delete an Outfit") && open("1. beach day") && value(mine).empty() && value(mine + ".name").empty() &&
+          value(other) == outfit && value("slot.2") == "cs_vicki|look:2", "outfits: delete clears the chosen outfit and its name only");
+    printf("%d passed, %d failed\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
+
 static int updateRun(const std::string& mode) {
     Ent pl; pl.model = PLAYER_KEY; pl.x = 100; pl.y = 200; pl.z = 30; pl.h = 0.f; W[PLAYER] = pl;
     g_pedOk.insert(PLAYER_KEY);
@@ -5368,6 +5411,7 @@ int main() {
         return 0;
     }
     if (getenv("KEROSENE_SIM_DUMP")) return dumpRun();
+    if (getenv("KEROSENE_SIM_OUTFITS")) return outfitNamesRun();
     if (const char* pk = getenv("KEROSENE_SIM_PADKEYS")) return padKeysRun(atoi(pk));
     if (const char* kb = getenv("KEROSENE_SIM_KEYBINDS")) return keybindsRun(atoi(kb));
     if (const char* w = getenv("KEROSENE_SIM_WINE_RUN")) return wineRun(w);

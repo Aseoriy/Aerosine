@@ -530,8 +530,11 @@ bool util::onPluginUnload(void (*handler)()) {
     return true;
 }
 
-bool util::padState(Pad* out) {
-    static_assert(sizeof(Pad) == sizeof(XINPUT_GAMEPAD), "Pad has XINPUT_GAMEPAD's layout");
+namespace {
+// The pads through ViceHook's getPadState when it has one (XInput, and the layer's SDL3 pads), else XInput's own, merged
+// into *out. 0.14.5 (#341): out of padState, for padFollow.
+bool hookOrXInput(util::Pad* out, bool* viaHook) {
+    using util::Pad;
     static GetPadStateFn hook = nullptr;
     static XInputGetStateFn xinput = nullptr;
     static bool tried = false;
@@ -544,6 +547,7 @@ bool util::padState(Pad* out) {
             if (m) xinput = reinterpret_cast<XInputGetStateFn>(GetProcAddress(m, "XInputGetState"));
         }
     }
+    *viaHook = hook != nullptr;
     *out = Pad{};
     bool any = false;
     if (hook) any = hook(out) != FALSE;
@@ -558,6 +562,18 @@ bool util::padState(Pad* out) {
         mergeStick(out->lx, out->ly, g.sThumbLX, g.sThumbLY);
         mergeStick(out->rx, out->ry, g.sThumbRX, g.sThumbRY);
     }
+    return any;
+}
+}  // namespace
+
+bool util::padState(Pad* out) {
+    static_assert(sizeof(Pad) == sizeof(XINPUT_GAMEPAD), "Pad has XINPUT_GAMEPAD's layout");
+    if (!pads::enabled()) {  // settings.ini pad_input=0: no pad is read, by any route
+        *out = Pad{};
+        return false;
+    }
+    bool hook = false;
+    bool any = hookOrXInput(out, &hook);
     const WORD fromHook = out->buttons;
     Pad hid{};
     int hidFamily = -1;
@@ -586,6 +602,13 @@ bool util::padState(Pad* out) {
     }
     if (any) pads::padSeen();
     return any;
+}
+
+// 0.14.5 (#341, its CodeRabbit review): see core.h. No HID reader, no pad style, no log line, nothing for the filter.
+bool util::padFollow(Pad* out) {
+    if (pads::enabled()) return padState(out);
+    bool viaHook = false;
+    return hookOrXInput(out, &viaHook);
 }
 
 int util::padFamily() { return g_padFamily; }

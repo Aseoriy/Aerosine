@@ -1,4 +1,4 @@
-{"version":"0.14.1-alpha","pages":{
+{"version":"0.14.5-alpha","pages":{
 "main":{"title":"Main Menu","items":[
 {"label":"Search All","desc":"Find anything as you type: every option and page, plus vehicles, peds, animations and places. Use a result there or press Right to go to it. / opens it anywhere.","type":"link","isNew":true,"to":"m269"},
 {"label":"Favorites","desc":"Your own shortlist of up to 50 rows and pages, plus favorite vehicles, peds, weapons, items, places and animations. = adds or removes a row; Shift+= the page.","type":"link","info":"0","isNew":true,"to":"m265"},
@@ -61,6 +61,8 @@
 {"label":"Fast Health Regeneration","desc":"Your health refills fast on its own: from empty to full in about 13 s, starting 1.5 s after the last hit.","type":"toggle","on":false},
 {"label":"Armour Vest","desc":"Gives you armour and fills it, whoever you play. Already armoured: tops it up.","type":"action"},
 {"label":"Armour","desc":"Your armour now, and the most it holds: \"none\" without armour.","type":"info","info":"none"},
+{"label":"Fill Consumables","desc":"Your Zombix, Adrenaline, cigarettes, cigars and vapes to the most the game lets you carry (5, 3, 40, 3 and 3), booked into Jason's or Lucia's inventory the way a shop books a purchase. Already full: nothing changes.","type":"action","isNew":true},
+{"label":"Infinite Consumables","desc":"Your Zombix, Adrenaline, cigarettes, cigars and vapes never run down: each one you use is put back within half a second, the way Fill Consumables does it.","type":"toggle","on":false,"isNew":true},
 {"label":"No Ragdoll","desc":"You don't fall over when hit, explosions included.","type":"toggle","on":false},
 {"label":"No Vehicle Ejection","desc":"Stay on motorcycles and bicycles in a crash. You can still get off normally.","type":"toggle","on":false},
 {"label":"Unlimited Stamina","desc":"Sprint forever.","type":"toggle","on":false},
@@ -88,6 +90,7 @@
 {"label":"Take Off Everything","desc":"Takes every clothing piece and accessory off the character you control, underwear included. The wardrobe isn't changed: Put Clothes Back dresses them again.","type":"action"},
 {"label":"Stay Undressed","desc":"Keeps whoever you control undressed: clothes the game puts back come off within half a second. Turns off when you put something on.","type":"toggle","on":false,"badge":"exp"},
 {"label":"Put Clothes Back","desc":"Jason or Lucia: after Take Off Everything, back in exactly what they wore then, after a restart too; otherwise dressed in what their wardrobe says. Another model: pick it again in Model Changer.","type":"action"},
+{"label":"Keep Changes in Save","desc":"Jason or Lucia: what you put on or take off here is written into the outfit the game keeps for them a few seconds after your last change, so it's still on after you save and load. Not during a mission.","type":"toggle","on":true,"isNew":true},
 {"label":"Clothing","desc":"Every top, jacket, pants, shoes, hat, glasses, jewellery... Select any piece to put it on, owned or not.","type":"link","to":"m2"},
 {"label":"Hair & Body","desc":"Hairstyles, hair colour, facial hair, makeup, nails, tattoos, piercings, grills. Select any one to put it on.","type":"link","to":"m3"},
 {"label":"Body Layers","desc":"Body layers that aren't clothing (body hair, brows, lashes, skin details): select one to take it off, again to put it back.","type":"link","to":"m20"},
@@ -99,6 +102,7 @@
 {"label":"Wardrobe Items Only","desc":"On: list what the character owns. Off: the whole catalog. Selecting a piece adds it if needed, then puts it on or takes it off.","type":"toggle","on":false},
 {"label":"Both Genders","desc":"Also list the other gender's pieces (they may not fit). Each tagged piece then shows (Men's) or (Women's).","type":"toggle","on":false},
 {"label":"Items Owned","desc":"Clothing and cosmetic items in the character's wardrobe.","type":"info","info":"-"},
+{"label":"Add All to Wardrobe","desc":"Every catalog piece this character doesn't own, 25 to a transaction through the game's own code (the way a shop books a purchase). It can't be undone: press twice. Nothing is put on and nothing is taken off; Kerosene\\addall.txt logs each batch.","type":"action","isNew":true,"badge":"exp"},
 {"label":"Note","desc":"Putting a piece on or off updates the wardrobe and changes the character where they stand, nothing respawned. A mission outfit hiding the change is dropped.","type":"info"},
 {"label":"Catalog","desc":"Clothing and cosmetics the game sells, with names from its own text tables.","type":"info","info":"6311 items"}]},
 "m5":{"title":"Wearing Now","items":[
@@ -8791,6 +8795,7 @@
 {"label":"Original Outfit","desc":"What the character wore when you first opened the Wardrobe.","type":"action"},
 {"label":"No Saved Outfits","desc":"Save what the character wears with Save Current As... below: every piece, 1:1.","type":"info","info":"0 / 15"},
 {"label":"Save Current As...","desc":"Save what the character wears, every piece exact (a worn look too), in one of their outfit slots.","type":"link","to":"m7"},
+{"label":"Rename an Outfit...","desc":"Give a saved outfit a name.","type":"link","isNew":true,"to":"m276"},
 {"label":"Delete an Outfit...","desc":"Empty one of the character's outfit slots.","type":"link","to":"m8"},
 {"label":"Add More Slots","desc":"5 more outfit slots here (15 now, up to 200).","type":"action","info":"15"}]},
 "m7":{"title":"Save Current As","items":[
@@ -8811,6 +8816,8 @@
 {"label":"Save Current As Outfit 14","desc":"Remember everything the character is wearing now.","type":"action","info":"empty"},
 {"label":"Save Current As Outfit 15","desc":"Remember everything the character is wearing now.","type":"action","info":"empty"},
 {"label":"Add More Slots","desc":"5 more outfit slots here (15 now, up to 200).","type":"action","info":"15"}]},
+"m276":{"title":"Rename an Outfit","items":[
+{"label":"Outfits","desc":"No saved outfits.","type":"info","info":"0"}]},
 "m8":{"title":"Delete an Outfit","items":[
 {"label":"Wardrobe","desc":"this ped has no wardrobe (only the story characters do)","type":"info","info":"unavailable"},
 {"label":"Outfits","desc":"No saved outfits.","type":"info","info":"0"}]},
@@ -28918,7 +28925,7 @@
 {"label":"HUD Widgets","desc":"What addons draw on the screen (speedometers, minimaps, custom HUDs): show or hide each one, move it, resize it, fade it, or hide them all.","type":"link","isNew":true,"to":"m238"},
 {"label":"Hotkeys","desc":"Keys and pad combos for the menu, clean recording, Ghost Observer, Noclip, First Person, teleports, Auto Drive and more. Press one, then the new key or buttons.","type":"link","to":"hotkeys"},
 {"label":"Key Bindings","desc":"Run any menu row with the menu closed, from a key, a combo like Alt+E, or two pad buttons. Add Binding, pick the row, press Enter, then the key.","type":"link","to":"m246"},
-{"label":"Language","desc":"Saved to settings.ini; reload the plugin for the new language to take effect.","type":"list","values":["English (US)","简体中文","Français","Deutsch","Italiano","Polski","Español (Latinoamérica)","Português (Brasil)","Русский","Türkçe"],"value":0},
+{"label":"Language","desc":"Saved to settings.ini; reload the plugin for the new language to take effect.","type":"list","values":["English (US)","简体中文","한국어","Français","Deutsch","Italiano","Polski","Español (Latinoamérica)","Português (Brasil)","Русский","Türkçe"],"value":0},
 {"label":"Remember Options","desc":"Every switch, number and list you set comes back next time you play. A few, like Noclip and the freezes, always start off. Off: nothing comes back.","type":"toggle","on":true},
 {"label":"Forget Remembered Options","desc":"Clears every remembered option. What's on now stays on until you close the game.","type":"action","info":"0"},
 {"label":"Experimental Options","desc":"EXP options use natives whose GTA VI arguments aren't confirmed in game yet. Off: they're locked.","type":"toggle","on":true},
@@ -28933,7 +28940,8 @@
 {"label":"Position X","desc":"Horizontal position (0 = left edge). Saved automatically.","type":"list","values":["0.000","0.005","0.010","0.015","0.020","0.025","0.030","0.035","0.040","0.045","0.050","0.055","0.060","0.065","0.070","0.075","0.080","0.085","0.090","0.095","0.100","0.105","0.110","0.115","0.120","0.125","0.130","0.135","0.140","0.145","0.150","0.155","0.160","0.165","0.170","0.175","0.180","0.185","0.190","0.195","0.200","0.205","0.210","0.215","0.220","0.225","0.230","0.235","0.240","0.245","0.250","0.255","0.260","0.265","0.270","0.275","0.280","0.285","0.290","0.295","0.300","0.305","0.310","0.315","0.320","0.325","0.330","0.335","0.340","0.345","0.350","0.355","0.360","0.365","0.370","0.375","0.380","0.385","0.390","0.395","0.400","0.405","0.410","0.415","0.420","0.425","0.430","0.435","0.440","0.445","0.450","0.455","0.460","0.465","0.470","0.475","0.480","0.485","0.490","0.495","0.500","0.505","0.510","0.515","0.520","0.525","0.530","0.535","0.540","0.545","0.550","0.555","0.560","0.565","0.570","0.575","0.580","0.585","0.590","0.595","0.600","0.605","0.610","0.615","0.620","0.625","0.630","0.635","0.640","0.645","0.650","0.655","0.660","0.665","0.670","0.675","0.680","0.685","0.690","0.695","0.700","0.705","0.710","0.715","0.720","0.725","0.730","0.735","0.740","0.745","0.750"],"value":6},
 {"label":"Position Y","desc":"Vertical position (0 = top edge).","type":"list","values":["0.000","0.005","0.010","0.015","0.020","0.025","0.030","0.035","0.040","0.045","0.050","0.055","0.060","0.065","0.070","0.075","0.080","0.085","0.090","0.095","0.100","0.105","0.110","0.115","0.120","0.125","0.130","0.135","0.140","0.145","0.150","0.155","0.160","0.165","0.170","0.175","0.180","0.185","0.190","0.195","0.200","0.205","0.210","0.215","0.220","0.225","0.230","0.235","0.240","0.245","0.250","0.255","0.260","0.265","0.270","0.275","0.280","0.285","0.290","0.295","0.300","0.305","0.310","0.315","0.320","0.325","0.330","0.335","0.340","0.345","0.350","0.355","0.360","0.365","0.370","0.375","0.380","0.385","0.390","0.395","0.400"],"value":14},
 {"label":"Menu Width","desc":"Width as a fraction of the screen.","type":"list","values":["0.200","0.205","0.210","0.215","0.220","0.225","0.230","0.235","0.240","0.245","0.250","0.255","0.260","0.265","0.270","0.275","0.280","0.285","0.290","0.295","0.300","0.305","0.310","0.315","0.320","0.325","0.330","0.335","0.340"],"value":10},
-{"label":"Picture Previews","desc":"Shows the selected vehicle's picture from the game in a card beside the menu. Off: no card, and nothing is read from the game's files.","type":"toggle","on":true,"isNew":true},
+{"label":"Picture Previews","desc":"Shows vehicle pictures beside the Kerosene menu. ScooterBros has its own switch.","type":"toggle","on":true,"isNew":true},
+{"label":"ScooterBros Preview","desc":"Shows the vehicle on the left while browsing or requesting it in ScooterBros. Paint and upgrades may differ.","type":"toggle","on":true,"isNew":true},
 {"label":"Show Logo Banner","desc":"The Kerosene banner (Kerosene\\banner.png) in the header, or the drawn wordmark.","type":"toggle","on":true},
 {"label":"Pricedown Headings","desc":"Page titles in the GTA Pricedown font. Off: the overlay's Segoe UI.","type":"toggle","on":true},
 {"label":"Snow","desc":"The Christmas banner's snow, twinkling lights and stars. Off: nothing moves, so the menu stays completely still.","type":"toggle","on":false},

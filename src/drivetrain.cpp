@@ -94,7 +94,10 @@ void clear(const char* why) {
 }
 void controls(Live& l, Input& in, bool blocked) {
     util::Pad pad{};
-    const bool present = util::padState(&pad);
+    // 0.14.5 (#341, its CodeRabbit review): with settings.ini pad_input=0 the triggers and the stick still count (the
+    // pedals, steering, the traction control's physical throttle), the buttons don't (no pad shift, clutch or extras).
+    const bool present = util::padFollow(&pad);
+    if (!pads::enabled()) pad.buttons = 0;
     const unsigned buttons = pad.buttons;
     if (stability::config.enabled) l.steer = stability::steering(present ? pad.lx : 0,ui::keyDown('A'),ui::keyDown('D'));
     if (cfg.preset != l.preset) {

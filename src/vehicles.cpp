@@ -8,6 +8,7 @@
 // pull request #15).
 #include "kerosene.h"
 #include "drivetrain.h"
+#include "hit_watch.h"
 
 #include <map>
 
@@ -174,7 +175,7 @@ void brakes(const Vehicle& v) {
     if (ui::textInputActive()) return;  // a text box has the keys (the menu leaves W and S to the driver: 0.10.2)
     if (VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) != game::me() || noclip::active() || teleport::busy()) return;
     util::Pad pad{};
-    const bool braking = (util::padState(&pad) && pad.leftTrigger > 64) || ui::keyDown('S');
+    const bool braking = (util::padFollow(&pad) && pad.leftTrigger > 64) || ui::keyDown('S');  // 0.14.5 (#341): pad_input=0 too
     if (!braking) return;
     if (ENTITY::IS_ENTITY_IN_AIR(v) || ENTITY::IS_ENTITY_IN_WATER(v) || !roadVehicle(game::modelOf(v))) return;
     const Vector3 vel = vh::invoke<Vector3>(0x95BE623A0D24F67Eull, v, FALSE);  // GET_ENTITY_SPEED_VECTOR, world space
@@ -1315,9 +1316,25 @@ void tick(double now) {
     Vehicle v = game::vehicle();
     if (!g_god && g_guarded.valid()) unguard();  // switched off by anything (a remembered option, a reset): on foot too
     performance.update(v);  // #320: Engine Power and Top Speed Boost on the car you're in, taken off the one you left
+    // 0.14.5 (#384): with Indestructible on the car's health stays full, so damaged() never saw its dents; a hit is seen
+    // by the speed the car loses (hit_watch.h) and repaired once the car is still. Each frame, one native.
+    static hits::Watch s_hits;
+    static Vehicle s_hitCar;
+    static int s_hitRepairs = 0;
+    if (!v.valid() || !g_autoRepair || !g_god || noclip::active() || teleport::busy() || s_hitCar != v) {
+        s_hits.reset();
+        s_hitCar = v;
+    }
     if (!v.valid()) { g_gripMs = g_brakeMs = -1; return; }
     downforce(v);
     brakes(v);
+    if (g_autoRepair && g_god && s_hitCar == v && s_hits.frame(ENTITY::GET_ENTITY_SPEED(v), now)) {
+        repair(v);
+        if (++s_hitRepairs <= 5)
+            util::log("auto repair: %d hit(s) on the indestructible vehicle you're in: repaired%s", s_hits.hits(),
+                      s_hitRepairs == 5 ? " (not logged again)" : "");
+        s_hits.reset();
+    }
     if (now < g_nextSlow) return;
     g_nextSlow = now + 0.5;
     if (g_god) {
@@ -1326,6 +1343,13 @@ void tick(double now) {
         g_guarded = v;
     }
     if (g_autoRepair && damaged(v)) repair(v);
+    // 0.14.5 (#384): Auto Repair keeps the car clean too (dirt was only washed by Instant Repair). There's no native in
+    // this SDK to read the dirt, so it's set to none every 2 s: the dirt level alone, nothing that resets the car.
+    static double s_nextWash = 0;
+    if (g_autoRepair && now >= s_nextWash) {
+        VEHICLE::SET_VEHICLE_DIRT_LEVEL(v, 0.f);
+        s_nextWash = now + 2.0;
+    }
 }
 
 }  // namespace vehicles

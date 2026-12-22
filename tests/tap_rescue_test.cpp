@@ -4,6 +4,7 @@
 // g++:  g++ -std=c++17 -Wall -Wextra -Werror tests/tap_rescue_test.cpp -o build/tap_rescue_test
 #include "../src/tap_rescue.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -43,6 +44,139 @@ static Result simulate(int taps, uint32_t tapMs, uint32_t gapMs, uint32_t frame,
     }
     for (const taps::Tap& p : pending) out.rescued += r.missed(p) ? 1 : 0;
     return out;
+}
+
+// ---- Pad buttons (#386) -----------------------------------------------------------------------------------------------
+// The pad thread (padTapMain) samples XInput every 4 ms through Debounce; the menu's frame first polls ViceHook's pad state
+// (pollPad: a press on its down edge, seen() at the menu's clock, every button shown down marks the pad thread's press
+// number), then looks at the taps (rescueTaps: a pad tap waits one frame, and one whose press ViceHook showed is never
+// added). `lag`: how long after ViceHook read the pad the menu's code runs and reads its clock. Returns the menu's
+// presses for one run, the button's physical state given by down(t).
+struct PadRun { int poll = 0, rescued = 0; };
+static uint32_t g_sampleMs = 4;  // the pad thread's Sleep(4); about 16 under Windows' default timer resolution
+template <typename Down>
+static PadRun padSim(Down down, uint32_t frameMs, uint32_t lag, uint32_t phase) {
+    const int key = 0xCC;  // VK_GAMEPAD_DPAD_DOWN
+    taps::Rescue r;
+    taps::Debounce deb;
+    taps::GenSet saw;
+    std::vector<taps::Tap> queue, held;
+    PadRun out;
+    bool was = false;
+    uint32_t read = 1000 + phase;  // ViceHook's next read of the pad
+    for (uint32_t t = 1000; t < 2000; ++t) {
+        if (t % g_sampleMs == 0) {
+            taps::Tap tap;
+            if (deb.sample(key, down(t), t - t % 16, t, &tap)) queue.push_back(tap);  // GetTickCount's 16 ms steps
+        }
+        if (t != read + lag) continue;
+        const uint32_t stamp = t - t % 16;
+        const bool is = down(read);  // what ViceHook read, `lag` ms ago
+        if (is && !was) {  // as padShown: which of the thread's presses this is, from what the thread says now
+            const uint32_t gen = deb.gen(key);
+            saw.mark(taps::shownPress(gen, deb.down(key), t - deb.lastUp(key), saw.has(gen)));
+            ++out.poll;
+            r.seen(key, stamp);
+        }
+        was = is;
+        std::vector<taps::Tap> got;
+        got.swap(held);
+        held.swap(queue);
+        r.frame(stamp);
+        for (const taps::Tap& tap : got) {
+            r.missed(tap);  // as rescueTaps: asked, so a press it matches is used up, but a pad tap goes by its number
+            if (!saw.has(tap.gen)) ++out.rescued;
+        }
+        r.prune(stamp);
+        read += frameMs;
+    }
+    return out;
+}
+
+// Every alignment of the frames to the press: the fewest and the most presses the menu got.
+template <typename Down>
+static void padExpect(Down down, uint32_t frameMs, uint32_t lag, int want, const char* what) {
+    int lo = 99, hi = 0;
+    for (uint32_t phase = 0; phase < frameMs; ++phase) {
+        const PadRun p = padSim(down, frameMs, lag, phase);
+        lo = std::min(lo, p.poll + p.rescued), hi = std::max(hi, p.poll + p.rescued);
+    }
+    if (lo != want || hi != want) std::printf("  (%s: %d to %d presses, want %d)\n", what, lo, hi, want);
+    CHECK(lo == want && hi == want, what);
+}
+
+static void padTests() {
+    // Debounce on its own.
+    {
+        taps::Debounce d;
+        taps::Tap tap;
+        const int k = 0xC3;  // VK_GAMEPAD_A
+        CHECK(!d.sample(k, true, 100, 100, &tap) && !d.pressed(k) && d.gen(k) == 1,
+              "one sample down is no press yet, but has its number");
+        CHECK(!d.sample(k, true, 100, 104, &tap) && d.pressed(k) && d.gen(k) == 1, "two in a row are press 1");
+        CHECK(!d.sample(k, false, 112, 112, &tap) && !d.sample(k, true, 112, 116, &tap) && d.pressed(k),
+              "up for one sample in a press is chatter: still the same press");
+        CHECK(!d.sample(k, false, 160, 160, &tap) && !d.sample(k, false, 160, 164, &tap), "up 4 ms: not let go yet");
+        bool done = false;
+        CHECK(!d.sample(k, false, 160, 168, &tap), "up 8 ms: not let go yet either");
+        for (uint32_t f = 172; f <= 180 && !done; f += 4) done = d.sample(k, false, 176, f, &tap);
+        CHECK(done && tap.key == k && tap.down == 100 && tap.up == 160 && tap.gen == 1,
+              "up 12 ms: the tap runs from the first down to the first up, as press 1");
+        CHECK(!d.sample(k, true, 192, 192, &tap) && !d.sample(k, false, 192, 196, &tap) && !d.pressed(k),
+              "a 4 ms blip after the release is no press");
+        CHECK(!d.sample(k, true, 208, 208, &tap) && !d.sample(k, true, 208, 212, &tap) && d.gen(k) == 3,
+              "the next press gets a number of its own (the blip's is left unused)");
+        CHECK(!d.sample(0, true, 1, 1, &tap) && !d.sample(256, true, 1, 1, &tap), "keys outside 1..255 are ignored");
+    }
+    // GenSet.
+    {
+        taps::GenSet s;
+        s.mark(0);
+        CHECK(!s.has(0) && !s.has(1), "nothing marked");
+        s.mark(3), s.mark(5);
+        CHECK(s.has(3) && s.has(5) && !s.has(4) && !s.has(6), "marked presses only");
+        s.mark(40);
+        CHECK(s.has(40) && !s.has(5) && !s.has(3), "older than the last 32 are forgotten");
+        s.mark(39);
+        CHECK(s.has(39) && s.has(40), "a press marked late still counts");
+    }
+    // One press, as a player makes it, at the frame rates of #335 and #386 and with the menu's clock behind the read.
+    auto clean = [](uint32_t t) { return t >= 1100 && t < 1190; };
+    auto chatterUp = [](uint32_t t) { return (t >= 1100 && t < 1190) || (t >= 1196 && t < 1202); };
+    auto chatterDown = [](uint32_t t) { return (t >= 1100 && t < 1106) || (t >= 1112 && t < 1202); };
+    auto quick = [](uint32_t t) { return t >= 1100 && t < 1140; };
+    auto twoQuick = [](uint32_t t) { return (t >= 1100 && t < 1140) || (t >= 1180 && t < 1220); };
+    auto between = [](uint32_t t) { return t >= 1102 && t < 1142; };  // down between two of the thread's samples
+    const struct { uint32_t frame, lag; const char* name; } rates[] = {
+        {16, 0, "60 fps"}, {33, 0, "30 fps"}, {71, 0, "14 fps"}, {71, 50, "14 fps, menu 50 ms behind"},
+        {100, 80, "10 fps, menu 80 ms behind"}};
+    char what[200];
+    for (uint32_t sample : {4u, 16u}) {
+    g_sampleMs = sample;
+    for (const auto& rt : rates) {
+        std::snprintf(what, sizeof what, "pad (%u ms samples), %s: a clean 90 ms press is one press", unsigned(g_sampleMs), rt.name);
+        padExpect(clean, rt.frame, rt.lag, 1, what);
+        std::snprintf(what, sizeof what, "pad (%u ms samples), %s: chatter as it's let go is no second press (#386)", unsigned(g_sampleMs), rt.name);
+        padExpect(chatterUp, rt.frame, rt.lag, 1, what);
+        std::snprintf(what, sizeof what, "pad (%u ms samples), %s: chatter as it goes down is no second press (#386)", unsigned(g_sampleMs), rt.name);
+        padExpect(chatterDown, rt.frame, rt.lag, 1, what);
+        std::snprintf(what, sizeof what, "pad (%u ms samples), %s: a quick 40 ms tap is one press (#335)", unsigned(g_sampleMs), rt.name);
+        padExpect(quick, rt.frame, rt.lag, 1, what);
+        std::snprintf(what, sizeof what, "pad (%u ms samples), %s: two quick taps are two presses (#335)", unsigned(g_sampleMs), rt.name);
+        padExpect(twoQuick, rt.frame, rt.lag, 2, what);
+        std::snprintf(what, sizeof what, "pad (%u ms samples), %s: a tap ViceHook reads before the thread's sample is one press", unsigned(g_sampleMs), rt.name);
+        padExpect(between, rt.frame, rt.lag, 1, what);
+    }
+    }
+    g_sampleMs = 4;
+    // A held d-pad that reads up for 5 ms: whatever ViceHook's own read makes of it, nothing is added.
+    auto flicker = [](uint32_t t) { return (t >= 1100 && t < 1150) || (t >= 1155 && t < 1300); };
+    for (const auto& rt : rates) {
+        int added = 0;
+        for (uint32_t phase = 0; phase < rt.frame; ++phase) added += padSim(flicker, rt.frame, rt.lag, phase).rescued;
+        std::snprintf(what, sizeof what, "pad, %s: a 5 ms flicker in a held press adds nothing (#386)", rt.name);
+        CHECK(added == 0, what);
+    }
 }
 
 int main() {
@@ -103,6 +237,7 @@ int main() {
     CHECK(!e.up(0x28, 701, &tap), "the second up (raw input after the message) is nothing");
     CHECK(!e.down(0, 1) && !e.down(256, 1), "keys outside 1..255 are ignored");
 
+    padTests();
     std::printf("tap_rescue_test: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

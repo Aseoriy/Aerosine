@@ -13,6 +13,7 @@
 // they are (RowRef, each page's chain of links) for Favorites and Search All; / and = as the menu's keys.
 #include "kerosene.h"
 #include "tap_rescue.h"
+#include "dpad_axis.h"
 #if defined(_WIN32) && defined(_MSC_VER)
 #include <xinput.h>  // 0.14.2 (#335): the pad tap thread's XINPUT_STATE (no import: looked up by ordinal)
 #endif
@@ -1801,6 +1802,42 @@ std::atomic<bool> g_consoleMaybe{false};  // ViceHook's console key pressed: no 
 std::atomic<int> g_consoleKey{0xC0};      // VK_OEM_3 (`) unless ViceHook.ini has another
 std::atomic<uint32_t> g_consoleAt{0};     // when it was pressed (GetTickCount)
 int g_rescued = 0;                        // taps given to the menu this session (logged the first few times)
+// #386: the pad thread's press numbers (taps::Debounce's gen), and the ones ViceHook showed the menu (script thread):
+// a pad tap whose press ViceHook showed is never added, however late the menu's clock read it.
+std::atomic<uint32_t> g_padGen[256];
+std::atomic<bool> g_padDown[256];       // the pad thread has the button down (Debounce::down)
+std::atomic<uint32_t> g_padUpAt[256];   // when its last release began (fineNowMs)
+taps::GenSet g_padSawGen[256];
+uint32_t g_padShownAt[256] = {};        // GetTickCount of the last padShown, per button
+// A clock in whole milliseconds for the debounce (GetTickCount moves in steps of 10 to 16 ms).
+uint32_t fineNowMs() {
+    static LARGE_INTEGER s_f{};
+    if (!s_f.QuadPart) QueryPerformanceFrequency(&s_f);
+    LARGE_INTEGER c{};
+    QueryPerformanceCounter(&c);
+    return s_f.QuadPart ? uint32_t(uint64_t(c.QuadPart) * 1000ull / uint64_t(s_f.QuadPart)) : uint32_t(GetTickCount());
+}
+// #386: ViceHook showed the menu a new press of pad button vk (its down edge, script thread): that press of the pad
+// thread's is marked seen, so its tap is never added too (taps::shownPress says which press it is).
+void padShown(int vk) {
+    if (vk <= 0 || vk >= 256) return;
+    const uint32_t gen = g_padGen[vk].load(std::memory_order_relaxed), now = uint32_t(GetTickCount());
+    const bool down = g_padDown[vk].load(std::memory_order_relaxed), shown = g_padSawGen[vk].has(gen);
+    if (!down && shown && now - g_padShownAt[vk] < 100) return;  // the handler and the poll both gave this press
+    g_padShownAt[vk] = now;
+    g_padSawGen[vk].mark(taps::shownPress(gen, down, fineNowMs() - g_padUpAt[vk].load(std::memory_order_relaxed), shown));
+}
+// settings.ini tap_rescue=0 (#386): no taps added at all, as before 0.14.2 (and no pad thread). Read once.
+bool tapRescueOn() {
+    static int s_on = -1;
+    if (s_on < 0) {
+        util::Ini ini;
+        ini.load(util::dataDir() + L"settings.ini");
+        s_on = ini.geti("tap_rescue", 1) != 0 ? 1 : 0;
+        if (!s_on) util::log("input: tap_rescue=0: the menu gets only the presses ViceHook shows it (no quick taps added)");
+    }
+    return s_on == 1;
+}
 // A key message or raw key, on the window's thread: the taps of the menu's keys are queued.
 void noteWindowKey(int vk, bool down, uint32_t t) {
     if (vk <= 0 || vk >= 256) return;
@@ -1837,7 +1874,9 @@ DWORD WINAPI padTapMain(void* self) {
     static const struct { WORD bit; int vk; } kMap[] = {
         {0x0001, VK_GAMEPAD_DPAD_UP}, {0x0002, VK_GAMEPAD_DPAD_DOWN}, {0x0004, VK_GAMEPAD_DPAD_LEFT},
         {0x0008, VK_GAMEPAD_DPAD_RIGHT}, {0x0200, VK_GAMEPAD_RIGHT_SHOULDER}, {0x1000, VK_GAMEPAD_A}, {0x2000, VK_GAMEPAD_B}};
-    taps::Edges edges;
+    // #386: the buttons debounced (tap_rescue.h): the contacts' chatter and a rocking d-pad made taps of their own,
+    // each one a second press in the menu. kUpMs on a clock of whole milliseconds (GetTickCount's steps are 10-16 ms).
+    taps::Debounce deb;
     bool connected[4] = {};
     DWORD lookedAt = 0;
     while (get && !g_padTapStop.load()) {
@@ -1852,11 +1891,14 @@ DWORD WINAPI padTapMain(void* self) {
             connected[i] = get(i, &s) == ERROR_SUCCESS;
             if (connected[i]) buttons |= s.Gamepad.wButtons, any = true;
         }
-        const uint32_t t = GetTickCount();
+        const uint32_t t = GetTickCount(), fine = fineNowMs();
         for (const auto& m : kMap) {
-            if (buttons & m.bit) { edges.down(m.vk, t); continue; }
             taps::Tap tap;
-            if (edges.up(m.vk, t, &tap) && g_rescueKey[m.vk].load(std::memory_order_relaxed)) {
+            const bool done = deb.sample(m.vk, (buttons & m.bit) != 0, t, fine, &tap);
+            g_padUpAt[m.vk].store(deb.lastUp(m.vk), std::memory_order_relaxed);
+            g_padDown[m.vk].store(deb.down(m.vk), std::memory_order_relaxed);
+            g_padGen[m.vk].store(deb.gen(m.vk), std::memory_order_relaxed);
+            if (done && g_rescueKey[m.vk].load(std::memory_order_relaxed)) {
                 std::lock_guard<std::mutex> lk(g_tapMx);
                 if (g_tapQueue.size() < 256) g_tapQueue.push_back(tap);
             }
@@ -2472,9 +2514,11 @@ static void noteTyped(int vk, BOOL alt) {
 }
 void onKeyboard(DWORD key, WORD, BYTE, BOOL, BOOL alt, BOOL wasDown, BOOL isUp) {
     if (key >= 256) return;
+    if (isPadKey(int(key)) && !pads::enabled()) return;  // settings.ini pad_input=0: the pad buttons ViceHook passes here too
     if (!isUp) {
         const uint32_t t = uint32_t(GetTickCount());
         g_rescue.seen(int(key), t);  // 0.14.2 (#335): ViceHook gave this press
+        if (isPadKey(int(key)) && !wasDown) padShown(int(key));  // #386
         if (t - g_consoleAt.load() > 300) g_consoleMaybe = false;  // a press reached plugins: ViceHook's console is closed
     }
     if (g_capturing && !isUp) {
@@ -2786,6 +2830,12 @@ static void pollPad() {
     g_padNow = front ? padBits(pad, any) : 0;
     g_padSwallow &= g_padNow;  // a swallowed button counts again once it's been let go
     padGuard(front && any, util::now());
+    // #386: each new press ViceHook shows (swallowed or not) marks the pad thread's press of it as seen.
+    static WORD s_rawLast = 0;
+    const WORD raw = any ? pad.buttons : 0;
+    for (const auto& m : kMap)
+        if ((raw & m.bit) && !(s_rawLast & m.bit)) padShown(m.vk);
+    s_rawLast = raw;
     const WORD now = (any && !g_capturing) ? WORD(pad.buttons & ~g_padSwallow) : 0;
     for (const auto& m : kMap) {
         const bool was = (s_last & m.bit) != 0, is = (now & m.bit) != 0;
@@ -2870,11 +2920,15 @@ static void rescueTaps() {
     const bool open = isOpen();
     const int menuKey = hotkey(Hotkey::Menu);
     for (int k = 0; k < 256; ++k) g_rescueKey[k].store(false, std::memory_order_relaxed);
+    if (!tapRescueOn()) {  // settings.ini tap_rescue=0 (#386): no key is watched, so no tap is queued
+        g_rescue.prune(uint32_t(GetTickCount()));
+        return;
+    }
     if (open)
         for (int vk : kMenuNavKeys) g_rescueKey[vk].store(true, std::memory_order_relaxed);
     if (open) g_rescueKey[VK_PRIOR] = true, g_rescueKey[VK_NEXT] = true;
     if (menuKey > 0 && menuKey < 256 && !isPadKey(menuKey)) g_rescueKey[menuKey] = true;
-    padTapStart();
+    if (pads::enabled()) padTapStart();  // settings.ini pad_input=0: no XInput thread either
     static bool s_keyLooked = false;  // ViceHook's console key (ViceHook.ini [keys] console_key), once
     if (!s_keyLooked) {
         s_keyLooked = true;
@@ -2883,17 +2937,27 @@ static void rescueTaps() {
             if (auto get = reinterpret_cast<GetHookKey>(reinterpret_cast<void*>(GetProcAddress(vh, "getHookKey"))))
                 g_consoleKey = get(0);  // VH_KEY_CONSOLE; 0: no console key
     }
-    std::vector<taps::Tap> got;
+    std::vector<taps::Tap> fresh, got;
     {
         std::lock_guard<std::mutex> lk(g_tapMx);
-        got.swap(g_tapQueue);
+        fresh.swap(g_tapQueue);
     }
+    // #386: a pad tap waits one frame before it's looked at, so the menu's poll (pollPad, which ran just before this)
+    // has read the pad once more after the press ended: a press ViceHook showed it late is marked seen by then.
+    static std::vector<taps::Tap> s_padHeld;
+    got.swap(s_padHeld);
+    for (const taps::Tap& tap : fresh) (tap.gen ? s_padHeld : got).push_back(tap);
     const uint32_t t = uint32_t(GetTickCount());
     g_rescue.frame(t);
     const bool blocked = g_capturing || textInputActive() || g_consoleMaybe.load();
     const bool padOk = padReachesMenu();
     for (const taps::Tap& tap : got) {
-        if (!g_rescue.missed(tap) || blocked || !g_rescueKey[tap.key].load() || (isPadKey(tap.key) && !padOk)) continue;
+        const bool missed = g_rescue.missed(tap);  // always asked: a press it matches is used up
+        // #386: a pad tap is one of the pad thread's own presses (Debounce's gen), added only when ViceHook never showed
+        // the menu that press. The clocks aren't asked: GetTickCount's steps and a menu frame that runs late made a read
+        // after the release look like one inside it (a press lost), or one inside like one after it (a press twice).
+        if (tap.gen ? g_padSawGen[tap.key].has(tap.gen) : !missed) continue;
+        if (blocked || !g_rescueKey[tap.key].load() || (isPadKey(tap.key) && !padOk)) continue;
         ++g_presses[tap.key];
         g_pressMods[tap.key] = modsFrom(FALSE);
         if (isPadKey(tap.key)) g_usingPad = true;
@@ -2934,8 +2998,26 @@ static void updateInput(double now) {
     // it is the combo, not a step (RB + Left closes the menu without moving a value first).
     const int menuPad = padCombo(Hotkey::Menu);
     const WORD livePad = WORD(g_padNow & ~g_padSwallow);
+    // 0.14.5: the d-pad keeps to the axis pressed first (dpad_axis.h): a thumb rolling onto Right while it holds Down
+    // no longer pages the list to the bottom (or moves a slider); Left / Right on their own page as before.
+    static dpad::AxisLock s_axis;
+    const bool padHeld[4] = {g_down[VK_GAMEPAD_DPAD_UP] && live(VK_GAMEPAD_DPAD_UP),
+                             g_down[VK_GAMEPAD_DPAD_DOWN] && live(VK_GAMEPAD_DPAD_DOWN),
+                             g_down[VK_GAMEPAD_DPAD_LEFT] && live(VK_GAMEPAD_DPAD_LEFT),
+                             g_down[VK_GAMEPAD_DPAD_RIGHT] && live(VK_GAMEPAD_DPAD_RIGHT)};
+    s_axis.frame(padHeld);
+    auto padDir = [](int vk) {
+        switch (vk) {
+        case VK_GAMEPAD_DPAD_UP: return int(dpad::Up);
+        case VK_GAMEPAD_DPAD_DOWN: return int(dpad::Down);
+        case VK_GAMEPAD_DPAD_LEFT: return int(dpad::Left);
+        case VK_GAMEPAD_DPAD_RIGHT: return int(dpad::Right);
+        }
+        return -1;
+    };
     auto navPad = [&](int vk, WORD bit) -> std::pair<bool, bool> {
         if ((menuPad & bit) && (livePad & (menuPad & ~bit))) return {false, false};
+        if (!s_axis.allowed(padDir(vk))) return {false, false};
         return {g_down[vk] && live(vk), g_pressedNow[vk] && live(vk)};
     };
     auto raw = [&](int b) -> std::pair<bool, bool> {  // {held, pressed this frame}
@@ -4932,29 +5014,37 @@ bool goToRef(const RowRef& r, bool run) {
     textInputStop();
     g_nav.clear();
     push(0);
+    // 0.14.5 (#364): where a favorite or a search result couldn't be reached, in ViceHook.log (a clothing favorite that
+    // did nothing until its category had been opened once said only "Couldn't find it in the menu").
+    auto lost = [&](const char* why, const std::string& what) {
+        util::log("menu: couldn't reach \"%s\" (page %s, %zu link(s) on the way): %s \"%s\" on page %s (%zu rows)",
+                  r.key.c_str(), r.page.c_str(), r.chain.size(), why, what.c_str(), get(g_nav.back().menu).title.c_str(),
+                  get(g_nav.back().menu).items.size());
+        return false;
+    };
     if (r.chainKnown) {
         for (const std::string& k : r.chain) {
             Frame& f = g_nav.back();
             std::vector<Item>& items = get(f.menu).items;
             const int li = linkByKey(items, k);
-            if (li < 0) return false;
+            if (li < 0) return lost("no link", k);
             f.sel = li;
             clampScroll(f, int(items.size()));
             Item& link = items[size_t(li)];
             const int target = link.target;
-            if (link.badge == Badge::NA || !gateExperimental(link)) return false;
+            if (link.badge == Badge::NA || !gateExperimental(link)) return lost("can't open (N/A or experimental) link", k);
             activate(link);  // what the link sets up, then its page
-            if (g_nav.back().menu != target) return false;
+            if (g_nav.back().menu != target) return lost("another page opened from link", k);
         }
     } else {
         const int page = pageByName(r.page);
-        if (page < 0) return false;
+        if (page < 0) return lost("no page named", r.page);
         if (page != 0) push(page);
     }
     Frame& f = g_nav.back();
     std::vector<Item>& items = get(f.menu).items;
     const int i = rowByKey(items, r.key);
-    if (i < 0) return false;
+    if (i < 0) return lost("no row", r.key);
     f.sel = i;
     clampScroll(f, int(items.size()));
     g_snap = true;

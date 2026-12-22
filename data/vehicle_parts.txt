@@ -8,6 +8,8 @@ S|03BC4FB4|Performance|Transmission
 S|E6DE018F|Performance|Suspension
 S|CF237743|Performance|Nitrous / Boost
 S|FB1F80FF|Performance|Engine Tune
+S|76694229|Performance|Body Armour
+S|C496B855|Performance|Tyre Armour
 S|9C0E774C|Performance|Weight
 S|473253EA|Performance|Drivetrain
 S|DA2AA669|Performance|Induction
@@ -809,7 +811,7 @@ P|06F24085|Interior Color Swatch1 49
 P|06F28720|Dynamite
 P|06F3DD03|Single Bash Bar
 P|06F77369|Int Rusty Heavy Ply Lining
-P|06F8B9A9|Engine Tune 43
+P|06F8B9A9|Body Armour 4
 P|06F93F8E|Caramel
 P|06FA3BD5|Winch
 P|06FAA7C5|Retro Top Fill Yellow
@@ -846,7 +848,7 @@ P|0741AFC4|Damaged Rear Bumper 1
 P|07446F7B|Paint 40
 P|074B13E8|Damaged Front Bumper 3
 P|0750AC6A|Stock Roof
-P|075449EB|Engine Tune 38
+P|075449EB|Brakes (extra 1)
 P|075855E8|Interior Color Swatch1 57
 P|076359D9|Cedar
 P|07725957|Split Open Coffin Fives
@@ -1009,7 +1011,7 @@ P|093D0B68|Squared Side Steps
 P|093D1EA6|Off-Road Skid Plate
 P|09433783|Paint Wear 143
 P|0944AC7E|Respray Engine Options Flyer 1
-P|0944B4CD|Engine Tune 12
+P|0944B4CD|Suspension (extra 1)
 P|09466243|Paint 301
 P|094ADE53|Safari
 P|094AF9B3|Angled Skid Plate
@@ -1976,7 +1978,7 @@ P|138A852F|Factory Interior Config 67
 P|138C4A80|Mudflap 17
 P|138D9C3E|All-Terrain Setup
 P|139058BA|Pointed Rear Mudguard
-P|13910C13|Engine Tune 1
+P|13910C13|Engine (extra 1)
 P|139AA836|Rim Colorway 150
 P|13A14AB8|Bolted Roof Scoop
 P|13A1ACA5|Side Facing Exhausts
@@ -2427,7 +2429,7 @@ P|1883D717|Rim Colorway 578
 P|18847A71|Interior Respray 244
 P|188B5946|Mystery Paint Job
 P|1890E0CD|Lime Fade
-P|1890EC64|Engine Tune 39
+P|1890EC64|Brakes (extra 2)
 P|1891B65E|Custom Skirts
 P|1891FD4A|Wheel Size +12 in
 P|1897DE22|Double Classic Canards
@@ -2489,7 +2491,7 @@ P|19441A88|Shift Lines 2
 P|19446495|Nerto
 P|194588BD|Rim Size 7
 P|1947C1BA|Street Front Mudguard
-P|194A586E|Engine Upgrade Stage 3
+P|194A586E|Engine Upgrade Stage 3 (Emancipator Stallion)
 P|194ADEB5|Rim Colorway 472
 P|194BDCB7|OG Chicano 2
 P|194CA264|Single Bash Bar
@@ -2665,7 +2667,7 @@ P|1AE02E63|Plate 73
 P|1AE22970|Retro Roof Bars w/ Planks
 P|1AE5AAC8|Rim Colorway 330
 P|1AE5B44B|Damaged Front Right Fender 4
-P|1AE61FFD|Engine Tune 28
+P|1AE61FFD|Suspension (extra 2)
 P|1AE9F01E|True Blue
 P|1AEC05B0|Interior Colormatch Material 1
 P|1AED0E9E|Fürst Wheels
@@ -2777,7 +2779,7 @@ P|1BECD3DC|Rim Size 38
 P|1BF06FD0|Speedlines 3
 P|1BF200CD|Mystery Paint Job
 P|1BF66B46|Wheel Set 19
-P|1BF8DA35|Engine Tune 7
+P|1BF8DA35|Suspension (extra 3)
 P|1BFDAF14|Custom Bull Bars
 P|1BFE0599|Sissy Bar with Cargo Bars
 P|1BFF059D|Rim Colorway 594
@@ -3192,7 +3194,7 @@ P|202B6BE6|Engine Upgrade Stage 2
 P|202E36E5|Twin Stripe Shaded
 P|20317B99|Starstruck 2
 P|203996C3|Factory Trim Preset 131
-P|203B4013|Engine Tune 22
+P|203B4013|Suspension (extra 4)
 P|203D4449|Forks Mesh Worn Heavy Overlay
 P|2043A8A2|Interior Colormatch Stitching 112
 P|20482393|Ducktail
@@ -3331,7 +3333,7 @@ P|21CF6442|Factory Interior Config 158
 P|21D12255|Bodyshell Tarnished Medium Overlay
 P|21D1D285|Exterior Respray 64
 P|21D52AC1|Grotti Monster 3
-P|21D5A89C|Engine Tune 2
+P|21D5A89C|Engine (extra 2)
 P|21D79FC6|Phat Stripe
 P|21E463BF|Stock Rear Bumper
 P|21E471DB|Propset Cargo 34
@@ -4462,7 +4464,7 @@ P|2E29CEC1|Rugged Exhausts
 P|2E2F4957|Boat Interior Respray 74
 P|2E2F9316|Interior Color Swatch1 67
 P|2E31C816|Paint 99
-P|2E337EAA|Engine Tune 10
+P|2E337EAA|Suspension (extra 5)
 P|2E33AAB0|Exhaust Offr 1
 P|2E340493|Curved Winged Splitter
 P|2E36E864|Rim Colorway 584
@@ -4780,7 +4782,7 @@ P|31B6992A|Slanted Tall Exhaust
 P|31BA3175|Ducktail
 P|31BECD78|Racing Green
 P|31C0543E|Three Butterfly Blower
-P|31C205C7|Engine Tune 8
+P|31C205C7|Suspension (extra 6)
 P|31CA7EF5|Transmission Upgrade Level 2
 P|31CEACA0|Damaged Grill 2
 P|31CF0D5C|Medium Flake Glitter
@@ -5267,7 +5269,7 @@ P|36FF6746|Interior Color Swatch3 31
 P|36FFE55D|Frag 3
 P|3707DF14|Chassis Respray 16
 P|37100CF2|Plate Text 101
-P|37106DBD|Engine Tune 23
+P|37106DBD|Suspension (extra 7)
 P|3710FF79|Roof Lights 11
 P|37116CA6|Double Side Facing Exhausts
 P|3712543D|Lowballers Customs Plaque
@@ -5433,7 +5435,7 @@ P|38FED0BA|Nplate Derby 1
 P|39006026|Wheel 22
 P|39080156|Bike Trim Colorway 4
 P|3909D86F|Speaker 2
-P|390A5705|Engine Tune 4
+P|390A5705|Engine (extra 3)
 P|390E3180|Damaged Hood 1
 P|39155A34|Sticker Pack 1
 P|391744C4|Bolted Roof Scoop
@@ -6672,6 +6674,7 @@ P|46506D94|Camber 6
 P|465297F3|Bolted Tow Hook
 P|4652EE57|Retro Stripes Gray
 P|4655972D|Custom Splitter
+P|46564C08|Body Armour 5
 P|4658C1BF|Single Curved Winged Skirts
 P|465A4361|Donk 10 Spokes
 P|465EFD17|Large Gloss Carbon
@@ -7176,7 +7179,7 @@ P|4BE97EC1|Double Rear Bash Bars
 P|4BEB02C6|White LEDs
 P|4BECA655|Off-Road Rear Mudguard
 P|4BECC2D5|High Angled Bolt-on Canards
-P|4BEF977B|Engine Tune 24
+P|4BEF977B|Suspension (extra 8)
 P|4BF1F8EE|Livery 3
 P|4BF4FD6A|Zig Zag Outline 1
 P|4BF6225A|Bodyshell Rusty Light Overlay
@@ -7572,7 +7575,7 @@ P|5017F56F|Chocolate Deluxe
 P|5018B420|Full Black
 P|5020DC16|Square Winged Skirts
 P|50231627|Flat Wing
-P|502A439B|Engine Tune 17
+P|502A439B|Suspension (extra 9)
 P|502B23B2|Rim Colorway 35
 P|502BC2BF|Modshop Styling Dependant 55
 P|502C7EC3|Double Bash Bar
@@ -7720,7 +7723,7 @@ P|51E65027|Bodywork 8
 P|51EBE4E4|Cargo 17
 P|51EC62AF|Livery 162
 P|51ED1D57|Plate Text 16
-P|51EF8E13|Engine Tune 31
+P|51EF8E13|Suspension (extra 10)
 P|51F28BCE|Custom Plate Mount
 P|51F55BA0|Rim Colorway 349
 P|51F5A6C6|Interior Respray 274
@@ -8390,7 +8393,7 @@ P|596785F7|Roof Lights 20
 P|5968C611|Cylinder Left1 Worn Medium Overlay
 P|596AEFA6|Exterior Respray 29
 P|596FCEBB|Rim Colorway 39
-P|597180F7|Engine Tune 36
+P|597180F7|Suspension (extra 11)
 P|5972239B|Livery 7
 P|59753180|Track 5
 P|5975E0BA|Dazzle Liquid
@@ -8479,7 +8482,7 @@ P|5A72592E|Stock Truck Bed
 P|5A72E633|Retro Uni Spoke With Plastic Lip
 P|5A7352B6|Damaged Foot Step L 2
 P|5A76F4D5|Respray Exterior Options Flyer 11
-P|5A7A3490|Engine Tune 25
+P|5A7A3490|Suspension (extra 12)
 P|5A7A8912|Interior Color Swatch2 158
 P|5A7AA4DE|Atomic Off-Road Tires
 P|5A7AFBF8|Cutout 3 Spoke Donk Rims
@@ -8500,7 +8503,7 @@ P|5AA2A60C|Respray Exterior Options Softtop 9
 P|5AA3E82D|Factory Paints Dependant 21
 P|5AA7D621|Grip 10
 P|5AAC0B81|Dirt Track Racer 3
-P|5AAC579B|Engine Tune 6
+P|5AAC579B|Suspension (extra 13)
 P|5AAF9803|Downfacing Pipes
 P|5AB20B77|Boat Name 7
 P|5ABAE203|Large Gloss Carbon
@@ -8664,7 +8667,7 @@ P|5C8C4AC1|Bolt-on Diffuser
 P|5C8E96B2|Paint 202
 P|5C8F81E3|Damaged Trunk 2
 P|5C904505|Sports Stripe 2
-P|5C912476|Engine Tune 33
+P|5C912476|Suspension (extra 14)
 P|5C953767|Mermaid
 P|5C97A09A|Bed Wall Mounted Cage w/ Grab Handles
 P|5C99CCF9|Caliper 6
@@ -8706,7 +8709,7 @@ P|5D2D4305|Dual Winged Skirts
 P|5D2E8D24|Boat Interior Respray 11
 P|5D33E7B8|Paint 235
 P|5D34513F|Dubois '24 Racer
-P|5D36DE10|Engine Tune 16
+P|5D36DE10|Suspension (extra 15)
 P|5D38E188|Ball Tow Hitch
 P|5D4172F6|Rim Colorway 411
 P|5D426574|Classic 10~case_lower~s~case_end~ Rims
@@ -8972,7 +8975,7 @@ P|602A1CC4|Lowrider Build - Standard
 P|602B7B9F|Paint Type 19
 P|602B8DC2|Trimlines 2
 P|602B9B1C|Modern Roof Rack
-P|602D2A8E|Engine Tune 30
+P|602D2A8E|Suspension (extra 16)
 P|602E336C|Gunmetal
 P|60320116|Spiralled Donk Rims
 P|60344C7B|Rim Offset 6
@@ -9939,7 +9942,7 @@ P|6A46AB80|Plate Text 141
 P|6A4C0CEB|Boat Interior Respray 27
 P|6A50A0E7|Street Racing Build - Elite
 P|6A514E40|Paint 415
-P|6A52D3B9|Engine Tune 21
+P|6A52D3B9|Suspension (extra 17)
 P|6A54BE86|Damaged Hood 1
 P|6A5C6151|Int Cage Histr 3
 P|6A601AE9|Engine Bay Finish 57
@@ -10168,7 +10171,7 @@ P|6CFD34E6|Juglar Primo
 P|6CFDDD3E|Modshop Styling 31
 P|6D05EC34|High Angled Bolt-on Canards
 P|6D060501|Modshop Styling Seat Dependant 8
-P|6D067DAF|Engine Tune 15
+P|6D067DAF|Suspension (extra 18)
 P|6D07E7B1|Engine Bay Layout 26
 P|6D07FB43|Mystery Paint Job
 P|6D09E8B4|Rim Respray 25
@@ -10949,7 +10952,7 @@ P|755A0ACF|Rim Colorway 540
 P|755B506F|Welded Twin Pipe Exhaust
 P|755D1938|Wear 104
 P|755D3D50|Track 9
-P|756154F6|Engine Tune 27
+P|756154F6|Suspension (extra 19)
 P|756333FB|Diffuser w/ Bolted Winglets
 P|75641658|Interior Color Swatch1 120
 P|75696D77|Mudflap 28
@@ -11986,7 +11989,7 @@ P|81431E5A|Centerconsole Mod
 P|8146135D|Ridged Hood
 P|814921EB|Simple Splitter
 P|814A18BA|Padded Handlebars
-P|814A5969|Engine Tune 40
+P|814A5969|Bulletproof Tyres
 P|814AEA96|Damaged Window Quarter Rf1
 P|814B0D85|Tri-Stripes Wide 1
 P|814BD2EF|Propset Cargo 147
@@ -12553,7 +12556,7 @@ P|87CFAD03|Modshop Styling 17
 P|87CFB34E|Towhook Xsmall 1
 P|87CFF466|Houndstooth Leather
 P|87D05140|Double Rear Bash Bars
-P|87D10EB5|Engine Tune 20
+P|87D10EB5|Suspension (extra 20)
 P|87D15D8A|Dual Exhausts
 P|87D5BD09|Paint 218
 P|87D8B5AC|Uniformly Cutout Bull Bars
@@ -13901,7 +13904,7 @@ P|969BFBFC|Edgeline Five Star Off-Road Rims
 P|969D6E03|Copper
 P|96A6407D|Paint 7
 P|96AE92C9|Damaged Rear Bumper 2
-P|96B2AC78|Engine Tune 19
+P|96B2AC78|Suspension (extra 21)
 P|96B78B12|Propset Cargo 161
 P|96B7C714|Standard Splitter
 P|96BC3061|Five Emergency Lights
@@ -14953,7 +14956,7 @@ P|A211DA60|Monster Plate Frame
 P|A218C46D|Orion
 P|A2195DA6|Rim Colorway 122
 P|A2231D60|Pipe Side Steps
-P|A2250F50|Engine Tune 67
+P|A2250F50|Engine Bay Layout (extra 1)
 P|A22D2FDA|Small Swivel Spotlights X2
 P|A2327BCB|Paint Wear 201
 P|A232F1E4|Damaged Front Left Fender 3
@@ -15167,7 +15170,7 @@ P|A4357216|Bodywork 32
 P|A4367358|Modshop Styling Dependant 84
 P|A43A03FB|Single Bash Bar
 P|A43A1D69|Gator
-P|A43DC78E|Engine Tune 18
+P|A43DC78E|Suspension (extra 22)
 P|A442345E|Lipgloss Vitello
 P|A4438C14|Webbed Donk Discs
 P|A44CA8BD|Welded Off-Road Bumper
@@ -16883,7 +16886,7 @@ P|B692CA1D|Rim Colorway 218
 P|B693FBA3|Respray Chassis Suspension Options Motorbike 2
 P|B6982C29|Obey Sports Racer Inverted
 P|B69D50AE|Chassis Respray 63
-P|B6A20F91|Engine Tune 13
+P|B6A20F91|Suspension (extra 23)
 P|B6A86885|Dirt Rocket Zombie Bobber
 P|B6AE2A65|Livery 63
 P|B6B2DA5D|Factory Interior Configs Steering 16
@@ -17005,7 +17008,7 @@ P|B7DCB88D|Street Exhaust
 P|B7DEA7B7|Rugged Roof Rack
 P|B7E0045D|Strictly Half Tone 1
 P|B7E5160E|Angled Silencer
-P|B7E8DB30|Engine Tune 34
+P|B7E8DB30|Suspension (extra 24)
 P|B7E9C884|Propset Cargo 2
 P|B7EC0DD7|Siren Roofbar1 2
 P|B7EC14AF|Street Deco 3
@@ -17093,7 +17096,7 @@ P|B8E96248|Factory Interior Configs Trim 11
 P|B8E9B6B1|Void Deluxe 3
 P|B8EB1FD7|Boat Interior Respray 81
 P|B8F10A1C|Lipped Wing
-P|B8F23806|Engine Tune 44
+P|B8F23806|Bulletproof Glass
 P|B8F44818|Hot Rod Headlights
 P|B8F4DC82|Factory Trim Preset 148
 P|B8F6E337|Mystery Paint Job
@@ -17405,7 +17408,7 @@ P|BCAA54C0|Ruby
 P|BCAE4D03|Style 11
 P|BCAE8FE5|Paint 210
 P|BCB5AA14|Wear 84
-P|BCB963A5|Engine Tune 29
+P|BCB963A5|Suspension (extra 25)
 P|BCBD9F97|Mirror 1
 P|BCBFDD9A|Sliders Special 2
 P|BCC2CF27|Custom Skid Plate
@@ -18988,7 +18991,7 @@ P|CDF0764F|Curved Wing
 P|CDF1620B|Beechwood
 P|CDF44B7C|Damaged Front Left Fender 3
 P|CDF70DF9|Single Bash Bar
-P|CDFB47AB|Engine Tune 41
+P|CDFB47AB|Body Armour 1
 P|CDFE7BA1|Paint 75
 P|CE010BBC|Interior Color Swatch3 84
 P|CE044EFE|Standard Off-Road Bumper
@@ -19096,7 +19099,7 @@ P|CF43E9D3|Damaged Rear Bumper 3
 P|CF459972|Interior Colorway 54
 P|CF45A2AC|Twin Stripe Outlined
 P|CF4AD6A8|Dirty Devil 3
-P|CF4C59E0|Engine Tune 37
+P|CF4C59E0|Brakes (extra 3)
 P|CF4CC9A4|Damaged Front Bumper 3
 P|CF4D5426|Interior Colormatch Stitching 116
 P|CF4DD096|Factory Interior Config 138
@@ -19451,7 +19454,7 @@ P|D31FD988|Sizing: 1
 P|D32251B9|Twin Custom Silencers
 P|D328B347|Camber 4
 P|D32E2F8C|Street Skirts
-P|D32F48AB|Engine Tune 11
+P|D32F48AB|Suspension (extra 26)
 P|D33040FD|Bed Worn Light Overlay
 P|D3304676|Rainforest
 P|D3312F9D|Grip 24
@@ -20166,7 +20169,7 @@ P|DB2DEB93|Single Rear Bash Bar
 P|DB307816|Three Butterfly Blower
 P|DB34B889|Exterior Respray 155
 P|DB37CD6E|Side Stripe
-P|DB37E224|Engine Tune 42
+P|DB37E224|Body Armour 2
 P|DB3A9739|Cyberlines 4
 P|DB3C824D|Tall Triple Butterfly Blower
 P|DB3DF2CD|Hibiscus
@@ -20549,7 +20552,7 @@ P|DF777B5A|Wyman Buggy
 P|DF795777|Interior Respray 14
 P|DF7B1072|Livery 4
 P|DF834D21|Retro Stripes Silver
-P|DF853EA8|Engine Tune 26
+P|DF853EA8|Suspension (extra 27)
 P|DF857579|Cross-Dyed Zebra
 P|DF8D5D2E|Height 11
 P|DF8E08B5|Paint 118
@@ -20960,7 +20963,7 @@ P|E459527A|Side Stripe
 P|E45CB10C|Tall Off-Road Bumper
 P|E4605870|Height 1
 P|E4607688|Font Type 2
-P|E46BEB24|Engine Tune 14
+P|E46BEB24|Suspension (extra 28)
 P|E46CE0DE|Rouge
 P|E46F13B5|Shaped Mesh Trumpets
 P|E471D503|Paint 47
@@ -21555,7 +21558,7 @@ P|EAA8AF33|Security 6
 P|EAAC6A1A|Damaged Front Right Fender 2
 P|EAAEEE76|Rugged Muscle Rims
 P|EAB1EA41|Mirror 3
-P|EAB2BA57|Engine Tune 3
+P|EAB2BA57|Engine (extra 4)
 P|EAB4FCCD|Propset Cargo 148
 P|EAB660E3|Rim Colorway 153
 P|EAB7C4E7|Yellow
@@ -21766,7 +21769,7 @@ P|ED177665|Retro Stripes Gray
 P|ED1B3296|Diamond Cut 10~case_lower~s~case_end~ SUV Rims
 P|ED1C4888|Interior Respray 31
 P|ED1E0D77|Perforated Tips
-P|ED21C475|Engine Tune 32
+P|ED21C475|Suspension (extra 29)
 P|ED23304E|Extended Roof Scoop
 P|ED23B57F|Replacement Part 12
 P|ED259ADE|Custom Skirts
@@ -22539,7 +22542,7 @@ P|F59D7444|Single Rear Bash Bar
 P|F5A070D4|Yeti Sakurahyo
 P|F5A0CB8F|Chassis 8
 P|F5A4898B|Retro Roof Bars w/ Planks
-P|F5A5D6A5|Engine Tune 35
+P|F5A5D6A5|Suspension (extra 30)
 P|F5A82CF3|Paint 349
 P|F5A93B31|Sizing: 20
 P|F5AD699F|Factory Interior Config 27
@@ -22794,7 +22797,7 @@ P|F861E6A8|Luxury Stripe 1
 P|F86240FF|Classic Flames 1
 P|F86335D4|Tyre Preset 6
 P|F86336A2|Stock Roof
-P|F865130E|Engine Tune 9
+P|F865130E|Suspension (extra 31)
 P|F866E032|Paint 285
 P|F869B155|Square Side Facing Exhausts
 P|F8748AB9|Retro Top Fill Orange
@@ -22904,6 +22907,7 @@ P|F98A7158|Mustard
 P|F98B72F6|Paint Wear 197
 P|F98F2C78|Street Racer Stripes 3
 P|F99325A2|Bodywork 26
+P|F9951EE2|Body Armour 3
 P|F9A0CBD1|18K Gold
 P|F9A12DAC|Abstract Arrow
 P|F9AA4EAF|Rim Colorway 542

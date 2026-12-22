@@ -843,6 +843,7 @@ void clearHeldOutfit();             // the outfit the game holds for the lead yo
 // 0xD058819F), which it dresses them from after a load (#159's Keep In Save). Worker fiber; false: not kept (said in why).
 bool keepInSave(const Ped& p, uint32_t character, std::string* why = nullptr);
 bool saveWritePending(int w);  // 0.14.2 (#364): a change to lead w (1 Jason, 0 Lucia) waits to be written for the save
+std::string beardsLab();       // 0.14.5, lab beards: every Facial Hair item checked on the lead's body (worker fiber)
 void writeForSave();           // 0.14.2 (#364): the failsafe, a save waiting: the noted change written first (a job)
 void keepLog(const char* fmt, ...);  // 0.14.2 (#364): ViceHook.log and Kerosene\\keep_changes.log (kept across restarts)
 int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // worker: 0.13.1, changes to a look on again

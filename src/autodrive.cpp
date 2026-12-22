@@ -325,7 +325,7 @@ bool driveKeyDown() {
     static const int keys[] = {'W', 'A', 'S', 'D', VK_SPACE, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT};
     for (int k : keys) if (ui::keyDown(k)) return true;
     util::Pad pad{};
-    if (util::padState(&pad)) {
+    if (util::padFollow(&pad)) {  // 0.14.5 (#341): with pad_input=0 too, the pad still takes the wheel back
         constexpr int kStick = 16000, kTrigger = 60;  // well past the dead zone: a resting stick or finger isn't driving
         if (std::abs(int(pad.lx)) > kStick || std::abs(int(pad.ly)) > kStick || pad.leftTrigger > kTrigger || pad.rightTrigger > kTrigger)
             return true;

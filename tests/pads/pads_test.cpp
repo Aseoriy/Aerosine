@@ -14,12 +14,13 @@
 #include <xinput.h>
 
 // ---- what pads.cpp needs from the rest of Kerosene and ViceHook ------------------------------------------------
+static int g_iniPadInput = 1;  // settings.ini pad_input, as the test sets it
 namespace util {
 void log(const char* f, ...) { va_list ap; va_start(ap, f); printf("  log: "); vprintf(f, ap); printf("\n"); va_end(ap); }
 std::string fmt(const char* f, ...) { char b[1024]; va_list ap; va_start(ap, f); vsnprintf(b, sizeof b, f, ap); va_end(ap); return b; }
 std::wstring dataDir() { return L".\\"; }
 bool Ini::load(const std::wstring&) { return false; }
-int Ini::geti(const std::string&, int def) const { return def; }
+int Ini::geti(const std::string& k, int def) const { return k == "pad_input" ? g_iniPadInput : def; }
 bool Ini::save(const std::wstring&, const char*) const { return true; }  // sdlNoteTick's sdl3_note=1 (0.11.1)
 void Ini::seti(const std::string&, int) {}
 void notify(const char* f, ...) { va_list ap; va_start(ap, f); printf("  notify: "); vprintf(f, ap); printf("\n"); va_end(ap); }
@@ -154,6 +155,31 @@ int main(int argc, char** argv) {
     CHECK(padNow() == (0xFFFFu & ~0x3CCu), "menu open: d-pad, A and B left out, the rest kept");
     Sleep(450);
     CHECK(padNow() == 0xFFFF, "0.4 s after the last frame: every button again (Kerosene stopped)");
+
+    // ---- settings.ini pad_input=0: no pad is read, and the game keeps every button ------------------------------
+    printf("-- pad_input=0\n");
+    {
+        g_iniPadInput = 0;
+        pads::g_settingsRead = false;
+        CHECK(!pads::enabled(), "pad_input=0: read from settings.ini");
+        CHECK(!pads::g_emuEnabled, "pad_input=0: no Xbox pad emulation either (0.14.5, as pad_emulation=0)");
+        util::Pad p{};
+        int fam = -1;
+        CHECK(!pads::readHid(&p, &fam) && !pads::g_running.load(), "pad_input=0: nothing read from HID, the reader thread isn't started");
+        g_vhBlock = 0;
+        pads::block(VH_BLOCK_PAD_NAV);
+        CHECK(g_vhBlock == 0 && padNow() == 0xFFFF, "pad_input=0, menu open: ViceHook isn't asked for the pad and the game reads every button");
+        pads::keepCameraPad(true);
+        CHECK(padNow() == 0xFFFF && !pads::cameraPadKept(), "pad_input=0, a camera mode: the pad stays the game's");
+        CHECK(!pads::guardPad(0x1000, 0, 0) && padNow() == 0xFFFF, "pad_input=0: no combo guard");
+        CHECK(!pads::drivingMask(0x800) && padNow() == 0xFFFF, "pad_input=0: the drivetrain keeps no button");
+        uint32_t got = 1;
+        CHECK(!pads::layerButtons(&got) && got == 0, "pad_input=0: the layer isn't asked for its pad");
+        g_iniPadInput = 1;
+        pads::g_settingsRead = false;
+        CHECK(pads::enabled(), "pad_input back on (the default)");
+        CHECK(pads::g_emuEnabled, "pad_input back on: the Xbox pad emulation is back too");
+    }
 
     // ---- Drivetrain & Sound's buttons (#211): pads::drivingMask beside the menu and the camera modes ------------
     printf("-- drivetrain buttons\n");

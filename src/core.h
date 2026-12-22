@@ -89,6 +89,10 @@ const std::string& gameSessionId();            // this run of the game (start ti
 // SDL, PlayStation pads included), else from XInput. False without a pad.
 struct Pad { WORD buttons; BYTE leftTrigger, rightTrigger; SHORT lx, ly, rx, ry; };
 bool padState(Pad* out);
+// 0.14.5 (#341): padState, for what follows the pad as the game gets it rather than taking it for Kerosene (Auto
+// Drive's takeover, an animal's own walk, Brake Power, the drivetrain's pedals and steering). With settings.ini
+// pad_input=0, where padState reads nothing, this still reads ViceHook's getPadState or XInput (not the HID reader).
+bool padFollow(Pad* out);
 // 0.14.0: HANDLER runs on the script thread just before a ViceHook reload (Insert, Reset Kerosene, an update) unloads
 // Kerosene: natives work there, nothing may wait (ViceHook 0.10.0's unloadHandlerRegister). False: this ViceHook has
 // none (the module's DLL_PROCESS_DETACH is then all there is). Several may be registered; they run in that order.
@@ -132,6 +136,10 @@ namespace pads {
 // Bluetooth, read only), merged into *io (buttons OR-ed, triggers max, the stick pushed furthest). family: set to the
 // style of a pad with a button down (1 PlayStation, 2 Nintendo). False without such a pad.
 bool readHid(util::Pad* io, int* family);
+// settings.ini pad_input (on unless it says 0). Off: the pads are the game's altogether. util::padState reads nothing
+// (so no pad opens or moves the menu, fires a combo or flies a camera), ViceHook's pad buttons are dropped in the
+// keyboard handler, and every keep below is a no-op: the game gets every button, stick and trigger, always.
+bool enabled();
 int connectedFamily();  // 1 a PlayStation pad is connected, else 2 a Switch Pro, else 0
 void padSeen();         // some pad was read (the GameInput filter waits for one)
 void keepFromGame();    // this frame: the game's GameInput reading leaves out the d-pad, A and B (lapses after 0.4 s)

@@ -5,7 +5,9 @@ marked **N/A**, and say what to use instead.
 
 - Vehicle paint, liveries, parts and nitrous (they work: Vehicle > Vehicle Modifications since 0.10.2, Mod Shop since 0.11.1). They fit the game's own mod items with the four-cell fit (vehicle, item, false). The limits that remain: paint is matched to the
   nearest of the game's own paints (about 4,000 in 1.0.2.1), so an exact RGB value can land a shade off. A vehicle with
-  no mod component (some can't be modded) ignores the calls: the menu says so. Mod Shop (0.11.1, build 1.0.2.1 only):
+  no mod component (some can't be modded) ignores the calls: the menu says so. Vehicle Armour (0.14.5, #262): Protected
+  Fuel Tank is a switch on the car, not a part, so it isn't kept in the save (set it again after a load or on a new
+  car), and Remove Armour leaves the bulletproof glass, the car's windows part (Back to Stock puts it back). Mod Shop (0.11.1, build 1.0.2.1 only):
   Full Upgrade picks the highest "Stage" / "Level" by name, else the last part listed, which may not be the strongest
   in a slot with many parts. Back to Stock (0.14.2) knows a car from Kerosene's first change to it in the session:
   parts put on before that count as its own. Parts for This Vehicle, Every Part in the Game and Show Every Slot use the game's add
@@ -406,6 +408,10 @@ marked **N/A**, and say what to use instead.
   Drive, like VIctory, never holds the game's input back, so what the game gets decides rightly there. It needs the layer to read pads through XInput imports (VIctory, Ocean
   Drive, larp without `SDL3.dll`) and the game's GameInput to be found. Not tried in game yet: the Switch Pro pad under
   a layer with its own PlayStation reader (emulated while no pad the layer reads is connected).
+- `pad_input=0` (0.14.5, #341): the controller is the game's and the menu the keyboard's. No Xbox pad emulation then
+  (a pad the layer doesn't read itself needs DS4Windows or Steam Input); Freecam, Noclip, the Spooner and a flying
+  animal fly from the keyboard and mouse only, while the game gets the pad (the character can move with the stick);
+  addons asking for the pad get the keyboard only. Read once at start, `settings.ini` only.
   `SDL3.dll` goes only where it's needed (0.11.1, #108): into a larp that has none and no PlayStation reader of its own,
   or for a pad connected that neither the layer nor Kerosene reads (an 8BitDo in D-input mode, a generic pad: looked
   for when `install.bat` or `update.bat` runs, so plug such a pad in before, or add `SDL3.dll` and an empty `SDL3.keep`
@@ -611,6 +617,11 @@ marked **N/A**, and say what to use instead.
 - An APC's turret added by Next / Previous Preset doesn't respond ([#263](https://github.com/ACDevkit/Kerosene/issues/263),
   still open): the look changes, but a turret a preset adds to an existing APC stays still.
   Auto Repair no longer turns a turret back to the front (0.14.1, #256).
+- Auto Repair with Indestructible on (0.14.5, [#384](https://github.com/ACDevkit/Kerosene/issues/384)): the car's
+  health stays full, and 1.0.2.1 has no native found yet that reads dents or dirt, so Auto Repair repairs it after a
+  hit it sees by the speed lost (about 3 g or more, from 11 km/h), once the car is still, and keeps it clean every 2 s.
+  Bullet holes, or a scrape that barely slows the car, wait for the next hit or Instant Repair; the repair resets the
+  car once, as Instant Repair does (an APC's turret turns back to the front).
 - No Trackers (0.9.2, checked in game): a tracker is a part from the car's factory preset. Kerosene takes it off with
   the game's own remove-part native. If a build ignores that call from a plugin, a plain spawn is put on a tracker-free preset (its paint and trim can differ from what the game picked), but a police
   version keeps its police preset and so its tracker (you're told), and so do the 16 models whose every preset has one

@@ -1,4 +1,4 @@
-; ViceHook exports, from sdk/inc/main.h of ViceHook 0.28.1 (the official release, https://github.com/0x000NULL/vicehook),
+; ViceHook exports, from sdk/inc/main.h of ViceHook 0.29.2 (the official release, https://github.com/0x000NULL/vicehook),
 ; for building Kerosene without a ViceHook build of your own. build.bat (lib.exe) and the Makefile (llvm-lib) turn
 ; this into ViceHook.lib. Written by update_vicehook.cmd.
 LIBRARY ViceHook.dll
@@ -74,10 +74,29 @@ EXPORTS
     vehicleHandlingSet
     vehicleHandlingGet
     vehicleHandlingReset
+    vehicleSirenTraffic
     pedBoneRotationSet
     pedBoneRotationClear
     pedBoneTransformSet
     pedBoneTransformClear
+    cameraViewMode
+    cameraViewModeSet
+    weaponStatGet
+    weaponStatSet
+    weaponStatClear
+    pedAmmo
+    pedAmmoSet
+    vehiclePedal
+    itemInfoAdd
+    itemInfoRemove
+    itemInfoHas
+    awardAdd
+    awardRemove
+    awardHas
+    itemPriceAdd
+    itemPriceRemove
+    itemPriceHas
+    vehicleWheels
     spawnObject
     spawnVehicle
     spawnPed
@@ -99,10 +118,14 @@ EXPORTS
     giveWeapon
     giveItem
     itemCount
+    wardrobeItems
     itemAwardGrant
     shopItemAdd
     shopItemRemove
     shopItems
+    wheelItemAdd
+    wheelItemRemove
+    wheelItemHas
     streamFiles
     worldGetAll
     poolCapacity
@@ -143,6 +166,16 @@ EXPORTS
     pauseRowAdd
     pauseRowRemove
     pauseRowInfo
+    pauseRowPass
+    alertOpen
+    alertUpdate
+    alertPoll
+    alertState
+    alertClose
+    settingsSectionAdd
+    settingsSectionRemove
+    settingsRowAdd
+    settingsRowRemove
     textureSwapAdd
     textureSwapRemove
     textureReplace
@@ -155,6 +188,8 @@ EXPORTS
     pedWorn
     pedWornRemove
     pedWornRemoveCategories
+    pedWornKeys
+    pedWornEquip
     pedBody
     pedBodySet
     timecycleSet
@@ -202,6 +237,12 @@ EXPORTS
     phoneHomeStatus
     phoneHomeGeneration
     phoneFocusedApp
+    phoneThreads
+    phoneMessages
+    phoneMessageState
+    phoneContacts
+    phoneSims
+    phoneSimThreads
     phoneScreenShow
     phoneScreenOpen
     audioPlay

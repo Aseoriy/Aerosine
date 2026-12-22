@@ -526,6 +526,7 @@ bool mouse(KeroMouseStateV1* out) {
 
 uint32_t capture(void* owner, uint32_t what) {
     uint32_t got = 0;
+    if (!pads::enabled()) what &= ~uint32_t(KEROSENE_CAPTURE_PAD | KEROSENE_CAPTURE_PAD_NAV);  // pad_input=0: the game's
     if (what & KEROSENE_CAPTURE_KEYBOARD) {
         pads::block(VH_BLOCK_KEYBOARD);
         g_kbBy = owner, g_kbFrame = g_frame;

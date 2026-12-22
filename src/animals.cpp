@@ -143,7 +143,8 @@ bool moving() {
         for (int k : {'W', 'A', 'S', 'D'})
             if (ui::keyDown(k)) return true;
     util::Pad pad;
-    return util::padState(&pad) && (std::abs(int(pad.lx)) > 8000 || std::abs(int(pad.ly)) > 8000);
+    // 0.14.5 (#341): padFollow, so with pad_input=0 Kerosene still lets go while you walk the animal on the pad
+    return util::padFollow(&pad) && (std::abs(int(pad.lx)) > 8000 || std::abs(int(pad.ly)) > 8000);
 }
 uint32_t weaponOf(const std::string& n) {
     if (has(n, "alligator") || has(n, "crocodile") || has(n, "caiman")) return util::joaat("weapon_alligator");

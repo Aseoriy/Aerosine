@@ -40,6 +40,24 @@ tap_test=$(mktemp)
 trap 'rm -f -- "$tap_test"' 0
 g++ -std=c++17 -O2 -Wall -Wextra -Werror ../tap_rescue_test.cpp -o "$tap_test" && "$tap_test"
 )
+# The d-pad keeps to the direction pressed first (0.14.5, #386): a roll onto Right while Down is held doesn't page.
+(
+axis_test=$(mktemp)
+trap 'rm -f -- "$axis_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../dpad_axis_test.cpp -o "$axis_test" && "$axis_test"
+)
+# Auto Repair's hit watch (0.14.5, #384): a crash on an indestructible car is repaired once, nothing else is.
+(
+hit_test=$(mktemp)
+trap 'rm -f -- "$hit_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../hit_watch_test.cpp -o "$hit_test" && "$hit_test"
+)
+# Body Armor by part of the body (0.14.5): torso, arm and leg pieces are worn together.
+(
+parts_test=$(mktemp)
+trap 'rm -f -- "$parts_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../wear_parts_test.cpp -o "$parts_test" && "$parts_test"
+)
 # Picture cards for animals, weapons, items and props (0.14.2, #151): the tables, and with KEROSENE_SIM_TTPF every picture.
 (
 pic_test=$(mktemp)
@@ -185,6 +203,14 @@ done
 # Mod Shop, Saved Vehicles, Brake Power, versions (0.11.1).
 rm -rf run_shop && mkdir -p run_shop/mods/Kerosene && cp -r ../../data/* run_shop/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_shop/" KEROSENE_SIM_SHOP=1 ./sim
+# Saved outfit names (#319). Keep all writes in a fresh profile.
+(
+outfit_run=$(mktemp -d)
+trap 'rm -rf -- "$outfit_run"' 0
+mkdir -p "$outfit_run/mods/Kerosene"
+cp -r ../../data/. "$outfit_run/mods/Kerosene/"
+KEROSENE_SIM_ROOT="$outfit_run/" KEROSENE_SIM_OUTFITS=1 ./sim
+)
 # Vehicle Pictures (0.13.0): the game's own pictures, when its store is there (KEROSENE_SIM_TTPF, else skipped).
 rm -rf run_vpic && mkdir -p run_vpic/mods/Kerosene && cp -r ../../data/* run_vpic/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_vpic/" KEROSENE_SIM_VPIC=1 ./sim

@@ -7,7 +7,11 @@ each one is in.
 - Code and pull requests: [D-E-N-U](https://github.com/D-E-N-U) (#159, Wardrobe: Preview and Keep In Save: the game's
   outfit calls that keep a look for the save, and the copy of everything a ped wears that Wear Their Look's clothes use;
   #229, Auto Drive along the GPS route: the driving flag the game's own auto drive uses; #350, Lucia's chapter 2 hair
-  in Hairstyles, booked through the purchase transaction so it stays after a load),
+  in Hairstyles, booked through the purchase transaction so it stays after a load; #262 in 0.14.5, Mod Shop > Vehicle
+  Armour: the game's armour slots and parts read from vehicle_metadata.rpf, and the Mod Shop's "Engine Tune" parts
+  named by their slots),
+  [mokkamokacaffe](https://github.com/mokkamokacaffe) (#372 in 0.14.5, names for saved outfits, kept beside each slot in
+  outfits.ini, with the simulator run that checks them),
   [chendaleiQ](https://github.com/chendaleiQ) (#181, Auto Drive along the GPS route: the recovery when the route doesn't
   take the car closer, and the drive loop's checks after backing out and on a style change),
   [xuanwoa](https://github.com/xuanwoa) (#15, the translation system and Chinese),
@@ -19,7 +23,7 @@ each one is in.
   [afkarxyz](https://github.com/afkarxyz) (#151, pictures for every vehicle, and in 0.14.2 for animals, weapons, items and
   props, with the tables that find them),
   [arnaudaprahamian](https://github.com/arnaudaprahamian) (#371, the vehicle pictures from the game's own store, not a
-  pack's patch layer),
+  pack's patch layer; #341 in 0.14.5, `pad_input=0`: the controller left to the game, the menu to the keyboard),
   [An0th3r](https://github.com/An0th3r) (#141, Polish),
   [selebate](https://github.com/selebate) (#29, Aim Assist),
   [herabel](https://github.com/herabel) (#42, the Linux installer and its Wine prefix search),
@@ -107,6 +111,13 @@ each one is in.
   [yace0](https://github.com/yace0) (#265, the Vodka launcher's greyed-out switch),
   [xrnrvn](https://github.com/xrnrvn) and [SanderH89](https://github.com/SanderH89) (#335, the menu missing quick
   presses: the log with the scripts' frames a second, and the last version that felt right),
+  [Reversitory](https://github.com/Reversitory) (#386 in 0.14.5, an Xbox pad pressing A twice and skipping rows when
+  the frame rate drops, with the log lines of the 0 to 16 ms taps that gave it away),
+  [MOMON128](https://github.com/MOMON128) (#384 in 0.14.5, Auto Repair doing nothing with Indestructible on: the log
+  with both options on and Instant Repair pressed by hand),
+  [GirthquakeGamingxo](https://github.com/GirthquakeGamingxo) (#319, naming saved outfits),
+  [jonaaa20](https://github.com/jonaaa20) (#240, the hidden armour parts under Advanced, with their IDs, the durability
+  they add and videos of armoured cars under fire, which #262 grew from),
   [Vektor010](https://github.com/Vektor010) (#368, Clear Wanted Level's heat search freezing the menu, with the log
   that timed it; #363, the Mod Shop's Random Look taking wheels off and Back to Stock not putting them back, with two
   logs and pictures), [zw19881023-ops](https://github.com/zw19881023-ops) (#345, a loadout freezing the game for 2 s,

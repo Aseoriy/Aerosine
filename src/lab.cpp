@@ -40,6 +40,8 @@
 //   wfit HASH MODE       give a weapon with an explicit landing mode: 0 keep (no swap), 1 swap (the game's pickup way, drops
 //                        the replaced one), 2 store, 3 swap removing the replaced one (what the menu uses)
 //   loadout              log every weapon on your body with its loadout kind and the game's carry class
+//   beards               every Facial Hair item (0.14.5): the pieces the game makes of it for the lead's body (a hidden
+//                        ped), and whether each has a key for them; "lab: beards:" lines, nothing put on
 //   wcat                 every weapon of the catalog (0.13.0): accepted by IS_WEAPON_VALID, group, carry class, and the unique variants
 //   wvar MOD             one unique variant (0.13.0), as Give Weapons > Unique Variants gives it: the gun, then its part, each step logged
 //   items                the Item Spawner's list against the game (0.13.0): what the collection tracks and has found, what you have
@@ -383,6 +385,8 @@ void run(const std::vector<std::string>& lines) {
                       weapons::giveWithFit(uint32_t(parseU64(arg(1))), int(parseU64(arg(2)))).c_str());
         } else if (cmd == "loadout") {
             util::log("lab: %s", weapons::loadoutState().c_str());
+        } else if (cmd == "beards") {
+            util::log("lab: %s", wardrobe::beardsLab().c_str());
         } else if (cmd == "wcat") {
             util::log("lab: %s", weapons::catalogLab().c_str());
         } else if (cmd == "wvar") {

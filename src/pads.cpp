@@ -32,6 +32,9 @@
 //   IGameInputReading   slot 2 Release, 22 GetGamepadState(GameInputGamepadState*) -> bool
 //   GameInputGamepadState.buttons (first field): A 0x4, B 0x8, d-pad up 0x40, down 0x80, left 0x100, right 0x200
 // settings.ini: pad_game_filter=0 turns the GameInput filter off (ViceHook's own XInput and SDL blocking stay).
+// settings.ini: pad_input=0 leaves the pads to the game altogether: Kerosene reads none (no reader thread, no XInput,
+// nothing from ViceHook), so no pad button opens or moves the menu or fires a combo, and nothing here or in ViceHook
+// keeps a pad button, stick or trigger from the game. The menu and every hotkey are the keyboard's.
 #include "kerosene.h"
 
 #if defined(_WIN32)
@@ -602,6 +605,7 @@ bool g_filterEnabled = true;     // settings.ini pad_game_filter
 bool g_emuEnabled = true;        // settings.ini pad_emulation
 bool g_keysEnabled = true;       // settings.ini menu_keys_only
 bool g_driveEnabled = true;      // settings.ini keyboard_driving
+bool g_padInput = true;          // settings.ini pad_input
 void* g_giInput = nullptr;       // the layer's IGameInput, created once through the game's import and kept
 bool g_giUnreachable = false;    // no GameInputCreate to be had (said in the log)
 bool g_giPadDone = false;        // the gamepad reading's table has the pad filter (or it can't: said in the log)
@@ -1095,15 +1099,25 @@ void readSettings() {
     g_emuForce.store(emulation == 2);
     g_keysEnabled = ini.geti("menu_keys_only", 1) != 0;
     g_driveEnabled = ini.geti("keyboard_driving", 1) != 0;
+    g_padInput = ini.geti("pad_input", 1) != 0;
+    if (!g_padInput) {
+        // 0.14.5 (#341, its CodeRabbit review): and no Xbox pad emulation, as with pad_emulation=0. It needs the HID
+        // reader, and its check keeps buttons from the game with the menu open; a pad the layer doesn't read itself
+        // needs DS4Windows or Steam Input.
+        g_emuEnabled = false;
+        util::log("pads: pad_input=0: no pad opens or moves the menu or fires a hotkey, and none of its buttons is kept "
+                  "from the game; the menu and every hotkey are keyboard only. No Xbox pad emulation either: a pad the "
+                  "layer doesn't read itself needs DS4Windows or Steam Input");
+    }
     if (!g_driveEnabled)
         util::log("keyboard: keyboard_driving=0: W and S aren't added as the throttle and brake when the layer leaves them out");
     if (!g_keysEnabled)
         util::log("keyboard: menu_keys_only=0: the whole keyboard is kept from the game while the menu is open (as before 0.10.2)");
     if (!g_filterEnabled)
         util::log("pads: pad_game_filter=0: the game's GameInput isn't filtered (ViceHook still blocks XInput and SDL)");
-    if (!g_emuEnabled)
+    if (emulation == 0)  // 0.14.5 (#341): pad_input=0 says its own
         util::log("pads: pad_emulation=0: a pad the layer doesn't read isn't shown to it as an Xbox pad");
-    if (g_emuForce.load())
+    if (g_emuForce.load() && g_padInput)
         util::log("pads: pad_emulation=2: a pad is shown to the layer as an Xbox pad even when the layer's program says it "
                   "reads that kind of pad itself (for a layer whose own reader is switched off in a way Aerosine can't see)");
 }
@@ -1861,7 +1875,7 @@ void layerReadsKind(Kind k, const char* how) {
 }
 
 void emuTick() {
-    if (!g_emuEnabled || g_emuMode == kEmuOff) return;
+    if (!g_emuEnabled || !g_padInput || g_emuMode == kEmuOff) return;  // pad_input=0: no reading to show the layer
     const ULONGLONG now = GetTickCount64();
     layerLook(now);
     const WORD rising = WORD(g_hidButtons & ~g_emuPrevButtons);
@@ -2025,6 +2039,7 @@ void keyCheckRead(int vk, KeyCheck* o) {
         reinterpret_cast<GiReleaseFn>(vt[2])(r);
     }
     r = nullptr;
+    if (!g_padInput) return;  // 0.14.5 (#341, CodeRabbit): settings.ini pad_input=0: not the game's pad either
     if (SUCCEEDED(current(g_giInput, kKindGamepad, nullptr, &r)) && r) {
         void** vt = *static_cast<void***>(r);
         uint32_t st[7] = {};
@@ -2067,7 +2082,7 @@ void keyCheck(bool menuOpen) {
     for (int i = 0; i < o.keys && i < 8; ++i)
         keys += (i ? " " : "") + (o.vks[i] >= 'A' && o.vks[i] <= 'Z' ? std::string(1, char(o.vks[i])) : util::fmt("0x%02X", o.vks[i]));
     const std::string pad = o.pad ? util::fmt("buttons 0x%04X, LT %.2f, RT %.2f, left stick %.2f %.2f", o.buttons, o.lt, o.rt, o.lx, o.ly)
-                                  : std::string("no pad reading");
+                                  : std::string(g_padInput ? "no pad reading" : "not read (pad_input=0)");
     util::log("keyboard check (menu open, %c held): the layer's GetAsyncKeyState says %s; Windows' (through ViceHook) %s; "
               "the game's keyboard reading: %s; the game's pad: %s", vk, yn(o.layer), yn(o.user32), keys.c_str(), pad.c_str());
 }
@@ -2076,7 +2091,14 @@ void keyCheck(bool menuOpen) {
 
 // ==============================================================================================================
 
+// settings.ini pad_input (on unless it says 0). Off: util::padState reads nothing and every keep below is a no-op.
+bool enabled() {
+    readSettings();
+    return g_padInput;
+}
+
 bool readHid(util::Pad* io, int* family) {
+    if (!enabled()) return false;  // before the reader thread: it is never started
     ensureThread();
     g_hidButtons = 0;
     if (g_open.load() == 0) return false;
@@ -2125,7 +2147,7 @@ bool drivingMask(unsigned int hide) {
     const ULONGLONG now = GetTickCount64();
     const bool menuOpen = g_lastKeep && now - g_lastKeep < 110;
     const bool camera = g_camKeepAt && now - g_camKeepAt < 100;
-    if (!g_filterEnabled || g_stubs.empty() || menuOpen || camera) {
+    if (!g_padInput || !g_filterEnabled || g_stubs.empty() || menuOpen || camera) {
         owned = false;
         return false;
     }
@@ -2145,6 +2167,7 @@ bool drivingMask(unsigned int hide) {
 }
 
 void keepFromGame() {
+    if (!enabled()) return;  // settings.ini pad_input=0: the pad is the game's
     const ULONGLONG now = GetTickCount64(), until = now + 400;
     g_lastKeep = now;
     if (g_filterEnabled)
@@ -2156,6 +2179,7 @@ void keepFromGame() {
 }
 
 void keepCameraPad(bool rightStick) {
+    if (!enabled()) return;  // settings.ini pad_input=0: the pad is the game's
     const ULONGLONG now = GetTickCount64(), until = now + 400;
     g_camKeepAt = now;
     if (!g_filterEnabled) return;  // settings.ini pad_game_filter=0: the game's pad is left alone
@@ -2169,7 +2193,7 @@ void keepCameraPad(bool rightStick) {
     g_camEmuUntil.store(until);
 }
 
-bool cameraPadKept() { return g_filterEnabled && !g_stubs.empty(); }
+bool cameraPadKept() { return g_padInput && g_filterEnabled && !g_stubs.empty(); }
 
 // 0.13.0, the pad combo guard (ui.cpp, every frame): XInput bits to GameInput's, and back (layerButtons).
 const struct { uint32_t x, gi; } kGiMap[] = {
@@ -2188,7 +2212,7 @@ uint32_t xinputBits(uint32_t gi) {
 // 0.13.1 (#258): the guard holds only kGuardLapseMs past the last call, so it lets go by itself when Kerosene's frames
 // stop (the game's pause menu, its map and settings, a load) or Kerosene goes away; and with nothing to keep, it's off.
 bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs) {
-    if (!g_filterEnabled || g_stubs.empty()) return false;
+    if (!g_padInput || !g_filterEnabled || g_stubs.empty()) return false;
     const uint32_t keep = ~giBits(hide), bits = giBits(pass);
     const ULONGLONG now = GetTickCount64();
     const ULONGLONG until = pass && passMs ? now + passMs : 0;
@@ -2210,7 +2234,7 @@ bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs) {
 bool g_layerButtonsFault = false;
 bool layerButtons(uint32_t* xinput) {
     *xinput = 0;
-    if (g_layerButtonsFault || !g_filterEnabled || !g_giInput || g_stubs.empty()) return false;
+    if (g_layerButtonsFault || !g_padInput || !g_filterEnabled || !g_giInput || g_stubs.empty()) return false;
     uint32_t gi = 0;
     const int r = giLayerButtonsGuarded(&gi);
     if (r < 0) {
@@ -2226,7 +2250,7 @@ bool layerButtons(uint32_t* xinput) {
 
 void tick() {
     static bool said = false;
-    if (!said) {
+    if (!said && enabled()) {
         said = true;
         HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
         const bool padApi = vh && GetProcAddress(vh, "getPadState");
@@ -2258,6 +2282,7 @@ void tick() {
 }
 
 void block(uint32_t what) {
+    if (!enabled()) what &= ~uint32_t(VH_BLOCK_PAD_NAV);  // settings.ini pad_input=0: neither ViceHook's block nor ours
     uint32_t vh = what & VH_BLOCK_PAD_NAV;
     if (what & VH_BLOCK_KEYBOARD) {
         vh |= VH_BLOCK_KEYBOARD;  // ViceHook's too (GetAsyncKeyState for every caller), as before
@@ -2301,6 +2326,7 @@ void shutdown() {
 #else  // not Windows (tests/sim): no HID, no GameInput
 
 namespace pads {
+bool enabled() { return true; }
 bool readHid(util::Pad*, int*) { return false; }
 int connectedFamily() { return 0; }
 void padSeen() {}

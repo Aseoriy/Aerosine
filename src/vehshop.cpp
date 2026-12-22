@@ -641,8 +641,46 @@ void randomLook() {
     endBatch();
 }
 
+// ---- Armour ------------------------------------------------------------------------------------------------------------
+// The game's own bulletproof parts (#240), from vehicle_metadata.rpf of build 1.0.2.1. Two of their slots have no name of
+// their own in _common/modtypes, so they were numbers under Advanced: body_armour (76694229) and tyre_armour (C496B855);
+// the glass is a part in the Windows slot (its feature is joaat("feature_bulletproof_glass")). A part's protection is in
+// its features: damage zones (veh_body_metal, veh_chassis, veh_engine for the body armour; veh_wheel_tyre for the tyres)
+// and damage factors. Of body_armour's five parts, part 4 (06F8B9A9: factors 0 to 0.2) is the strongest; 1 to 3 range
+// from 0.8 down to 0.1, and part 5 (46564C08, on no vehicle) leaves out the engine and body zones. The body armour also
+// covers the engine. Vehicles that come with them: the Emancipator Stallion (glass, tyres, body 2), Bourbon Windsor,
+// Black Moth Patriot, Beast Chino, Devil's Rope Gauntlet (glass only), Tsunami Zorrusso (tyres only) and more. Fitted
+// like any part through the game's own add routine (anyPart), so they go on any car; Back to Stock takes them off.
+constexpr uint32_t kSlotBodyArmour = 0x76694229, kSlotTyreArmour = 0xC496B855, kSlotWindows = 0xBF7DCC43;
+constexpr uint32_t kBodyArmour[5] = {0xCDFB47AB, 0xDB37E224, 0xF9951EE2, 0x06F8B9A9, 0x46564C08};
+constexpr uint32_t kBulletproofTyres = 0x814A5969, kBulletproofGlass = 0xB8F23806;
+
+// The fuel tank is no damage zone of any part (the zones the parts list: body materials, chassis, engine, interior,
+// rotor, rubber, wheel hub, tyres); the game keeps it apart, as its petrol tank health. Two natives switch its damage
+// and its fires off on one vehicle, for as long as that vehicle exists (not kept in the save like a part).
+constexpr uint64_t kTankDamage = 0x5DFFE3EBA86A0418ull, kTankFires = 0xE64FB50048F67954ull;
+bool protectTank(const Vehicle& v, bool on) {
+    if (!game::nativeOk(kTankDamage) || !game::nativeOk(kTankFires)) return false;
+    VEHICLE::SET_DISABLE_VEHICLE_PETROL_TANK_DAMAGE(v, on ? TRUE : FALSE);
+    VEHICLE::SET_DISABLE_VEHICLE_PETROL_TANK_FIRES(v, on ? TRUE : FALSE);
+    if (on) VEHICLE::SET_VEHICLE_PETROL_TANK_HEALTH(v, 1000.f);
+    util::log("mod shop: fuel tank protection %s", on ? "on" : "off");
+    return true;
+}
+
+void fitArmour(const char* what, std::initializer_list<std::pair<uint32_t, uint32_t>> parts) {
+    const Vehicle v = needCar();
+    if (!v.valid()) return;
+    beginBatch(i18n::tr(what));
+    for (const auto& [slot, item] : parts) {
+        util::log("mod shop: %s: slot %08X item %08X", what, slot, item);
+        fit(v, slot, item, true);
+    }
+    endBatch();
+}
+
 // ---- pages -----------------------------------------------------------------------------------------------------------
-int g_root = -1, g_groupPage = -1, g_slotPage = -1, g_moreParts = -1, g_everyPart = -1, g_wheels = -1;
+int g_root = -1, g_groupPage = -1, g_slotPage = -1, g_moreParts = -1, g_everyPart = -1, g_wheels = -1, g_armour = -1;
 int g_group = 0;
 bool g_everything = false;  // Show Every Slot: slots this car doesn't list too, and Every Part in the Game
 bool g_bulletproof = false;
@@ -841,6 +879,49 @@ void buildWheels(ui::Menu& m) {
         .exp();
 }
 
+void buildArmour(ui::Menu& m) {
+    if (!game::exists(game::vehicle())) {
+        m.info("Get in a vehicle", "Armour goes on the vehicle you're in.");
+        return;
+    }
+    m.action("Full Armour", "Bulletproof glass, tyre armour, the strongest body armour (it also covers the engine) and "
+             "a protected fuel tank, on this vehicle.", [] {
+        fitArmour("Full Armour", {{kSlotWindows, kBulletproofGlass}, {kSlotTyreArmour, kBulletproofTyres},
+                                  {kSlotBodyArmour, kBodyArmour[3]}});
+        const Vehicle v = game::vehicle();
+        if (game::exists(v)) protectTank(v, true);
+    }).exp();
+    m.action("Bulletproof Glass", "The windows part with the game's bulletproof glass.",
+             [] { fitArmour("Bulletproof Glass", {{kSlotWindows, kBulletproofGlass}}); }).exp();
+    // 0.14.5 (#262): Tyre Armour, not Bulletproof Tires, which is Wheels & Tires' switch (0.11.1): that one keeps the
+    // tyres of whatever you drive from bursting while it's on; this is a part that stays on this car (D-E-N-U's answer).
+    m.action("Tyre Armour", "The game's tyre armour part, kept on this vehicle (Back to Stock takes it off). For tyres that "
+             "can't burst on every vehicle you drive: Wheels & Tires > Bulletproof Tires.",
+             [] { fitArmour("Tyre Armour", {{kSlotTyreArmour, kBulletproofTyres}}); }).exp();
+    m.action("Body Armour", "The game's strongest body armour (part 4 of 5, damage factors 0 to 0.2). It also covers the chassis and the engine.",
+             [] { fitArmour("Body Armour", {{kSlotBodyArmour, kBodyArmour[3]}}); }).exp();
+    m.action("Protected Fuel Tank", "The fuel tank takes no damage and catches no fire (the game's own switches). "
+             "Holds while this vehicle exists: set it again after a load or for a new car.", [] {
+        const Vehicle v = needCar();
+        if (!v.valid()) return;
+        util::notify(protectTank(v, true) ? i18n::tr("Fuel tank protected").c_str() : i18n::tr("This game build doesn't have the fuel tank natives").c_str());
+    }).exp();
+    m.action("Remove Armour", "Takes the body armour and tyre armour off and the fuel tank protection away. Back to Stock (Mod "
+             "Shop) also puts the windows back.", [] {
+        fitArmour("Remove Armour", {{kSlotBodyArmour, 0}, {kSlotTyreArmour, 0}});
+        const Vehicle v = game::vehicle();
+        if (!game::exists(v)) return;
+        protectTank(v, false);
+        // 0.14.5 (#262, CodeRabbit's review): without ViceHook's part calls (a ViceHook older than 0.14.2's), an armour
+        // part the game added may read 00000000 in its slot, and fit() then takes "off" as done. Each armour part comes
+        // off by its item too: the remove native is a no-op for a part that isn't on the car.
+        if (!apiParts()) {
+            for (uint32_t part : kBodyArmour) nativeRemove(v, part);
+            nativeRemove(v, kBulletproofTyres);
+        }
+    }).exp();
+}
+
 void buildRoot(ui::Menu& m) {
     load();
     const Car& c = car(true);
@@ -859,7 +940,10 @@ void buildRoot(ui::Menu& m) {
         .action("Back to Stock", "Puts back every part Aerosine changed on this vehicle (the last six vehicles you changed).",
                 [] { backToStock(); })
         .action("Random Look", "A random part in every body, rim, tire, livery and light slot. Press again for "
-                "another; Back to Stock undoes it.", [] { randomLook(); });
+                "another; Back to Stock undoes it.", [] { randomLook(); })
+        .link("Vehicle Armour", g_armour, "The game's own bulletproof parts: glass, tyres and body armour (it also covers the "
+              "engine), on any vehicle.")
+        .markNew("0.14.5");  // D-E-N-U's #262 (#240): beside Random Look and Back to Stock, which also act on the whole car
     for (int g = 0; g < kGroupCount; ++g) {
         size_t n = 0;
         for (uint32_t s : c.slots) n += groupOf(s) == g ? 1 : 0;
@@ -1015,6 +1099,9 @@ int buildMenu() {
     g_moreParts = ui::create("Parts for This Vehicle", "vehicle_shop");
     g_everyPart = ui::create("Every Part in the Game", "vehicle_shop");
     g_wheels = ui::create("Wheels & Tires", "vehicle_wheels");
+    // 0.14.5 (#262): "Vehicle Armour", not "Armour", which other languages translate as the body armour a player wears
+    g_armour = ui::create("Vehicle Armour", "vehicle_shop");
+    ui::get(g_armour).rebuild = buildArmour;
     for (int id : {g_root, g_groupPage, g_slotPage, g_moreParts, g_everyPart}) ui::get(id).remember = false;
     ui::get(g_wheels).rememberAs = "vehicle_shop";
     ui::get(g_root).rebuild = buildRoot;

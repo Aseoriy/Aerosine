@@ -59,8 +59,9 @@ for o in range(0, len(b) - 4, 4):
     v = struct.unpack_from('<I', b, o)[0]
     if v in SLOT_BY_HASH and SLOT_BY_HASH[v] not in slots:
         slots.append(SLOT_BY_HASH[v])
+# 0.14.5 (D-E-N-U's #262, #240): the armour slots, which no kit lists, so their parts were numbers under Advanced
 for extra in ('engine', 'brakes', 'transmission', 'suspension', 'boost', 'tracker', 'paint1_colour', 'paint2_colour',
-              'paint3_colour', 'livery'):
+              'paint3_colour', 'livery', 'body_armour', 'tyre_armour'):
     if extra not in slots:
         slots.append(extra)
 
@@ -134,7 +135,7 @@ NAME = {  # what the menu calls a slot (the rest: its own name, tidied)
 }
 GROUPS = [  # (group, rule) in the order the Mod Shop lists them; the first that matches a slot takes it
     ('Performance', r'^(engine|brakes|transmission|suspension|boost|handling|weight|drive|induction|intakes|race_prep|'
-                    r'probuild_presets|power_mod_.*)$'),
+                    r'probuild_presets|power_mod_.*|body_armour|tyre_armour)$'),  # armour: 0.14.5 (#262), before tyre.*
     ('Wheels & Tires', r'^(wheels|wheel_.*|tyre.*|rims_.*|livery_wheel_rims|manufacturer_wheel_.*|brakediscs|calipers.*|'
                        r'caliper_.*|brake_presets|suspension_front|suspension_rear)$'),
     ('Paint & Wraps', r'^(paint\d_.*|manufacturer_paint.*|livery|livery_layer_2|manufacturer_trim_presets|manufacturer_mc_.*|'
@@ -417,6 +418,60 @@ if added:
     out.append('# kit\'s presets in turn.')
     out.extend(sorted(added))
 open(os.path.join(OUT, 'vehicles.txt'), 'w', encoding='utf-8', newline='\n').write('\n'.join(out) + '\n')
+
+# 0.14.5 (D-E-N-U's #262, #240): parts the handling table numbered as "Engine Tune N" that the game fits in another
+# slot (31 suspension, 4 engine, 3 brakes, the armour parts...), named by that slot, as vehicle_metadata.rpf's presets
+# put them; and the armour parts by what they are (body_armour has five, part 4 06F8B9A9 the strongest).
+BY_SLOT = {
+    0x06F8B9A9: "Body Armour 4",
+    0xF9951EE2: "Body Armour 3",
+    0x46564C08: "Body Armour 5",
+    0x075449EB: "Brakes (extra 1)",
+    0x0944B4CD: "Suspension (extra 1)",
+    0x13910C13: "Engine (extra 1)",
+    0x1890EC64: "Brakes (extra 2)",
+    0x194A586E: "Engine Upgrade Stage 3 (Emancipator Stallion)",
+    0x1AE61FFD: "Suspension (extra 2)",
+    0x1BF8DA35: "Suspension (extra 3)",
+    0x203B4013: "Suspension (extra 4)",
+    0x21D5A89C: "Engine (extra 2)",
+    0x2E337EAA: "Suspension (extra 5)",
+    0x31C205C7: "Suspension (extra 6)",
+    0x37106DBD: "Suspension (extra 7)",
+    0x390A5705: "Engine (extra 3)",
+    0x4BEF977B: "Suspension (extra 8)",
+    0x502A439B: "Suspension (extra 9)",
+    0x51EF8E13: "Suspension (extra 10)",
+    0x597180F7: "Suspension (extra 11)",
+    0x5A7A3490: "Suspension (extra 12)",
+    0x5AAC579B: "Suspension (extra 13)",
+    0x5C912476: "Suspension (extra 14)",
+    0x5D36DE10: "Suspension (extra 15)",
+    0x602D2A8E: "Suspension (extra 16)",
+    0x6A52D3B9: "Suspension (extra 17)",
+    0x6D067DAF: "Suspension (extra 18)",
+    0x756154F6: "Suspension (extra 19)",
+    0x814A5969: "Bulletproof Tyres",
+    0x87D10EB5: "Suspension (extra 20)",
+    0x96B2AC78: "Suspension (extra 21)",
+    0xA2250F50: "Engine Bay Layout (extra 1)",
+    0xA43DC78E: "Suspension (extra 22)",
+    0xB6A20F91: "Suspension (extra 23)",
+    0xB7E8DB30: "Suspension (extra 24)",
+    0xB8F23806: "Bulletproof Glass",
+    0xBCB963A5: "Suspension (extra 25)",
+    0xCDFB47AB: "Body Armour 1",
+    0xCF4C59E0: "Brakes (extra 3)",
+    0xD32F48AB: "Suspension (extra 26)",
+    0xDB37E224: "Body Armour 2",
+    0xDF853EA8: "Suspension (extra 27)",
+    0xE46BEB24: "Suspension (extra 28)",
+    0xEAB2BA57: "Engine (extra 4)",
+    0xED21C475: "Suspension (extra 29)",
+    0xF5A5D6A5: "Suspension (extra 30)",
+    0xF865130E: "Suspension (extra 31)",
+}
+parts.update(BY_SLOT)
 
 # ---- vehicle_parts.txt ---------------------------------------------------------------------------------------
 with open(os.path.join(OUT, 'vehicle_parts.txt'), 'w', encoding='utf-8', newline='\n') as f:
