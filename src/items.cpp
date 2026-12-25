@@ -4,7 +4,7 @@
 //
 // The list (items_catalog.inc, tools/re/gen_items.py) is the game's own item catalog: 1,627 items of the kinds a story
 // character keeps, in 15 categories, the STAKS cards by their subject and the hunting carcasses by animal, with the
-// catalog's names and descriptions in each language the game has. research/items/CATALOG.md has the audit.
+// catalog's names in each language the game has. research/items/CATALOG.md has the audit.
 //
 // Giving: the game's own purchase transaction with no price (wallet::addItems: ReSerendipity's #223, as Gamen0ut's #236
 // uses it; works in game, 15 Dec: STAKS cards and a business card), to Jason or Lucia, whose inventory is saved with the
@@ -244,16 +244,13 @@ void giveJob(uint32_t h, std::string nm) {
 
 // ---- rows -------------------------------------------------------------------------------------------------------------
 std::string rowDesc(const CatItem& it) {
-    std::string d = *it.desc ? i18n::nameHash("item_desc", it.hash, it.desc) : std::string();
     const int c = it.cat;
     const char* note = c == kCatStory ? "A mission item: outside its mission it may do nothing or confuse it (save "
                                         "first)."
                      : c == kCatHidden ? "In the game's files with no name of its own: it may do nothing."
                      : c == kCatHunting ? "A hunted animal, as hunting gives it (not checked in game)."
                                         : nullptr;
-    if (note) d += (d.empty() ? "" : " ") + i18n::tr(note);
-    if (d.empty()) d = i18n::tr("Into your inventory.");
-    return d + util::fmt(" (0x%08X)", it.hash);
+    return i18n::tr(note ? note : "Into your inventory.") + util::fmt(" (0x%08X)", it.hash);
 }
 void itemRow(ui::Menu& m, const CatItem& it) {
     const uint32_t h = it.hash;

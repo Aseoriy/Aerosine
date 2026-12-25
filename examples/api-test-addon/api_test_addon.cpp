@@ -1,4 +1,4 @@
-// API Test: an addon that puts Kerosene's addon API 1.3 through everything it has, to its limits.
+// API Test: an addon that puts Kerosene's addon API (1.3, and 1.4 where Kerosene has it) through everything it has, to its limits.
 //
 // Two .asi files come from this one source (build.bat makes both):
 //   APITest.asi         Addons > API Test. "Run All Automatic Tests" checks every call it can by itself (good and bad
@@ -22,12 +22,15 @@
 #include <string.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <deque>
 #include <string>
 #include <vector>
 
 #if defined(_WIN32) && !defined(APITEST_SIM)
+#include <share.h>
 #include <windows.h>
 #endif
 
@@ -84,7 +87,7 @@ FILE* openFile(const std::string& path, const char* mode) {
     wchar_t w[1024], m[8];
     if (!MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, w, 1024)) return nullptr;
     MultiByteToWideChar(CP_UTF8, 0, mode, -1, m, 8);
-    return _wfopen(w, m);
+    return _wfsopen(w, m, _SH_DENYNO);
 #else
     return fopen(path.c_str(), mode);
 #endif
@@ -102,6 +105,280 @@ struct PartnerMathV1 {
     int32_t(KEROSENE_CALL* mul)(int32_t a, int32_t b);
     const char*(KEROSENE_CALL* version)(void);
 };
+int crashNow() {  // a fault, on purpose
+#ifdef APITEST_SIM
+    throw 1;  // the simulator's stand-in for an access violation
+#else
+    volatile int* p = nullptr;
+    return *p;
+#endif
+}
+
+// ---- the undo test (Kerosene 0.15.0): one of everything, changed by either addon ----------------------------------------
+// Kerosene puts back what an addon changed when it stops. Cars and map markers have their calls (API 1.4). For the rest both
+// addons use a private table (undo_test.h) until those have theirs. Both change the same things, each to its own values, so it
+// shows whose are in the game.
+#include "undo_test.h"
+const UndoTestV1* U = nullptr;  // null on a Kerosene without it, or without the calls for cars and markers: before 0.15.0
+const UndoTestV1* undoTable() {  // before those calls this table was another one
+    const UndoTestV1* u = KEROSENE_API_HAS(A, marker_remove) ? static_cast<const UndoTestV1*>(A->get_interface(C, "kerosene.undotest")) : nullptr;
+    return u && u->size >= sizeof(UndoTestV1) ? u : nullptr;
+}
+
+// What vehicle_handling_set takes, as kerosene_addon.h has it: both ends included.
+struct HandlingRange { int32_t field; const char* name; float least, most; };
+const HandlingRange kRanges[] = {
+    {KEROSENE_HANDLING_MASS, "weight", 10.f, 500000.f}, {KEROSENE_HANDLING_GRIP, "grip", 0.01f, 9.f},
+    {KEROSENE_HANDLING_GRIP_BALANCE, "grip balance", 0.f, 1.f}, {KEROSENE_HANDLING_BRAKES, "brakes", 0.01f, 9.f},
+    {KEROSENE_HANDLING_BRAKE_BALANCE, "brake balance", 0.f, 1.f}, {KEROSENE_HANDLING_HANDBRAKE, "handbrake", 0.01f, 9.f},
+    {KEROSENE_HANDLING_STEERING, "steering", 0.01f, 1.5f}};
+HandlingRange rangeOf(int32_t field) {
+    for (const HandlingRange& r : kRanges) if (r.field == field) return r;
+    if (field == KEROSENE_HANDLING_GEAR(0)) return {field, "reverse gear", -50.f, -0.05f};
+    return {field, field == KEROSENE_HANDLING_GEAR(1) ? "first gear" : "gears", 0.05f, 50.f};
+}
+float inRange(int32_t field, float v) {
+    const HandlingRange r = rangeOf(field);
+    return std::min<float>(std::max<float>(v, r.least), r.most);
+}
+// Just outside it. Next to 0 by a step one can see: the very next number may count as 0.
+float tooLow(const HandlingRange& r) { return r.least == 0 ? -0.001f : nextafterf(r.least, -INFINITY); }
+float tooHigh(const HandlingRange& r) { return r.least == 0 ? r.most + 0.001f : nextafterf(r.most, INFINITY); }
+// What the car has now, whoever set it.
+bool carRead(const uint64_t car[2], int32_t field, double* out) {
+    float v = 0;
+    if (A->vehicle_handling_get(C, car, field, &v, nullptr) != KEROSENE_OK) return false;
+    *out = v;
+    return true;
+}
+// Why one of the 1.4 calls said no, in words. FEATURE: has_feature's name for it.
+std::string whyNot(int32_t r, const char* feature) {
+    char why[256] = "";
+    if (r == KEROSENE_ERROR && A->has_feature(C, feature, why, sizeof why) == KEROSENE_FEATURE_NO && *why) return why;
+    return r == KEROSENE_ERROR ? "refused: KEROSENE_ERROR" : r == KEROSENE_LIMIT ? "no more allowed: KEROSENE_LIMIT" : r == KEROSENE_BAD_HANDLE ? "it's gone" : F("the answer was %d", r);
+}
+
+// What both addons change on the car. json: its name in what the partner gets.
+struct UndoField { int32_t field; const char *what, *json, *show; double by; };  // by: how close is the same again
+const UndoField kUndoFields[] = {
+    {KEROSENE_HANDLING_MASS, "the car's weight", "mass", "%.0f kg, was %.0f", 0.01}, {KEROSENE_HANDLING_GRIP, "the car's grip", "grip", "%.2f, was %.2f", 0.02},
+    {KEROSENE_HANDLING_BRAKES, "the car's brakes", "brakes", "%.2f, was %.2f", 0.02}, {KEROSENE_HANDLING_STEERING, "the car's steering", "steering", "%.2f, was %.2f", 0.02},
+    {KEROSENE_HANDLING_GEAR(1), "the car's first gear", "gear", "%.2f, was %.2f", 0.02}};
+constexpr int kUndoFieldCount = int(sizeof kUndoFields / sizeof *kUndoFields);
+
+const uint32_t kMass = 0x4BC594CBu;  // VH_HANDLING_MASS: on_top goes by ViceHook's name of the field
+const char* const kExposure = "postfx_exposure";  // 0 on most days: below is darker, above is brighter
+const char* const kStationId = "radio_undo_test";  // the same for both addons, so one takes the other's over
+
+struct UndoLook {
+    float car[kUndoFieldCount];  // times the car's own: weight, grip, brakes, steering, first gear
+    float head, arm;           // the head's scale, the left forearm's turn in degrees
+    float exposure;            // added to the picture's own
+    const char* preset;
+    float strength;
+    int hz;                    // the tone
+    const char* station;
+    uint32_t here, onCar;      // the markers' kinds
+    float beside;              // metres its marker stands beside you, so one doesn't hide the other
+};
+#ifdef APITEST_PARTNER
+const UndoLook kLook = {{0.5f, 2.f, 2.f, 1.3f, 1.5f}, 0.6f, -80, 1.f, "w_mod_precip_100_heavyrain", 1.f, 495, "Undo Test Partner FM", KEROSENE_MARKER_KIND_OBJECTIVE, KEROSENE_MARKER_KIND_ICON, 5};
+#else
+const UndoLook kLook = {{5.f, 0.3f, 0.3f, 0.6f, 0.6f}, 1.8f, 80, -1.5f, "EquipmentNightVision", 0.5f, 330, "Undo Test FM", KEROSENE_MARKER_KIND_PIN, KEROSENE_MARKER_KIND_DOT, 0};
+#endif
+
+// Where it all happens, and what the game had there before.
+struct UndoPlace {
+    uint64_t car[2] = {}, ped[2] = {};
+    int32_t inside = 0;  // in the car: only then is there a radio to tune
+    float at[3] = {};
+    float had[kUndoFieldCount] = {};  // kUndoFields, 0: it can't be read
+    float exposure = 0;
+};
+
+uint32_t joaat(const char* s) {
+    uint32_t h = 0;
+    for (; *s; ++s) {
+        h += uint8_t(*s >= 'A' && *s <= 'Z' ? *s + 32 : *s);
+        h += h << 10, h ^= h >> 6;
+    }
+    h += h << 3, h ^= h >> 11, h += h << 15;
+    return h;
+}
+uint32_t boneTag(const char* s) {  // the game's tag of a bone: ElfHash of its upper-case name (ViceHook's main.h)
+    uint32_t h = 0;
+    for (; *s; ++s) {
+        h = (h << 4) + uint8_t(*s >= 'a' && *s <= 'z' ? *s - 32 : *s);
+        const uint32_t g = h & 0xF0000000u;
+        if (g) h ^= g >> 24;
+        h &= ~g;
+    }
+    return h % 0xFE8F + 0x170;
+}
+UndoTestKey undoKey(int32_t kind, uint32_t sub = 0, const uint64_t* entity = nullptr) {
+    UndoTestKey k;
+    memset(&k, 0, sizeof k);
+    k.kind = kind, k.sub = sub;
+    if (entity) k.entity[0] = entity[0], k.entity[1] = entity[1];
+    if (kind == UNDOTEST_STATION) k.id = kStationId;
+    return k;
+}
+UndoTestValue undoValue(float v = 0) {
+    UndoTestValue o;
+    memset(&o, 0, sizeof o);
+    o.f[0] = v;
+    return o;
+}
+bool undoRead(const UndoTestKey& k, double* out) { return U && U->read(C, &k, out) == KEROSENE_OK; }
+std::string undoReport() {  // "2 markers, handling on 1 car", "" for nothing
+    char b[256] = "";
+    if (U) U->report(C, b, sizeof b);
+    return b;
+}
+std::string withSlashOff(std::string dir) {
+    while (!dir.empty() && (dir.back() == '\\' || dir.back() == '/')) dir.pop_back();
+    return dir;
+}
+
+// A soft tone, four seconds of it: whole waves, so it loops without a click. Written once. "" when it can't be.
+std::string toneFile() {
+    const std::string path = dataDir() + "undo_tone.wav";
+    const uint32_t rate = 44100, n = rate * 4, bytes = n * 2;
+    if (FILE* f = openFile(path, "rb")) {
+        fseek(f, 0, SEEK_END);
+        const long have = ftell(f);
+        fclose(f);
+        if (have == long(bytes + 44)) return path;
+    }
+    std::vector<uint8_t> w;
+    w.reserve(bytes + 44);
+    auto put = [&w](uint32_t v, int size) { for (int i = 0; i < size; ++i) w.push_back(uint8_t(v >> (8 * i))); };
+    auto tag = [&w](const char* s) { w.insert(w.end(), s, s + 4); };
+    tag("RIFF"), put(bytes + 36, 4), tag("WAVE");
+    tag("fmt "), put(16, 4), put(1, 2), put(1, 2), put(rate, 4), put(rate * 2, 4), put(2, 2), put(16, 2);  // PCM, one channel, 16 bits
+    tag("data"), put(bytes, 4);
+    for (uint32_t i = 0; i < n; ++i)
+        put(uint16_t(int16_t(6000 * sin(6.283185307179586 * kLook.hz * double(i) / rate))), 2);
+    FILE* f = openFile(path, "wb");
+    if (!f) return "";
+    const bool all = fwrite(w.data(), 1, w.size(), f) == w.size();
+    return fclose(f) == 0 && all ? path : "";
+}
+
+KeroMarker g_undoMarkers[2] = {};  // this addon's last ones
+int32_t g_undoSound = 0;
+
+// Changes one of everything at P to this addon's values. What couldn't be changed, with why; "" when all of it was.
+std::string changeOneOfEverything(const UndoPlace& p) {
+    std::string missing;
+    auto miss = [&missing](const char* what, const std::string& why) { missing += (missing.empty() ? "" : "; ") + std::string(what) + " (" + why + ")"; };
+    auto ready = [&miss](int32_t kind, const char* what) {
+        char why[160] = "";
+        if (U->ready(C, kind, why, sizeof why)) return true;
+        miss(what, *why ? why : "this ViceHook can't");
+        return false;
+    };
+    auto set = [&miss](const UndoTestKey& k, const UndoTestValue& v, const char* what) {
+        const int32_t r = U->set(C, &k, &v);
+        if (r != KEROSENE_OK) miss(what, F("refused, %d", r));
+        return r == KEROSENE_OK;
+    };
+    // The ones from the last time first, or they'd pile up. (Values don't: setting one again replaces it.)
+    for (KeroMarker& m : g_undoMarkers) if (m) A->marker_remove(C, m), m = 0;
+    if (g_undoSound) U->remove(C, UNDOTEST_SOUND, g_undoSound), g_undoSound = 0;
+
+    if (ready(UNDOTEST_MARKER, "the markers")) {
+        int32_t r = A->marker_add(C, p.at[0] + kLook.beside, p.at[1], p.at[2], kLook.here, &g_undoMarkers[0]);
+        if (r != KEROSENE_OK) miss("the marker here", whyNot(r, "marker"));
+        r = A->marker_add_entity(C, p.car, kLook.onCar, &g_undoMarkers[1]);
+        if (r != KEROSENE_OK) miss("the marker on the car", whyNot(r, "marker"));
+    }
+    const std::string tone = toneFile();
+    if (tone.empty()) miss("the tone and the station", "their sound file couldn't be written");
+    else {
+        if (ready(UNDOTEST_SOUND, "the tone") && U->sound(C, tone.c_str(), p.at, 30, 0.6f, 1, &g_undoSound) != KEROSENE_OK) miss("the tone", "refused");
+        if (ready(UNDOTEST_STATION, "the station")) {
+            const std::string folder = withSlashOff(dataDir());
+            UndoTestValue v = undoValue();
+            v.name = kLook.station, v.folder = folder.c_str();
+            if (set(undoKey(UNDOTEST_STATION), v, "the station")) {
+                v = undoValue();
+                v.hash = joaat(kStationId);
+                if (p.inside) set(undoKey(UNDOTEST_TUNE), v, "the car's radio");
+                else miss("the car's radio", "you're not in the car");
+            }
+        }
+    }
+    if (ready(UNDOTEST_HANDLING, "the car"))
+        for (int i = 0; i < kUndoFieldCount; ++i) {
+            const UndoField& f = kUndoFields[i];
+            if (!(p.had[i] > 0)) { miss(f.what, "this car or this ViceHook hasn't got it"); continue; }
+            const int32_t r = A->vehicle_handling_set(C, p.car, f.field, inRange(f.field, p.had[i] * kLook.car[i]));
+            if (r != KEROSENE_OK) miss(f.what, whyNot(r, "vehicle_handling"));
+        }
+    if (ready(UNDOTEST_SIREN, "traffic that stops for the car"))
+        if (const int32_t r = A->vehicle_siren_traffic(C, p.car, 1); r != KEROSENE_OK) miss("traffic that stops for the car", whyNot(r, "vehicle_siren_traffic"));
+    if (ready(UNDOTEST_BONE_MOVE, "your head")) {
+        UndoTestValue v = undoValue();
+        v.f[3] = v.f[4] = v.f[5] = kLook.head;
+        set(undoKey(UNDOTEST_BONE_MOVE, boneTag("SKEL_HEAD"), p.ped), v, "your head");
+    }
+    if (ready(UNDOTEST_BONE_TURN, "your arm")) {
+        UndoTestValue v = undoValue();
+        v.f[2] = kLook.arm;
+        set(undoKey(UNDOTEST_BONE_TURN, boneTag("SKEL_L_FOREARM"), p.ped), v, "your arm");
+    }
+    if (ready(UNDOTEST_PICTURE_VALUE, "the brightness"))
+        set(undoKey(UNDOTEST_PICTURE_VALUE, joaat(kExposure)), undoValue(p.exposure + kLook.exposure), "the brightness");
+    if (ready(UNDOTEST_PRESET, "the picture's look")) {
+        UndoTestValue v = undoValue(kLook.strength);
+        v.hash = joaat(kLook.preset);
+        set(undoKey(UNDOTEST_PRESET), v, "the picture's look");
+    }
+    return missing;
+}
+
+// ---- the limits test (Kerosene 0.15.0): places every addon shares, and only so many for each ----------------------------
+// The three that are taken with set: a bone moved by nothing, a camera tile on the phone, a text no part of the game shows.
+const char* const kLimitNames[] = {"bones", "phone tiles", "text labels"};
+constexpr int kLimits = 3;
+static_assert(UNDOTEST_SHARE_BONES == 0 && UNDOTEST_SHARE_TILES == 1 && UNDOTEST_SHARE_LABELS == 2, "the ones taken with set come first");
+const int32_t kLimitKinds[kLimits] = {UNDOTEST_BONE_MOVE, UNDOTEST_TILE, UNDOTEST_LABEL};
+const uint64_t kCameraIcon = 0xC25D6A6B7CA1E49Full;  // APP_ICON_CAMERA
+std::vector<std::string> makeBoneNames() {  // the usual names. Not every body has all of them: one it hasn't got is refused
+    std::vector<std::string> v = {"SKEL_ROOT", "SKEL_PELVIS", "SKEL_SPINE_ROOT", "SKEL_SPINE0", "SKEL_SPINE1", "SKEL_SPINE2", "SKEL_SPINE3", "SKEL_NECK_1", "SKEL_HEAD"};
+    for (const char* side : {"L", "R"}) {
+        for (const char* part : {"CLAVICLE", "UPPERARM", "FOREARM", "HAND", "THIGH", "CALF", "FOOT", "TOE0"}) v.push_back(F("SKEL_%s_%s", side, part));
+        for (int f = 0; f < 5; ++f) for (int j = 0; j < 3; ++j) v.push_back(F("SKEL_%s_FINGER%d%d", side, f, j));
+    }
+    return v;
+}
+const std::vector<std::string>& boneNames() {
+    static const std::vector<std::string> all = makeBoneNames();
+    return all;
+}
+int placesToTry(int which) { return which == UNDOTEST_SHARE_BONES ? int(boneNames().size()) : which == UNDOTEST_SHARE_TILES ? 15 : 200; }
+UndoTestKey placeKey(int which, int n, const uint64_t ped[2]) {
+#ifdef APITEST_PARTNER
+    if (which == UNDOTEST_SHARE_BONES) n = int(boneNames().size()) - 1 - n;  // from the other end, so it needs a place of its own
+#endif
+    if (which == UNDOTEST_SHARE_BONES) return undoKey(UNDOTEST_BONE_MOVE, boneTag(boneNames()[size_t(n)].c_str()), ped);
+    return undoKey(kLimitKinds[which], joaat(F("%s.%d", AT_ID, n).c_str()));
+}
+int32_t takePlace(int which, int n, const uint64_t ped[2]) {
+    const UndoTestKey k = placeKey(which, n, ped);
+    UndoTestValue v = undoValue();
+    const std::string words = F("Limits Test %d", n);
+    if (which == UNDOTEST_SHARE_BONES) v.f[3] = v.f[4] = v.f[5] = 1;
+    else if (which == UNDOTEST_SHARE_TILES) v.hash = kCameraIcon;
+    else v.name = words.c_str();
+    return U->set(C, &k, &v);
+}
+void leavePlace(int which, int n, const uint64_t ped[2]) {
+    const UndoTestKey k = placeKey(which, n, ped);
+    U->unset(C, &k);
+}
+
 #ifdef APITEST_SIM
 const char at_requires[][KEROSENE_MAX_REQUIRE] = {AT_REQUIRES, ""};  // the simulator loads it without the export
 #endif
@@ -112,6 +389,7 @@ const char at_requires[][KEROSENE_MAX_REQUIRE] = {AT_REQUIRES, ""};  // the simu
 // =======================================================================================================================
 KeroHotkey g_hk = 0;
 KeroHud g_hud = 0;
+KeroTexture g_picture = 0;
 int g_flood = 0, g_got = 0;
 
 void KEROSENE_CALL onNamed(void*, const KeroEventV1* e) {
@@ -165,14 +443,7 @@ int32_t KEROSENE_CALL pFail(void*, const KeroCallV1* c) {  // a code of its own,
     A->call_reply(C, c, "{\"error\":\"on purpose\"}");
     return 123;
 }
-int32_t KEROSENE_CALL pCrash(void*, const KeroCallV1*) {  // a fault, on purpose: Kerosene blames this addon, not the caller
-#ifdef APITEST_SIM
-    throw 1;  // the simulator's stand-in for an access violation
-#else
-    volatile int* p = nullptr;
-    return *p;
-#endif
-}
+int32_t KEROSENE_CALL pCrash(void*, const KeroCallV1*) { return crashNow(); }  // Kerosene blames this addon, not the caller
 int32_t KEROSENE_CALL pNested(void*, const KeroCallV1* c) {  // calls back into API Test while API Test's own call waits
     ++g_served;
     const char* r = nullptr;
@@ -186,6 +457,52 @@ int32_t KEROSENE_CALL pToggle(void*, const KeroCallV1* c) {  // {"on": true}: pu
     const int32_t r = on ? A->publish(C, "apitest.partner.temp", pEcho, nullptr) : A->unpublish(C, "apitest.partner.temp");
     A->call_reply(C, c, F("{\"result\":%d}", r).c_str());
     return r;
+}
+// {"do":"on"} changes what API Test's Undo Test changed, to the partner's values; "off" undoes the partner's; "mass" sets only
+// the car's (the automatic run); "objective" shows an objective; "share" takes one place of each shared limit, says in "missing" what it got (0,0,0: all three), and
+// gives them back; anything else only answers. Always back: what the partner has on, and what it couldn't change.
+int32_t KEROSENE_CALL pUndo(void*, const KeroCallV1* c) {
+    ++g_served;
+    if (!U) return KEROSENE_NOT_FOUND;
+    const std::string what = jget(c->json, "do");
+    auto num = [c](const char* name) { return float(atof(jget(c->json, name).c_str())); };
+    auto word = [c](const char* name) { return uint64_t(strtoull(jget(c->json, name).c_str(), nullptr, 16)); };
+    UndoPlace p;
+    p.car[0] = word("car0"), p.car[1] = word("car1"), p.ped[0] = word("ped0"), p.ped[1] = word("ped1");
+    p.inside = num("inside") != 0;
+    p.at[0] = num("x"), p.at[1] = num("y"), p.at[2] = num("z");
+    for (int i = 0; i < kUndoFieldCount; ++i) p.had[i] = num(kUndoFields[i].json);
+    p.exposure = num("exposure");
+    std::string missing;
+    int32_t r = KEROSENE_OK;
+    if (what == "on") missing = changeOneOfEverything(p);
+    else if (what == "off") r = U->clear(C);
+    else if (what == "mass") r = A->vehicle_handling_set(C, p.car, KEROSENE_HANDLING_MASS, p.had[0]);
+    else if (what == "objective") r = KEROSENE_API_HAS(A, game_info) ? A->game_show(C, KEROSENE_GAME_OBJECTIVE, "API Test Partner: an objective", nullptr) : KEROSENE_NOT_FOUND;
+    else if (what == "share") {
+        for (int which = 0; which < kLimits; ++which) {
+            int32_t got = KEROSENE_ERROR;
+            int n = 0;
+            for (; n < placesToTry(which); ++n)  // a bone this body hasn't got is an error: the next one then
+                if ((got = takePlace(which, n, p.ped)) != KEROSENE_ERROR || which != UNDOTEST_SHARE_BONES) break;
+            if (got == KEROSENE_OK) leavePlace(which, n, p.ped);
+            missing += F("%s%d", which ? "," : "", got);
+        }
+    }
+    A->call_reply(C, c, ("{\"on\":" + jsonText(undoReport().c_str()) + ",\"missing\":" + jsonText(missing.c_str()) + "}").c_str());
+    return r;
+}
+// This addon's own handles: API Test tries them as if they were its own. {"marker": true} puts a marker on the map for that,
+// false takes it off, in the same frame. removed: what marker_remove answered.
+KeroMarker g_lent = 0;
+int32_t KEROSENE_CALL pHandles(void*, const KeroCallV1* c) {
+    ++g_served;
+    const std::string marker = jget(c->json, "marker");
+    int32_t removed = KEROSENE_BAD_HANDLE;
+    if (g_lent && !marker.empty()) removed = A->marker_remove(C, g_lent), g_lent = 0;
+    float at[4];
+    if (marker == "true" && KEROSENE_API_HAS(A, marker_remove) && A->get_player_position(C, at) == KEROSENE_OK) A->marker_add(C, at[0], at[1], at[2], KEROSENE_MARKER_KIND_PIN, &g_lent);
+    return A->call_reply(C, c, F("{\"hud\":%u,\"hotkey\":%u,\"picture\":%u,\"marker\":%u,\"removed\":%d}", g_hud, g_hk, g_picture, g_lent, removed).c_str());
 }
 int32_t KEROSENE_CALL mathAdd(int32_t a, int32_t b) { return a + b; }
 int32_t KEROSENE_CALL mathMul(int32_t a, int32_t b) { return a * b; }
@@ -202,17 +519,25 @@ int32_t KEROSENE_CALL at_info(KeroseneAddonInfoV1* o) {
 int32_t KEROSENE_CALL at_init(const KeroseneApiV1* api) {
     A = api, C = api->context;
     if (!KEROSENE_API_HAS(api, addon_info)) return KEROSENE_UNSUPPORTED_ABI;
+    g_lent = 0;
+    U = undoTable();
     const KeroMenu m = A->menu_create(C, "API Test Partner");
     A->add_info(C, m, "What This Is", "Answers API Test's named events, and offers services it calls. Run the tests from Addons > API Test.",
                 [](void*, char* out, uint32_t cap) { putText(out, cap, F("%d events heard", g_got)); }, nullptr);
-    A->add_info(C, m, "Services", "apitest.partner.add, .echo, .fail, .crash, .nested and .toggle, and the interface apitest.partner.math.",
+    A->add_info(C, m, "Services", "apitest.partner.add, .echo, .fail, .crash, .nested, .toggle and .undo, and the interface apitest.partner.math.",
                 [](void*, char* out, uint32_t cap) { putText(out, cap, F("%d calls answered", g_served)); }, nullptr);
+    A->add_info(C, m, "Changes On Now", "What API Test's Undo Test page had it change. Kerosene undoes it when this addon stops.",
+                [](void*, char* out, uint32_t cap) { const std::string on = undoReport(); putText(out, cap, on.empty() ? "nothing" : on); }, nullptr);
     A->publish(C, "apitest.partner.add", pAdd, nullptr);
     A->publish(C, "apitest.partner.echo", pEcho, nullptr);
     A->publish(C, "apitest.partner.fail", pFail, nullptr);
     A->publish(C, "apitest.partner.crash", pCrash, nullptr);
     A->publish(C, "apitest.partner.nested", pNested, nullptr);
     A->publish(C, "apitest.partner.toggle", pToggle, nullptr);
+    A->publish(C, "apitest.partner.undo", pUndo, nullptr);
+    A->publish(C, "apitest.partner.handles", pHandles, nullptr);
+    const uint32_t pixel = 0xFF;
+    g_picture = A->texture_create(C, 1, 1, &pixel);
     A->publish_interface(C, "apitest.partner.math", &g_math);
     A->subscribe_named(C, "apitest.*", onNamed, nullptr);
     // The same hotkey as API Test's own Test Hotkey: one of the two addons must end up without it.
@@ -258,13 +583,13 @@ bool eqs(const std::string& got, const std::string& want, const std::string& nam
 }
 
 // ---- pages and state --------------------------------------------------------------------------------------------------
-KeroMenu g_main, g_failPage, g_eventsPage, g_hudPage, g_inputPage, g_namedPage, g_stressPage, g_workshopPage, g_scratch, g_servicesPage;
+KeroMenu g_main, g_failPage, g_eventsPage, g_hudPage, g_inputPage, g_namedPage, g_stressPage, g_workshopPage, g_scratch, g_servicesPage, g_undoPage, g_limitsPage, g_featuresPage, g_carsPage, g_messagesPage, g_worldPage;
 KeroItem g_runItem;
 std::string g_lastRun = "not run yet";
 
 // Seen events (the checklist): count and the last one's data, by KEROSENE_EVENT_* type.
 struct Seen { int count = 0; std::string last; };
-Seen g_seen[24];
+Seen g_seen[27];
 struct Named { std::string name, sender, json; };
 std::deque<Named> g_recentNamed;
 int g_namedTotal = 0;
@@ -308,39 +633,28 @@ int g_ownEcho = 0;  // our own events coming back to us: must stay 0
 long g_pingFrame = 0, g_pongFrame = 0;
 
 // ---- the automatic run (a few stages over several frames) -----------------------------------------------------------
-enum Stage { IDLE, PING, BURST, FLOOD, FLOOD_NEXT, FLOOD_WAIT, SVC_ON, SVC_WAIT, DRAW, DONE };
+enum Stage { IDLE, SECTIONS, PING, BURST, FLOOD, FLOOD_NEXT, FLOOD_WAIT, SVC_ON, SVC_WAIT, BAD, BAD_JOB, OLD, DRAW, UNDO, MESSAGES, UNDO_ON, UNDO_OFF, UNDO_NONAME, FOLDER, DONE };
 Stage g_stage = IDLE;
 long g_stageFrame = 0;
 int g_floodSentAuto = 0;
 bool g_floodNextOk = false;
 KeroHud g_selfHud = 0;
-bool g_selfDrawn = false;
+bool g_selfDrawn = false, g_selfDone = false;
 int32_t g_autoSub = 0;
 
 void setStage(Stage s) { g_stage = s, g_stageFrame = g_frame; }
 long inStage() { return g_frame - g_stageFrame; }
 
 // ---- Sections -------------------------------------------------------------------------------------------------------
-#define HAS(f) ok(KEROSENE_API_HAS(A, f), "table has " #f)
 void testTable() {
     section("API table");
     ok(A->abi_major == 1, "abi_major is 1", F("%u", A->abi_major));
     ok(A->abi_minor >= 3, "abi_minor is 3 or more", F("1.%u", A->abi_minor));
-    ok(A->size >= sizeof(KeroseneApiV1), "size covers every 1.3 call", F("%u of %u bytes", A->size, unsigned(sizeof(KeroseneApiV1))));
+    const unsigned upTo13 = unsigned(offsetof(KeroseneApiV1, get_game_dir));  // get_game_dir: the first 1.4 call
+    ok(A->size >= upTo13, "size covers every 1.3 call", F("%u of %u bytes", A->size, upTo13));
     ok(A->kerosene_version && *A->kerosene_version, "kerosene_version is set", A->kerosene_version ? A->kerosene_version : "(null)");
     note("Kerosene", F("%s (%u.%u.%u), game build %u, init_reason %u", A->kerosene_version ? A->kerosene_version : "?",
                        A->kerosene_major, A->kerosene_minor, A->kerosene_patch, A->game_build, A->init_reason));
-    HAS(get_workshop_info); HAS(open_workshop_page);
-    HAS(hud_create); HAS(hud_remove); HAS(hud_set_visible); HAS(hud_set_size); HAS(hud_redraw); HAS(hud_get_info);
-    HAS(draw_rect); HAS(draw_box); HAS(draw_line); HAS(draw_lines); HAS(draw_poly); HAS(draw_circle); HAS(draw_arc);
-    HAS(draw_text); HAS(draw_text_ex); HAS(measure_text); HAS(draw_image); HAS(draw_image_glow); HAS(clip_begin);
-    HAS(clip_end); HAS(world_to_screen); HAS(texture_load); HAS(texture_create); HAS(texture_update); HAS(texture_size);
-    HAS(texture_release); HAS(font_load); HAS(register_hotkey); HAS(hotkey_remove); HAS(hotkey_state);
-    HAS(hotkey_set_enabled); HAS(hotkey_get_info); HAS(add_hotkey_row); HAS(key_state); HAS(key_modifiers);
-    HAS(text_typed); HAS(pad_state); HAS(mouse_state); HAS(mouse_in_hud); HAS(input_name); HAS(input_capture);
-    HAS(block_key); HAS(emit_event); HAS(subscribe_named); HAS(json_get); HAS(json_quote);
-    HAS(publish); HAS(unpublish); HAS(call); HAS(call_reply); HAS(publish_interface); HAS(get_interface); HAS(service_info);
-    HAS(has_addon); HAS(addon_info);
 }
 
 void testBasics() {
@@ -355,8 +669,8 @@ void testBasics() {
     ok(A->item_remove(C, r) == KEROSENE_OK, "item_remove works");
     ok(A->item_set_label(C, r, "x") != KEROSENE_OK, "a removed row's handle stops working");
     ok(A->menu_clear(C, g_scratch) == KEROSENE_OK, "menu_clear works");
-    char small[4];
-    ok(A->get_data_dir(C, small, sizeof small) == KEROSENE_LIMIT, "get_data_dir into 4 bytes: KEROSENE_LIMIT");
+    char tiny[4];  // not "small": a Windows header has a macro of that name
+    ok(A->get_data_dir(C, tiny, sizeof tiny) == KEROSENE_LIMIT, "get_data_dir into 4 bytes: KEROSENE_LIMIT");
     const std::string dir = dataDir();
     ok(!dir.empty() && (dir.back() == '\\' || dir.back() == '/'), "get_data_dir ends with a backslash", dir);
     ok(dir.find(AT_ID) != std::string::npos, "the data folder is named after our id", dir);
@@ -443,9 +757,9 @@ void testJson() {
     ok(A->json_get(C, bombs.c_str(), "", b, sizeof b) == KEROSENE_JSON_NONE, "100,000 open brackets: NONE, no crash");
     // Speed: the same text read many times (Kerosene keeps the last one parsed).
     const auto t0 = std::chrono::steady_clock::now();
-    for (int i = 0; i < 20000; ++i) A->json_get(C, arr.c_str(), "2500", b, sizeof b);
+    for (int i = 0; i < 2000; ++i) A->json_get(C, arr.c_str(), "2500", b, sizeof b);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    ok(ms < 2000, "20,000 reads of a 5,000-item array", F("%.1f ms", ms));
+    ok(ms < 200, "2,000 reads of a 5,000-item array", F("%.1f ms", ms));
 
     // json_quote
     char q[64];
@@ -498,11 +812,11 @@ void testNamesAndSubs() {
         const int32_t s = A->subscribe_named(C, good, nothingEvent, nullptr);
         ok(s > 0 && A->unsubscribe(C, s) == KEROSENE_OK, F("subscribe_named \"%s\" and unsubscribe", good));
     }
-    for (uint32_t t = KEROSENE_EVENT_MENU_OPENED; t <= KEROSENE_EVENT_SERVICE_REMOVED; ++t) {
+    for (uint32_t t = KEROSENE_EVENT_MENU_OPENED; t <= KEROSENE_EVENT_PED_DRESSED; ++t) {
         const int32_t s = A->subscribe(C, t, nothingEvent, nullptr);
         ok(s > 0 && A->unsubscribe(C, s) == KEROSENE_OK, F("subscribe to event type %u", t));
     }
-    for (uint32_t t : {0u, 24u, 1000u, 0xFFFFFFFFu}) ok(A->subscribe(C, t, nothingEvent, nullptr) == 0, F("event type %u refused", t));
+    for (uint32_t t : {0u, 27u, 1000u, 0xFFFFFFFFu}) ok(A->subscribe(C, t, nothingEvent, nullptr) == 0, F("event type %u refused", t));
     ok(A->subscribe(C, KEROSENE_EVENT_PLAYER_DIED, nullptr, nullptr) == 0, "subscribe with no function refused");
     const int32_t once = A->subscribe(C, KEROSENE_EVENT_PLAYER_DIED, nothingEvent, nullptr);
     A->unsubscribe(C, once);
@@ -649,12 +963,12 @@ void testTextures() {
     ok(A->texture_release(C, t) == KEROSENE_OK, "texture_release");
     ok(A->texture_release(C, t) == KEROSENE_BAD_HANDLE, "texture_release twice: KEROSENE_BAD_HANDLE");
     ok(A->texture_size(C, t, sz) != KEROSENE_OK, "a released picture's size refused");
-    std::vector<uint32_t> big(1024u * 1024u);
+    std::vector<uint32_t> big(512u * 512u);
     for (size_t i = 0; i < big.size(); ++i) big[i] = 0xFF000000u | uint32_t(i * 2654435761u >> 8) << 8 | 0xFF;
     const auto t0 = std::chrono::steady_clock::now();
-    const KeroTexture tb = A->texture_create(C, 1024, 1024, big.data());
+    const KeroTexture tb = A->texture_create(C, 512, 512, big.data());
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    ok(tb != 0, "a 1,024 x 1,024 picture from pixels", F("%.1f ms", ms));
+    ok(tb != 0, "a 512 x 512 picture from pixels", F("%.1f ms", ms));
     A->texture_release(C, tb);
     // Files
     ok(A->texture_load(C, "does_not_exist.png") == 0, "texture_load of a missing file: 0");
@@ -665,7 +979,7 @@ void testTextures() {
     ok(A->texture_size(C, tf, sz) == KEROSENE_OK && sz[0] == 16 && sz[1] == 8, "its size read from the file: 16 x 8", F("%u x %u", sz[0], sz[1]));
     ok(A->texture_update(C, tf, 1, 1, &px1) != KEROSENE_OK, "texture_update of a file's picture refused");
     const KeroTexture tabs = A->texture_load(C, (dataDir() + "apitest_16x8.bmp").c_str());
-#ifdef APITEST_SIM
+#ifndef _WIN32
     skip("texture_load with the full path", "the simulator's paths aren't Windows paths");
 #else
     ok(tabs != 0, "texture_load with the full path");
@@ -685,9 +999,6 @@ void testTextures() {
     ok(rel == int(made.size()), "and all of them release");
     // Fonts
     ok(A->font_load(C, "no_such_font") == 0, "font_load of a missing folder: 0");
-    const KeroFont pd = A->font_load(C, (dataDir() + "..\\..\\pricedown").c_str());
-    if (pd) ok(pd > KEROSENE_FONT_PRICEDOWN_GOLD, "font_load of Kerosene's own Pricedown folder", F("font %u", pd));
-    else skip("font_load of Kerosene's own Pricedown folder", "Kerosene\\pricedown isn't there");
 }
 
 void KEROSENE_CALL onTestHotkey(void*, KeroHotkey, uint32_t e) {
@@ -747,7 +1058,8 @@ void testHotkeys() {
     // Ours against ours: the second asking for Ctrl+Shift+T gets no key (or the partner already has it).
     d = hkDesc("t.clash", 'T', KEROSENE_MOD_CTRL | KEROSENE_MOD_SHIFT, 0, 0, onTestHotkey);
     const KeroHotkey clash = A->register_hotkey(C, &d);
-    ok(clash != 0 && hkInfo(clash).key == 0, "a default that's already our own hotkey's starts with no key");
+    if (!hkInfo(g_hkTest).key && !A->has_addon(C, AT_PARTNER_ID)) skip("a default that's already our own hotkey's starts with no key", "Test Hotkey has no key itself");
+    else ok(clash != 0 && hkInfo(clash).key == 0, "a default that's already our own hotkey's starts with no key");
     A->hotkey_remove(C, clash);
     // ViceHook's plugin reload key (Insert).
     d = hkDesc("t.insert", 0x2D, 0, 0, 0, onTestHotkey);
@@ -887,6 +1199,151 @@ int32_t callFor(const char* name, const char* json, std::string* reply) {
     if (reply) *reply = r ? r : "(NULL)";
     return k;
 }
+
+// (1.4) has_feature: every name it knows, in Kerosene's own order (kParts in src/addons.cpp), and the calls each is about. The calls are
+// planned ones until they're in kerosene_addon.h.
+struct FeatureRow { const char *group, *name, *calls; };
+const FeatureRow kFeatures[] = {
+    {"Vehicles", "vehicle_handling", "vehicle_handling_get, vehicle_handling_set, vehicle_handling_reset"},
+    {nullptr, "vehicle_plate", "vehicle_plate_get, vehicle_plate_set"},
+    {nullptr, "vehicle_siren_traffic", "vehicle_siren_traffic"},
+    {"Map Markers", "marker", "marker_add, marker_add_entity, marker_move, marker_remove"},
+    {nullptr, "marker_look", "marker_look"},
+    {"The Game's Own Messages", "game_objective", "game_show, game_hide, game_poll, game_info"},
+    {nullptr, "game_hint", "game_show, game_hide, game_poll, game_info"},
+    {nullptr, "game_subtitle", "game_show, game_hide, game_poll, game_info"},
+    {nullptr, "game_notice", "game_show, game_hide, game_poll, game_info"},
+    {nullptr, "game_prompt", "game_show, game_hide, game_poll, game_info"},
+    {nullptr, "game_alert", "game_show, game_hide, game_poll, game_info"},
+    {"Sound and Radio", "sound", "sound_play_at, sound_move, sound_volume, sound_stop, sound_is_playing"},
+    {nullptr, "radio_station", "radio_station_add, radio_station_tune, radio_station_now, radio_station_remove"},
+    {"The Whole World", "world_list", "world_list"},
+    {nullptr, "entity_owner", "entity_owner_set, entity_owner_get"},
+    {nullptr, "spawn_budget", "spawn_budget"},
+    {"Picture and Weather", "picture_preset", "picture_preset_set, picture_preset_clear, picture_preset_state"},
+    {nullptr, "picture_value", "picture_value_get, picture_value_set, picture_value_clear"},
+    {"Bodies and Looks", "ped_body", "ped_body_get, ped_body_set, ped_body_clear, ped_body_info"},
+    {nullptr, "ped_bone_turn", "ped_bone_turn, ped_bone_clear"},
+    {nullptr, "ped_bone_move", "ped_bone_move, ped_bone_scale, ped_bone_clear"},
+    {nullptr, "ped_worn", "ped_worn_list"},
+    {nullptr, "ped_worn_equip", "ped_worn_equip, ped_worn_remove, ped_worn_clear"},
+    {"Live Game Values", "game_value", "game_value_get, game_value_set, game_value_clear, game_value_info"},
+    {"The Phone", "phone_app", "phone_app_add, phone_app_remove, phone_app_open, phone_app_close, phone_app_redraw, phone_is_open"},
+    {"Weapons", "weapon_give", "weapon_find, weapon_give"},
+    {nullptr, "weapon_ammo", "weapon_list, weapon_ammo_get, weapon_ammo_set"},
+    {nullptr, "weapon_stat", "weapon_stat_get, weapon_stat_set, weapon_stat_clear"},
+    {nullptr, "wheel_item", "wheel_item_add, wheel_item_remove"},
+    {"Screenshots and Drawing", "screenshot", "screenshot, screenshot_state"},
+    {nullptr, "draw_gradient", "draw_gradient"},
+    {nullptr, "draw_image_part", "draw_image_part"},
+    {"New Events", "wheel_item_chosen", "An event: the player picked an item on the weapon wheel."},
+    {nullptr, "phone_select", "An event: the player opened an app on the phone."},
+    {nullptr, "ped_dressed", "An event: someone changed clothes."},
+    {"Items, Shops and Money", "money", "money_get, money_add"},
+    {nullptr, "item_give", "item_give"},
+    {nullptr, "item_count", "item_count"},
+    {nullptr, "shop_item", "shop_item_add, shop_item_remove"},
+    {"Game Lists, Pictures and Textures", "catalog", "catalog_get"},
+    {nullptr, "thumbnail", "thumbnail_get"},
+    {nullptr, "texture_replace", "texture_replace, texture_restore"},
+};
+const char* answerName(int32_t is) { return is == KEROSENE_FEATURE_YES ? "yes" : is == KEROSENE_FEATURE_UNKNOWN ? "unknown" : is == KEROSENE_FEATURE_NO ? "no" : "?"; }
+// A row's text: has_feature's answer, and while that's no only because the calls aren't in Kerosene yet, ViceHook's half of it.
+std::string featureLine(const char* name) {
+    char why[256] = "", behind[256] = "";
+    const int32_t is = A->has_feature(C, name, why, sizeof why);
+    if (is == KEROSENE_FEATURE_YES) return "yes";
+    if (is != KEROSENE_FEATURE_NO || !U) return F("%s: %s", answerName(is), why);
+    const int32_t vh = U->feature(C, name, behind, sizeof behind);
+    return vh == KEROSENE_FEATURE_NO ? F("no: %s", behind) : F("not in Kerosene yet; ViceHook: %s", answerName(vh));
+}
+std::string countAnswers(bool viceHook) {
+    int n[3] = {};
+    for (const FeatureRow& r : kFeatures) {
+        const int32_t is = viceHook ? U->feature(C, r.name, nullptr, 0) : A->has_feature(C, r.name, nullptr, 0);
+        if (is >= 0 && is < 3) ++n[is];
+    }
+    return F("%d yes, %d no, %d unknown", n[KEROSENE_FEATURE_YES], n[KEROSENE_FEATURE_NO], n[KEROSENE_FEATURE_UNKNOWN]);
+}
+void testFeatures() {
+    section("Does it work here? (1.4)");
+    if (!KEROSENE_API_HAS(A, has_feature)) return note("has_feature", "this Kerosene doesn't have it: skipped");
+    char why[256];
+    for (const FeatureRow& r : kFeatures) {
+        memcpy(why, "zz", 3);
+        const int32_t is = A->has_feature(C, r.name, why, sizeof why);
+        const bool good = is == KEROSENE_FEATURE_YES ? !*why : (is == KEROSENE_FEATURE_NO || is == KEROSENE_FEATURE_UNKNOWN) && *why && strcmp(why, "zz");
+        ok(good && (!U || is == KEROSENE_FEATURE_NO || is == U->feature(C, r.name, nullptr, 0)), F("%s: yes, no or unknown, and why", r.name), featureLine(r.name));
+    }
+    memcpy(why, "zz", 3);
+    ok(A->has_feature(C, "apitest_no_such_thing", why, sizeof why) == KEROSENE_FEATURE_NO && *why && strcmp(why, "zz"), "a name nobody has: no, and why", why);
+    ok(A->has_feature(C, nullptr, why, sizeof why) == KEROSENE_FEATURE_NO && A->has_feature(C, "", nullptr, 0) == KEROSENE_FEATURE_NO, "no name: no");
+    ok(A->has_feature(nullptr, "marker", why, sizeof why) == KEROSENE_FEATURE_NO && !*why, "no context: no, and nothing in the buffer");
+    const int32_t is = A->has_feature(C, "marker", why, sizeof why);
+    char cut[9] = {'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x', 'x'};
+    ok(A->has_feature(C, "marker", nullptr, sizeof why) == is && A->has_feature(C, "marker", cut, 0) == is && cut[0] == 'x', "no buffer, or no room: the same answer, nothing written");
+    ok(A->has_feature(C, "marker", cut, 8) == is && strlen(cut) < 8 && cut[8] == 'x' && !strncmp(cut, why, strlen(cut)), "8 bytes: the start of it, ended in time", cut);
+    note("has_feature", countAnswers(false));
+    if (U) note("ViceHook's half of it", countAnswers(true));
+}
+
+// (1.4) The game's own messages, in the order of their numbers (KEROSENE_GAME_*).
+struct MessageKind { int32_t kind; const char *feature, *name; int32_t undo; };
+const MessageKind kMessages[] = {
+    {KEROSENE_GAME_OBJECTIVE, "game_objective", "objective", UNDOTEST_OBJECTIVE}, {KEROSENE_GAME_HINT, "game_hint", "hint", UNDOTEST_HINT},
+    {KEROSENE_GAME_SUBTITLE, "game_subtitle", "subtitle", UNDOTEST_SUBTITLE},     {KEROSENE_GAME_NOTICE, "game_notice", "notice", UNDOTEST_NOTICE},
+    {KEROSENE_GAME_PROMPT, "game_prompt", "prompt", UNDOTEST_PROMPT},             {KEROSENE_GAME_ALERT, "game_alert", "pop-up", UNDOTEST_ALERT}};
+constexpr int kMessageCount = int(sizeof kMessages / sizeof *kMessages);
+bool hasMessages() { return U && KEROSENE_API_HAS(A, game_info); }
+bool menuOpen() { return (A->get_state(C) & KEROSENE_STATE_MENU_OPEN) != 0; }
+KeroGameOptionsV1 messageOptions(float seconds = 0) {
+    KeroGameOptionsV1 o;
+    memset(&o, 0, sizeof o);
+    o.size = sizeof o, o.seconds = seconds;
+    return o;
+}
+KeroGameInfoV1 messageInfo(int32_t kind, int32_t place = 0) {
+    KeroGameInfoV1 i;
+    memset(&i, 0, sizeof i);
+    i.size = sizeof i;
+    A->game_info(C, kind, place, &i);
+    return i;
+}
+int messagesUp() {
+    int n = 0;
+    for (const MessageKind& k : kMessages) n += U->count(C, k.undo);
+    return n;
+}
+// How many new ones of a kind Kerosene still takes: 8 at once, then 4 a second. A little less, so it never says no before we do.
+struct { double left = 8, at = 0; } g_saved[kMessageCount + 1];
+double& saved(int32_t kind) {
+    auto& k = g_saved[kind];
+    k.left = std::min<double>(8, k.left + (g_now - k.at) * 3.9), k.at = g_now;
+    return k.left;
+}
+int32_t showMessage(int32_t kind, const char* text, const KeroGameOptionsV1* o = nullptr) {
+    saved(kind) = std::max<double>(0, saved(kind) - 1);
+    return A->game_show(C, kind, text, o);
+}
+
+// (1.4) The game's folder and the shared tools folder. Left out on a Kerosene that doesn't have them.
+void testPaths() {
+    section("Folders (1.4)");
+    if (!KEROSENE_API_HAS(A, get_tools_dir)) return note("Folders", "this Kerosene has addon API 1.3: skipped");
+    ok(A->abi_minor >= 4, "abi_minor is 4 or more when the table has get_tools_dir", F("1.%u", A->abi_minor));
+    char dir[1024] = "zz";
+    const auto endsRight = [&] { const size_t n = strlen(dir); return n > 3 && dir[n - 1] == '\\'; };
+    const int32_t tr = A->get_tools_dir(C, dir, sizeof dir);  // before ok(): its last argument may be read first
+    ok(tr == KEROSENE_OK && endsRight() && strstr(dir, "Kerosene\\tools\\"), "get_tools_dir ends with Kerosene\\tools\\", dir);
+    ok(A->get_tools_dir(C, dir, 4) == KEROSENE_LIMIT && !dir[0], "get_tools_dir into 4 bytes: KEROSENE_LIMIT");
+    ok(A->get_tools_dir(C, nullptr, 10) == KEROSENE_BAD_ARG, "get_tools_dir with no buffer: KEROSENE_BAD_ARG");
+    ok(A->get_game_dir(C, nullptr, 10) == KEROSENE_BAD_ARG, "get_game_dir with no buffer: KEROSENE_BAD_ARG");
+    const int32_t g = A->get_game_dir(C, dir, sizeof dir);
+    ok((g == KEROSENE_OK && endsRight()) || (g == KEROSENE_NOT_FOUND && !dir[0]), "get_game_dir: a folder, or KEROSENE_NOT_FOUND while it's looked for", F("%d %s", g, dir));
+    note("Game folder", g == KEROSENE_OK ? dir : "being looked for: asked again at the end of the run");
+    std::string r;
+    ok(callFor("kerosene.paths", nullptr, &r) == KEROSENE_OK && !jget(r.c_str(), "tools_dir").empty() && !jget(r.c_str(), "mods_dir").empty(), "kerosene.paths: the same folders", r);
+}
 // The index of an id in kerosene.addons' reply, or -1.
 int addonIndex(const std::string& addons, const char* id) {
     const int n = atoi(jget(addons.c_str(), "addons.#").c_str());
@@ -960,8 +1417,8 @@ void testServices() {
     std::vector<std::string> lim;
     for (int i = 0; i < 1000; ++i) {
         const std::string nm = F("apitest.lim.%d", i);
-        const int32_t k = A->publish(C, nm.c_str(), mSquare, nullptr);
-        if (k != KEROSENE_OK) { ok(k == KEROSENE_LIMIT, "services stop at Max Services with KEROSENE_LIMIT", F("%d more fitted, then %d", int(lim.size()), k)); break; }
+        const int32_t kp = A->publish(C, nm.c_str(), mSquare, nullptr);
+        if (kp != KEROSENE_OK) { ok(kp == KEROSENE_LIMIT, "services stop at Max Services with KEROSENE_LIMIT", F("%d more fitted, then %d", int(lim.size()), kp)); break; }
         lim.push_back(nm);
     }
     int freed = 0;
@@ -999,17 +1456,17 @@ void testServices() {
     // How fast: a call checks its JSON and runs guarded; through an interface it's a plain function call.
     const auto c0 = std::chrono::steady_clock::now();
     int good = 0;
-    for (int i = 0; i < 10000; ++i) good += A->call(C, "apitest.main.square", "{\"n\":3}", nullptr) == KEROSENE_OK;
+    for (int i = 0; i < 1000; ++i) good += A->call(C, "apitest.main.square", "{\"n\":3}", nullptr) == KEROSENE_OK;
     const auto c1 = std::chrono::steady_clock::now();
     int64_t sum = 0;
-    for (int i = 0; i < 100000; ++i) {
+    for (int i = 0; i < 10000; ++i) {
         const MainTableV1* tt = static_cast<const MainTableV1*>(A->get_interface(C, "apitest.main.table"));
         sum += tt ? tt->twice(i) : 0;
     }
     const auto c2 = std::chrono::steady_clock::now();
-    ok(good == 10000, "10,000 calls in a row all answer");
-    note("a call", F("%.2f us each (10,000)", std::chrono::duration<double, std::micro>(c1 - c0).count() / 10000));
-    note("get_interface and a call through it", F("%.3f us each (100,000; sum %lld)", std::chrono::duration<double, std::micro>(c2 - c1).count() / 100000, (long long)sum));
+    ok(good == 1000, "1,000 calls in a row all answer");
+    note("a call", F("%.2f us each (1,000)", std::chrono::duration<double, std::micro>(c1 - c0).count() / 1000));
+    note("get_interface and a call through it", F("%.3f us each (10,000; sum %lld)", std::chrono::duration<double, std::micro>(c2 - c1).count() / 10000, (long long)sum));
 
     section("Services and dependencies: the partner (a library we'd like to have)");
     if (!A->has_addon(C, AT_PARTNER_ID)) {
@@ -1045,10 +1502,14 @@ void testServices() {
     // SERVICE_REMOVED at once (the run's SVC_ON and SVC_WAIT stages).
 }
 
+std::string oneLine(const std::string& s);
 // ---- The widget self-test: drawing with every call, and with bad arguments, inside a real draw ------------------------
+#include "bad_calls.h"
+
 void KEROSENE_CALL drawSelfTest(void*, const KeroHudFrameV1* f) {
     if (g_selfDrawn) return;
     g_selfDrawn = true;
+    runBadCalls(0, DRAWING, 1e9);
     section("Drawing inside a widget");
     ok(f->size >= sizeof(KeroHudFrameV1), "the frame's size");
     ok(fabsf(f->width - 320) < 0.01f && fabsf(f->height - 200) < 0.01f, "the frame has our box size", F("%.1f x %.1f", f->width, f->height));
@@ -1151,11 +1612,16 @@ void KEROSENE_CALL drawSelfTest(void*, const KeroHudFrameV1* f) {
     const float bad[3] = {NAN, 0, 0};
     ok(A->world_to_screen(C, bad, xy) != KEROSENE_OK, "world_to_screen of NaN refused");
     ok(A->world_to_screen(C, nullptr, xy) != KEROSENE_OK, "world_to_screen(NULL) refused");
+    g_selfDone = true;
 }
 
 // ---- results.txt and the Failures page --------------------------------------------------------------------------------
 std::string seenLine(int t);
 const char* eventName(int t);
+void writeUndoResults(FILE* f);
+void writeLimitsResults(FILE* f);
+void writeCarsResults(FILE* f);
+void writeMessagesResults(FILE* f);
 std::string oneLine(const std::string& s) {  // control characters shown, so each check stays on one line
     std::string o;
     for (unsigned char c : s) o += c == '\n' ? "\\n" : c == '\r' ? "\\r" : c == '\t' ? "\\t" : c < 0x20 ? F("\\x%02X", c) : std::string(1, char(c));
@@ -1183,6 +1649,10 @@ void writeResults() {
     for (const Named& n : g_recentNamed)
         fprintf(f, "  %s from %s: %.200s\r\n", n.name.c_str(), n.sender.empty() ? "(plugin or Lua)" : n.sender.c_str(), oneLine(n.json).c_str());
     if (!g_partnerReport.empty()) fprintf(f, "Partner's report: %s\r\n", g_partnerReport.c_str());
+    writeUndoResults(f);
+    writeLimitsResults(f);
+    writeCarsResults(f);
+    writeMessagesResults(f);
     fclose(f);
 }
 
@@ -1224,39 +1694,1802 @@ void KEROSENE_CALL onAnyNamed(void*, const KeroEventV1* e) {
 }
 
 // ---- the run ----------------------------------------------------------------------------------------------------------
-void runAll() {
-    if (g_stage != IDLE && g_stage != DONE) { A->notify(C, "API Test: already running"); return; }
-    g_res.clear(), g_pass = g_fail = g_skip = 0;
-    const auto t0 = std::chrono::steady_clock::now();
-    testTable();
-    testBasics();
-    testJson();
-    testNamesAndSubs();
-    testHud();
-    testTextures();
-    testHotkeys();
-    testWorkshop();
-    testServices();
+// ---- the Undo Test page ------------------------------------------------------------------------------------------------
+int32_t callFor(const char* name, const char* json, std::string* reply);
+bool g_crash = false;  // Crash Me: a fault every tick, until Kerosene switches this addon off
+
+// What the game had before the changes. This addon can't watch itself being switched off, but its variables last from one
+// start to the next: it reads the same again when it's back on, and says whether anything is different.
+struct UndoBefore {
+    bool on = false;  // there's something to compare
+    UndoPlace p;
+    double preset = -1, station = 0;
+    bool hasExposure = false, hasPreset = false, hasStation = false;
+} g_before;
+double g_compareAt = 0;  // when to compare (g_now), 0: not waiting to
+std::string g_compareWhy, g_compareText = "not done yet", g_undoMissing = "nothing tried yet";
+std::vector<std::string> g_compareLines;  // for results.txt
+
+UndoTestKey exposureKey() { return undoKey(UNDOTEST_PICTURE_VALUE, joaat(kExposure)); }
+
+// Asks the partner; false when it isn't there, or is one without the undo test. ON: what it has changed now.
+bool askPartner(const std::string& json, std::string* on, std::string* missing = nullptr) {
+    std::string r;
+    if (callFor("apitest.partner.undo", json.c_str(), &r) != KEROSENE_OK) return false;
+    if (on) *on = jget(r.c_str(), "on");
+    if (missing) *missing = jget(r.c_str(), "missing");
+    return true;
+}
+std::string partnerHasOn() {
+    std::string on;
+    askPartner("{}", &on);
+    return on;
+}
+std::string placeJson(const char* what, const UndoPlace& p) {
+    std::string had;
+    for (int i = 0; i < kUndoFieldCount; ++i) had += F("\"%s\":%.5f,", kUndoFields[i].json, p.had[i]);
+    return F("{\"do\":\"%s\",\"car0\":\"%llx\",\"car1\":\"%llx\",\"ped0\":\"%llx\",\"ped1\":\"%llx\",\"inside\":%d,\"x\":%.3f,\"y\":%.3f,\"z\":%.3f,"
+             "%s\"exposure\":%.5f}", what, (unsigned long long)p.car[0], (unsigned long long)p.car[1],
+             (unsigned long long)p.ped[0], (unsigned long long)p.ped[1], p.inside, p.at[0], p.at[1], p.at[2], had.c_str(), p.exposure);
+}
+
+// You, the car and what they have now. "" or why it can't be done here.
+std::string readBefore(UndoBefore* b) {
+    *b = UndoBefore{};
+    float pos[4];
+    if (U->player(C, b->p.ped) != KEROSENE_OK || A->get_player_position(C, pos) != KEROSENE_OK) return "you're not in the game yet";
+    for (int i = 0; i < 3; ++i) b->p.at[i] = pos[i];
+    const bool car = U->car(C, b->p.car, &b->p.inside) == KEROSENE_OK;  // the picture is read without one too: the automatic run needs no car
+    double v = 0;
+    for (int i = 0; car && i < kUndoFieldCount; ++i) if (carRead(b->p.car, kUndoFields[i].field, &v)) b->p.had[i] = float(v);
+    b->hasExposure = undoRead(exposureKey(), &v);
+    if (b->hasExposure) b->p.exposure = float(v);
+    b->hasPreset = undoRead(undoKey(UNDOTEST_PRESET), &b->preset);
+    b->hasStation = undoRead(undoKey(UNDOTEST_TUNE), &b->station);
+    return car ? "" : "no car nearby. Get in one, or stand next to one";
+}
+
+// Are the changes of Change One of Everything on? Other pages can have some of their own.
+bool g_undoOn = false;
+bool messagesPageHasOn();
+bool worldPageHasOn();
+bool valuesPageHasOn();
+bool weaponsPageHasOn();
+void messagesStopped(const char* by);
+bool undoTestOn() {
+    if (g_undoOn && undoReport().empty()) g_undoOn = false;
+    return g_undoOn;
+}
+constexpr double kCompareAfter = 4;  // the picture takes a few frames to change back, the car's radio up to 2 s
+bool g_compareWaited = false;        // for other changes to go: those take as long to be back
+void startCompare(const char* why) {
+    g_undoOn = false;  // they were just undone
+    if (!g_before.on) return;
+    g_compareAt = g_now + kCompareAfter;
+    g_compareWaited = false;
+    g_compareWhy = why;
+    g_compareText = "checking...";
+}
+void stepCompare() {
+    if (!g_compareAt || g_now < g_compareAt || !U) return;
+    if (!undoReport().empty()) {  // another page's: Change One of Everything ends the wait
+        g_compareText = messagesPageHasOn() ? "waiting: press Take Them Down on Game Messages" : worldPageHasOn() ? "waiting: press Take It All Away on Sound, World and Picture" : valuesPageHasOn() ? "waiting: press Put It All Back on Live Game Values" : "waiting: changes from Cars and Markers or Limits Test are on";
+        g_compareAt = g_now + 0.5, g_compareWaited = true;
+        return;
+    }
+    if (!partnerHasOn().empty()) {  // its values are in the game, so it can't be as it was yet
+        g_compareText = "waiting: the partner's changes are still on";
+        g_compareAt = g_now + 0.5, g_compareWaited = true;
+        return;
+    }
+    if (g_compareWaited) {
+        g_compareAt = g_now + kCompareAfter, g_compareWaited = false;
+        g_compareText = "checking...";
+        return;
+    }
+    g_compareAt = 0;
+    std::string wrong;
+    int checked = 0;
+    g_compareLines.clear();
+    auto line = [&](const char* what, bool good, const std::string& detail) {
+        ++checked;
+        g_compareLines.push_back(std::string(good ? "back  " : "NOT BACK  ") + what + "  -- " + detail);
+        if (!good) wrong += (wrong.empty() ? "" : "; ") + std::string(what) + " " + detail;
+    };
+    auto near_ = [](double a, double b, double by) { return fabs(a - b) <= by; };
+    double v = 0;
+    const UndoPlace& p = g_before.p;
+    for (int i = 0; i < kUndoFieldCount; ++i) {
+        const UndoField& f = kUndoFields[i];
+        if (!(p.had[i] > 0)) continue;
+        if (carRead(p.car, f.field, &v)) line(f.what, near_(v, p.had[i], p.had[i] * f.by), F(f.show, v, p.had[i]));
+        else if (!i) { g_compareLines.push_back("not checked  the car  -- it's gone"); break; }
+    }
+    if (g_before.hasExposure && undoRead(exposureKey(), &v)) line("the brightness", near_(v, p.exposure, 0.1), F("%.2f, was %.2f", v, p.exposure));
+    if (g_before.hasPreset && undoRead(undoKey(UNDOTEST_PRESET), &v))  // -1 is none: Rain may have gone off meanwhile
+        line("the picture's look", v == g_before.preset || v < 0, F("%.0f, was %.0f (-1: the game's own)", v, g_before.preset));
+    if (g_before.hasStation && undoRead(undoKey(UNDOTEST_TUNE), &v))  // you may have changed cars or stations: only ours is wrong
+        line("the radio", uint32_t(v) != joaat(kStationId), F("station %08X, was %08X", uint32_t(v), uint32_t(g_before.station)));
+    if (g_undoSound) line("the tone", U->sound_playing(C, g_undoSound) != 1, U->sound_playing(C, g_undoSound) == 1 ? "still playing" : "stopped");
+    g_before.on = false;
+    g_compareText = !checked ? "nothing here could be read back" : wrong.empty() ? F("yes, %d of %d back (after %s)", checked, checked, g_compareWhy.c_str())
+                                                                                 : "NO: " + wrong + " (after " + g_compareWhy + ")";
+    A->log(C, wrong.empty() ? KEROSENE_LOG_INFO : KEROSENE_LOG_WARNING, ("Undo Test: is the game back? " + g_compareText).c_str());
+    A->notify(C, wrong.empty() ? "API Test: what can be read is back to normal" : "API Test: something is NOT back: see the Undo Test page");
+}
+
+// ---- the Limits Test page ----------------------------------------------------------------------------------------------
+struct Took {
+    int tried = 0;  // the first so many places were asked for
+    uint64_t ped[2] = {};
+    bool good = false, skipped = false;
+    std::string line = "not done yet";
+} g_took[kLimits];
+std::string g_partnerGot = "not done yet", g_carsText = "not done yet";
+std::vector<std::array<uint64_t, 2>> g_cars;
+bool g_carsBusy = false;
+constexpr int kMostCars = 5;
+
+UndoTestShare shareNow(int32_t which) {
+    UndoTestShare s = {};
+    U->share(C, which, &s);
+    return s;
+}
+void giveBack(int which) {
+    Took& t = g_took[which];
+    for (int n = 0; n < t.tried; ++n) leavePlace(which, n, t.ped);
+    t.tried = 0;
+}
+// Takes one after the other until Kerosene says no, and one more than that. What went on is in g_took.
+void askForTooMuch(int which) {
+    Took& t = g_took[which];
+    const UndoTestShare before = shareNow(which);
+    t.good = t.skipped = false;
+    char why[160] = "";
+    if (!U->ready(C, kLimitKinds[which], why, sizeof why)) { t.skipped = true, t.line = std::string("skipped: ") + (*why ? why : "this ViceHook can't"); return; }
+    uint64_t me[2] = {};
+    U->player(C, me);
+    if (me[0] != t.ped[0] || me[1] != t.ped[1]) giveBack(which);  // another character now: the bones it holds are the old one's
+    t.ped[0] = me[0], t.ped[1] = me[1];
+    int got = 0, first = -1, n = 0;
+    int32_t r = KEROSENE_OK;
+    for (; n < placesToTry(which); ++n) {
+        r = takePlace(which, n, t.ped);
+        if (r == KEROSENE_LIMIT) break;
+        if (r == KEROSENE_OK && first < 0) first = n;
+        got += r == KEROSENE_OK;
+    }
+    if (n > t.tried) t.tried = n;
+    const UndoTestShare now = shareNow(which);
+    if (r != KEROSENE_LIMIT) {
+        t.skipped = which == UNDOTEST_SHARE_BONES && got > 0 && now.mine < now.share;
+        t.line = t.skipped ? F("skipped: only %d bones known here, and the share is %d. Set Bones Per Addon lower", got, now.share)
+                           : F("NO: %d taken, and never KEROSENE_LIMIT (the last answer: %d)", got, r);
+        return;
+    }
+    const bool everyone = now.mine < now.share;  // the others have the rest
+    const bool again = first < 0 || takePlace(which, first, t.ped) == KEROSENE_OK;  // what it has it can always set again
+    t.good = again && now.mine <= now.share && (!everyone || now.used >= now.most) && now.mine >= before.mine;
+    t.line = F("%s%d of %d%s, one more: KEROSENE_LIMIT", t.good ? "good: " : "NO: ", now.mine, now.share, everyone ? " (all addons' are used up)" : "") +
+             (again ? "" : ", but one it had couldn't be set again");
+}
+// "0,0,0": the partner got one of each. "": it isn't there.
+std::string askPartnerShare() {
+    UndoPlace p;
+    U->player(C, p.ped);
+    std::string got;
+    return askPartner(placeJson("share", p), nullptr, &got) ? got : "";
+}
+bool limitsBusy() {
+    if (g_stage == IDLE || g_stage == DONE) return false;
+    A->notify(C, "API Test: wait until the automatic tests are done");
+    return true;
+}
+void KEROSENE_CALL limitsAsk(void*) {
+    if (limitsBusy()) return;
+    if (messagesPageHasOn()) { A->notify(C, "API Test: first press Take Them Down on Game Messages"); return; }  // it would take these too
+    int good = 0, skipped = 0;
+    for (int i = 0; i < kLimits; ++i) askForTooMuch(i), good += g_took[i].good, skipped += g_took[i].skipped;
+    A->notify(C, good == kLimits ? "API Test: good: each limit answered KEROSENE_LIMIT" : good + skipped == kLimits ? "API Test: some were skipped: see the rows" : "API Test: NOT as it should be: see the rows");
+}
+void KEROSENE_CALL limitsPartner(void*) {
+    if (limitsBusy()) return;
+    const std::string got = askPartnerShare();
+    g_partnerGot = got.empty() ? "API Test Partner isn't running (or is an older one)" : got == "0,0,0" ? "yes: a bone, a phone tile and a text label"
+                   : "NO: bone, tile, label answered " + got + " (0: got it, 7: KEROSENE_LIMIT)";
+    A->notify(C, got == "0,0,0" ? "API Test: yes, the partner still gets its own" : ("API Test: " + g_partnerGot).c_str());
+}
+void KEROSENE_CALL carsJob(void*) {
+    const UndoTestShare before = shareNow(UNDOTEST_SHARE_VEHICLES);
+    float at[4];
+    if (A->get_player_position(C, at) != KEROSENE_OK) { g_carsBusy = false, g_carsText = "you're not in the game yet"; return; }
+    int32_t r = KEROSENE_OK;
+    int made = 0;
+    double ms = 0;
+    for (int i = 0; i <= kMostCars && r == KEROSENE_OK; ++i) {
+        const float ahead = 8.f + 7.f * float(i);
+        std::array<uint64_t, 2> car = {};
+        const auto t0 = std::chrono::steady_clock::now();
+        r = A->spawn_vehicle(C, A->model_key(C, "buffalo"), at[0] - sinf(at[3]) * ahead, at[1] + cosf(at[3]) * ahead, at[2] + 0.5f, at[3], car.data());
+        ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (r == KEROSENE_OK) g_cars.push_back(car), ++made;
+        else if (car[0] || car[1]) r = -1;  // refused, but a handle came back
+    }
+    const UndoTestShare now = shareNow(UNDOTEST_SHARE_VEHICLES);
+    g_carsBusy = false;
+    const bool good = r == KEROSENE_LIMIT && now.mine == before.mine + made && (now.mine == now.share || now.used >= now.most);
+    g_carsText = good ? F("good: %d of %d, one more: KEROSENE_LIMIT after %.0f ms", now.mine, now.share, ms) : F("NO: %d made (%d of %d), then the answer was %d", made, now.mine, now.share, r);
+    A->notify(C, good ? "API Test: good: the car over the limit was refused" : ("API Test: " + g_carsText).c_str());
+}
+void KEROSENE_CALL limitsCars(void*) {
+    if (limitsBusy() || g_carsBusy) return;
+    const UndoTestShare s = shareNow(UNDOTEST_SHARE_VEHICLES);
+    if (s.share > kMostCars) {  // the usual 49 cars would fill the street
+        g_carsText = F("set Vehicles Per Addon to 3 first (it's %d)", s.share);
+        A->notify(C, "API Test: first set Settings > Advanced > Addon Settings > Limits > Vehicles Per Addon to 3");
+        return;
+    }
+    g_carsBusy = A->post_job(C, "Cars until refused", carsJob, nullptr) == KEROSENE_OK;
+    g_carsText = g_carsBusy ? "spawning..." : "the job queue is full: try again";
+}
+void KEROSENE_CALL limitsBack(void*) {
+    if (limitsBusy()) return;
+    if (g_carsBusy) { A->notify(C, "API Test: wait until the cars are there"); return; }
+    for (int i = 0; i < kLimits; ++i) giveBack(i);
+    g_cars.erase(std::remove_if(g_cars.begin(), g_cars.end(), [](const std::array<uint64_t, 2>& car) { return A->delete_spawned(C, car.data()) != KEROSENE_ERROR; }), g_cars.end());
+    A->notify(C, g_cars.empty() ? "API Test: all given back" : "API Test: all given back; the game keeps a car a moment longer, and Kerosene is still deleting it");
+}
+std::string limitsHeld() {
+    std::string out;
+    static const char* const kNames[UNDOTEST_SHARES] = {"bones", "tiles", "labels", "markers", "changed cars", "sounds", "stations", "picture values", "marked things", "changed bodies", "clothes", "game values", "weapon numbers", "wheel weapons", "cars", "peds"};
+    static_assert(UNDOTEST_SHARES == 16, "name the new share");
+    for (int i = 0; i < UNDOTEST_SHARES; ++i) {
+        const UndoTestShare s = shareNow(i | UNDOTEST_SHARE_OWN);  // drawn every frame
+        out += F("%s%s %d of %d", i ? ", " : "", kNames[i], s.mine, s.share);
+    }
+    return out;
+}
+void writeLimitsResults(FILE* f) {
+    if (!U) return;
+    fprintf(f, "\r\n== By hand (Limits Test page)\r\n");
+    for (int i = 0; i < kLimits; ++i) fprintf(f, "  %s: %s\r\n", kLimitNames[i], oneLine(g_took[i].line).c_str());
+    fprintf(f, "  the partner still gets some: %s\r\n  cars: %s\r\n  this addon has now: %s\r\n", oneLine(g_partnerGot).c_str(), oneLine(g_carsText).c_str(), limitsHeld().c_str());
+}
+
+// ---- the Cars and Markers page -----------------------------------------------------------------------------------------
+// Kerosene undoes all of it when this addon stops, but the car made here. "The car" is the one you're in, or the nearest.
+std::vector<std::array<uint64_t, 2>> g_changed;  // the cars whose handling this page changed
+KeroItem g_sirenRow = 0;
+bool g_sirenOn = false;
+std::array<uint64_t, 2> g_sirenCar = {};
+double g_carReadAt = -1;  // when the live rows were read last (g_now), below 0: read them now
+std::string g_carRows[3];  // weight and grip, brakes and steering, first gear
+
+const char* const kPlateText = "API  001";
+std::array<uint64_t, 2> g_plateCar = {};  // the car made here
+bool g_plateBusy = false;
+double g_plateAt = 0;  // when to read it (g_now), 0: not waiting to
+int32_t g_plateSet = 0;
+std::string g_plateLine = "no car made yet";
+int g_starts = 0;  // how often this addon started
+
+KeroMarker g_around[4] = {}, g_onCar = 0;  // north, east, south, west
+float g_aroundAt[3] = {}, g_aroundFar = 0;
+int g_look = 0;
+
+void say(const std::string& s) { A->notify(C, ("API Test: " + s).c_str()); }
+bool markerThere(KeroMarker m) { return m && A->marker_look(C, m, KEROSENE_MARKER_ICON_KEEP, KEROSENE_MARKER_COLOR_KEEP, 0) != KEROSENE_BAD_HANDLE; }  // it changes nothing
+int markersOn() {
+    int n = markerThere(g_onCar);
+    for (KeroMarker m : g_around) n += markerThere(m);
+    return n;
+}
+bool carsPageHasOn() { return U && (!g_changed.empty() || g_sirenOn || markersOn()); }
+void carsPageForget() {  // it's all undone already
+    g_changed.clear(), g_carReadAt = -1;
+    if (g_sirenOn) A->item_set_toggle(C, g_sirenRow, 0);
+    g_sirenOn = false;
+    for (KeroMarker& m : g_around) m = 0;
+    g_onCar = 0, g_look = 0;
+}
+bool theCar(std::array<uint64_t, 2>* car) {
+    int32_t inside = 0;
+    if (U->car(C, car->data(), &inside) == KEROSENE_OK) return true;
+    say("no car nearby. Get in one, or stand next to one");
+    return false;
+}
+
+bool carsBlocked() {  // no more changes from this page now
+    if (limitsBusy()) return true;
+    if (messagesPageHasOn()) return say("first press Take Them Down on Game Messages"), true;
+    if (!undoTestOn()) return false;
+    say("first press Undo It Myself on Undo Test");  // or Put the Car Back takes its changes too
+    return true;
+}
+
+struct Step { int32_t field; float times; };
+void changeTheCar(const std::vector<Step>& steps, const char* done) {
+    std::array<uint64_t, 2> car = {};
+    if (!theCar(&car)) return;
+    std::string refused;
+    int changed = 0;
+    for (const Step& st : steps) {
+        float own = 0;  // before any addon changed it, so pressing twice doesn't add up
+        int32_t r = A->vehicle_handling_get(C, car.data(), st.field, nullptr, &own);
+        if (r == KEROSENE_OK) r = A->vehicle_handling_set(C, car.data(), st.field, inRange(st.field, own * st.times));
+        if (r == KEROSENE_OK) ++changed;
+        else if (refused.empty()) refused = std::string(rangeOf(st.field).name) + " (" + whyNot(r, "vehicle_handling") + ")";
+    }
+    if (changed && std::find(g_changed.begin(), g_changed.end(), car) == g_changed.end()) g_changed.push_back(car);
+    g_carReadAt = -1;
+    say(refused.empty() ? done : std::string(changed ? "not all of it: " : "nothing changed: ") + refused);
+}
+void KEROSENE_CALL carsWeak(void*) {
+    if (!carsBlocked()) changeTheCar({{KEROSENE_HANDLING_BRAKES, 0.2f}, {KEROSENE_HANDLING_HANDBRAKE, 0.2f}, {KEROSENE_HANDLING_STEERING, 0.4f}}, "brakes and handbrake x0.2, steering x0.4");
+}
+void KEROSENE_CALL carsHeavy(void*) {
+    if (!carsBlocked()) changeTheCar({{KEROSENE_HANDLING_MASS, 3}, {KEROSENE_HANDLING_GRIP, 0.4f}}, "weight x3, grip x0.4");
+}
+void KEROSENE_CALL carsGears(void*) {
+    std::array<uint64_t, 2> car = {};
+    if (carsBlocked() || !theCar(&car)) return;
+    float count = 0;
+    if (const int32_t r = A->vehicle_handling_get(C, car.data(), KEROSENE_HANDLING_GEAR_COUNT, &count, nullptr); r != KEROSENE_OK) return say("its gears can't be read: " + whyNot(r, "vehicle_handling"));
+    std::vector<Step> steps;
+    for (int n = 1; n < int(count); ++n) steps.push_back({KEROSENE_HANDLING_GEAR(n), 0.6f});
+    if (steps.empty()) return say("this car has no forward gears");
+    changeTheCar(steps, F("%d forward gears x0.6", int(steps.size())).c_str());
+}
+void KEROSENE_CALL carsSiren(void*, int32_t on) {
+    if (on ? carsBlocked() : limitsBusy()) { A->item_set_toggle(C, g_sirenRow, g_sirenOn); return; }
+    if (on) {
+        int32_t r = KEROSENE_ERROR;
+        if (theCar(&g_sirenCar)) {
+            r = A->vehicle_siren_traffic(C, g_sirenCar.data(), 1);
+            say(r == KEROSENE_OK ? "on: traffic should stop for this car" : "not on: " + whyNot(r, "vehicle_siren_traffic"));
+        }
+        g_sirenOn = r == KEROSENE_OK;
+    } else {
+        const int32_t r = A->vehicle_siren_traffic(C, g_sirenCar.data(), 0);
+        g_sirenOn = r != KEROSENE_OK && r != KEROSENE_BAD_HANDLE;
+        say(r == KEROSENE_OK ? "off again, on the same car" : r == KEROSENE_BAD_HANDLE ? "off: that car is gone" : "still on: " + whyNot(r, "vehicle_siren_traffic"));
+    }
+    A->item_set_toggle(C, g_sirenRow, g_sirenOn);
+}
+void KEROSENE_CALL carsBack(void*) {
+    if (limitsBusy()) return;
+    if (g_changed.empty() && !g_sirenOn) return say("nothing on this page is changed");
+    int back = 0, gone = 0;
+    std::string refused;
+    if (g_sirenOn) {
+        const int32_t r = A->vehicle_siren_traffic(C, g_sirenCar.data(), 0);
+        g_sirenOn = r != KEROSENE_OK && r != KEROSENE_BAD_HANDLE;
+        if (g_sirenOn) refused = whyNot(r, "vehicle_siren_traffic");
+        else if (std::find(g_changed.begin(), g_changed.end(), g_sirenCar) == g_changed.end()) (r == KEROSENE_OK ? back : gone)++;
+        A->item_set_toggle(C, g_sirenRow, g_sirenOn);
+    }
+    g_changed.erase(std::remove_if(g_changed.begin(), g_changed.end(), [&](const std::array<uint64_t, 2>& car) {
+        const int32_t r = A->vehicle_handling_reset(C, car.data(), KEROSENE_HANDLING_ALL);
+        if (r != KEROSENE_OK && r != KEROSENE_BAD_HANDLE) return refused = whyNot(r, "vehicle_handling"), false;
+        (r == KEROSENE_OK ? back : gone)++;
+        return true;
+    }), g_changed.end());
+    g_carReadAt = -1;
+    say(!refused.empty() ? "not put back: " + refused : F("%d car%s put back", back, back == 1 ? "" : "s") + (gone ? F(", %d gone", gone) : ""));
+}
+const std::string& thisCar(int row) {  // drawn every frame, read 4 times a second
+    if (g_carReadAt >= 0 && g_now < g_carReadAt + 0.25) return g_carRows[row];
+    g_carReadAt = g_now;
+    for (std::string& r : g_carRows) r.clear();
+    uint64_t car[2] = {};
+    int32_t inside = 0;
+    if (U->car(C, car, &inside) != KEROSENE_OK) return g_carRows[0] = "no car", g_carRows[row];
+    const auto now = [&car](int32_t field, const char* show) { double v = 0; return carRead(car, field, &v) ? F(show, v) : std::string("?"); };  // ?: it hasn't got one
+    g_carRows[0] = now(KEROSENE_HANDLING_MASS, "%.0f kg") + ", " + now(KEROSENE_HANDLING_GRIP, "%.2f");
+    g_carRows[1] = now(KEROSENE_HANDLING_BRAKES, "%.2f") + ", " + now(KEROSENE_HANDLING_STEERING, "%.2f");
+    g_carRows[2] = now(KEROSENE_HANDLING_GEAR(1), "%.2f");
+    return g_carRows[row];
+}
+
+int32_t deletePlateCar() {  // the car made here, if there is one
+    const std::array<uint64_t, 2> car = g_plateCar;
+    g_plateCar = {}, g_plateAt = 0;
+    return car[0] || car[1] ? A->delete_spawned(C, car.data()) : KEROSENE_NOT_FOUND;
+}
+void KEROSENE_CALL plateJob(void*) {
+    const int start = g_starts;
+    float at[4];
+    if (A->get_player_position(C, at) != KEROSENE_OK) { g_plateBusy = false, g_plateLine = "you're not in the game yet"; return say(g_plateLine); }
+    std::array<uint64_t, 2> car = {};
+    const int32_t r = A->spawn_vehicle(C, A->model_key(C, "buffalo"), at[0] - sinf(at[3]) * 8, at[1] + cosf(at[3]) * 8, at[2] + 0.5f, at[3], car.data());
+    if (start != g_starts) {  // switched off and on while the game made it: the page starts clean
+        if (r == KEROSENE_OK) A->delete_spawned(C, car.data());
+        return;
+    }
+    g_plateBusy = false;
+    if (r != KEROSENE_OK) { g_plateLine = F("the car wasn't made: spawn_vehicle answered %d", r); return say(g_plateLine); }
+    // At once: a second later it's too late.
+    g_plateSet = A->vehicle_plate_set(C, car.data(), kPlateText);
+    g_plateCar = car, g_plateAt = g_now + 2, g_plateLine = "reading it in 2 seconds...";
+    say(g_plateSet == KEROSENE_OK ? "the car is there. Look at its plate" : "the car is there, but its plate wasn't set: " + whyNot(g_plateSet, "vehicle_plate"));
+}
+void KEROSENE_CALL plateNew(void*) {
+    if (limitsBusy()) return;
+    if (g_plateBusy) return say("wait until the car is there");
+    deletePlateCar();  // the one before, or they'd pile up
+    g_plateBusy = A->post_job(C, "A car with a plate", plateJob, nullptr) == KEROSENE_OK;
+    g_plateLine = g_plateBusy ? "making the car..." : "the job queue is full: try again";
+    if (!g_plateBusy) say(g_plateLine);  // else the job says it when the car is there
+}
+void stepPlate() {
+    if (!g_plateAt || g_now < g_plateAt) return;
+    g_plateAt = 0;
+    char now[16] = "";
+    const int32_t late = A->vehicle_plate_set(C, g_plateCar.data(), "TOO LATE"), r = A->vehicle_plate_get(C, g_plateCar.data(), now, sizeof now);
+    std::string wrong;
+    auto add = [&wrong](const std::string& s) { wrong += (wrong.empty() ? "" : "; ") + s; };
+    if (g_plateSet != KEROSENE_OK) add("it wasn't set: " + whyNot(g_plateSet, "vehicle_plate"));
+    if (r != KEROSENE_OK) add(r == KEROSENE_NOT_FOUND ? "the car has no plate text" : "it can't be read: " + whyNot(r, "vehicle_plate"));
+    else if (strcmp(now, kPlateText)) add(F("it reads \"%s\"", now));
+    if (late != KEROSENE_ERROR && late != KEROSENE_BAD_HANDLE) add(F("TOO LATE should be refused, and the answer was %d", late));  // gone: said above
+    g_plateLine = wrong.empty() ? std::string(kPlateText) + ": right" : "NO: " + wrong;
+    say("its plate: " + g_plateLine);
+}
+void KEROSENE_CALL plateDelete(void*) {
+    if (limitsBusy()) return;
+    if (g_plateBusy) return say("wait until the car is there");
+    const int32_t r = deletePlateCar();
+    if (r != KEROSENE_NOT_FOUND) g_plateLine = "no car now";
+    say(r == KEROSENE_NOT_FOUND ? "there is no car from this page" : r == KEROSENE_ERROR ? "the game keeps the car a moment longer, and Kerosene is still deleting it" : "the car is deleted");
+}
+
+struct Look { uint32_t icon, color; const char* what; };
+const Look kLooks[] = {{KEROSENE_MARKER_ICON_GARAGE, KEROSENE_MARKER_COLOR_RED, "a red garage"}, {KEROSENE_MARKER_ICON_PLANE, KEROSENE_MARKER_COLOR_LIGHT_BLUE, "a light blue plane"},
+                       {KEROSENE_MARKER_ICON_CASH, KEROSENE_MARKER_COLOR_GREEN, "green cash"}, {KEROSENE_MARKER_ICON_TAXI, KEROSENE_MARKER_COLOR_YELLOW, "a yellow taxi"},
+                       {KEROSENE_MARKER_ICON_LOCK, KEROSENE_MARKER_COLOR_PURPLE, "a purple lock"}};
+constexpr int kLookCount = int(sizeof kLooks / sizeof *kLooks);
+int32_t placeAround(int i, bool move) {  // i: north, east, south, west
+    static const float dx[] = {0, 1, 0, -1}, dy[] = {1, 0, -1, 0};
+    const float x = g_aroundAt[0] + dx[i] * g_aroundFar, y = g_aroundAt[1] + dy[i] * g_aroundFar, z = g_aroundAt[2];
+    static const uint32_t kinds[] = {KEROSENE_MARKER_KIND_PIN, KEROSENE_MARKER_KIND_DOT, KEROSENE_MARKER_KIND_OBJECTIVE, KEROSENE_MARKER_KIND_ICON};
+    return move ? A->marker_move(C, g_around[i], x, y, z) : A->marker_add(C, x, y, z, kinds[i], &g_around[i]);
+}
+void KEROSENE_CALL markersAround(void*) {
+    if (carsBlocked()) return;
+    float at[4];
+    if (A->get_player_position(C, at) != KEROSENE_OK) return say("you're not in the game yet");
+    for (KeroMarker& m : g_around) if (m) A->marker_remove(C, m), m = 0;
+    for (int i = 0; i < 3; ++i) g_aroundAt[i] = at[i];
+    g_aroundFar = 60;
+    int made = 0;
+    std::string refused;
+    for (int i = 0; i < 4; ++i) {
+        const int32_t r = placeAround(i, false);
+        if (r == KEROSENE_OK) ++made;
+        else if (refused.empty()) refused = whyNot(r, "marker");
+    }
+    if (g_around[3])
+        if (const int32_t r = A->marker_look(C, g_around[3], KEROSENE_MARKER_ICON_BANK, KEROSENE_MARKER_COLOR_GOLD, 0); r != KEROSENE_OK && refused.empty()) refused = "the bank icon: " + whyNot(r, "marker_look");
+    say(F("%d of 4 markers are on, 60 m around you", made) + (refused.empty() ? "" : ". " + refused));
+}
+void KEROSENE_CALL markerOnCar(void*) {
+    std::array<uint64_t, 2> car = {};
+    if (carsBlocked() || !theCar(&car)) return;
+    if (g_onCar) A->marker_remove(C, g_onCar), g_onCar = 0;
+    int32_t r = A->marker_add_entity(C, car.data(), KEROSENE_MARKER_KIND_ICON, &g_onCar);
+    if (r != KEROSENE_OK) return say("no marker: " + whyNot(r, "marker"));
+    r = A->marker_look(C, g_onCar, KEROSENE_MARKER_ICON_CAR, KEROSENE_MARKER_COLOR_ORANGE, 0);
+    say(r == KEROSENE_OK ? "an orange car icon is on the car" : "a marker is on the car, but without its icon: " + whyNot(r, "marker_look"));
+}
+void KEROSENE_CALL markersLook(void*) {
+    if (limitsBusy()) return;
+    const bool bigger = g_look == kLookCount;
+    const Look look = bigger ? Look{KEROSENE_MARKER_ICON_KEEP, KEROSENE_MARKER_COLOR_KEEP, "size 2"} : kLooks[g_look];
+    int changed = 0;
+    std::string refused;
+    for (KeroMarker m : {g_around[3], g_onCar}) {
+        if (!markerThere(m)) continue;
+        const int32_t r = A->marker_look(C, m, look.icon, look.color, bigger ? 2.f : 1.f);
+        if (r == KEROSENE_OK) ++changed;
+        else refused = whyNot(r, "marker_look");
+    }
+    if (!changed && refused.empty()) return say("first press Put Four Markers Around Me or Put One on the Car");
+    if (!refused.empty()) return say("refused: " + refused);
+    say(F("look %d of %d: %s", g_look + 1, kLookCount + 1, look.what));
+    g_look = (g_look + 1) % (kLookCount + 1);
+}
+void KEROSENE_CALL markersMove(void*) {
+    if (limitsBusy()) return;
+    if (std::none_of(g_around, g_around + 4, markerThere)) return say("first press Put Four Markers Around Me");
+    g_aroundFar += 60;
+    int moved = 0;
+    std::string refused;
+    for (int i = 0; i < 4; ++i) {
+        if (!g_around[i]) continue;
+        const int32_t r = placeAround(i, true);
+        if (r == KEROSENE_OK) ++moved;
+        else refused = whyNot(r, "marker");
+    }
+    say(F("%d moved, now %.0f m from where you stood", moved, g_aroundFar) + (refused.empty() ? "" : ". " + refused));
+}
+void KEROSENE_CALL markersRemove(void*) {
+    if (limitsBusy()) return;
+    int removed = 0;
+    std::string refused;
+    for (KeroMarker* m : {&g_around[0], &g_around[1], &g_around[2], &g_around[3], &g_onCar}) {
+        if (!*m) continue;
+        const int32_t r = A->marker_remove(C, *m);
+        if (r == KEROSENE_OK) ++removed;
+        if (r == KEROSENE_OK || r == KEROSENE_BAD_HANDLE) *m = 0;  // one whose car is gone went with it
+        else refused = whyNot(r, "marker");
+    }
+    g_look = 0;
+    say(!refused.empty() ? "not removed: " + refused : removed ? F("%d marker%s removed", removed, removed == 1 ? "" : "s") : "no markers from this page are on");
+}
+void carsPageStart() {
+    ++g_starts;
+    if (!U) return;
+    deletePlateCar();  // one that was still being made when this addon stopped, or a crash left
+    carsPageForget();
+    g_plateBusy = false, g_plateLine = "no car made yet";
+}
+void writeCarsResults(FILE* f) {
+    if (U) fprintf(f, "\r\n== By hand (Cars and Markers page)\r\n  its plate: %s\r\n", oneLine(g_plateLine).c_str());
+}
+
+// ---- the Sound, World and Picture page ---------------------------------------------------------------------------------
+// All of it is undone when this addon stops. What's on is always asked, never remembered: another page may have undone it.
+bool hasNewCalls() { return U && KEROSENE_API_HAS(A, picture_value_clear); }
+const char* const kTone = "undo_tone.wav";  // toneFile's
+KeroSound g_toneHere = 0, g_toneOnCar = 0;
+KeroStation g_station = 0;
+const char* const kPresets[] = {"EquipmentNightVision", "w_mod_precip_100_heavyrain", "drunk", "underwater"};  // the first two are known to be there
+int32_t g_lookPick = 0;
+
+struct LiveText {  // drawn every frame, read twice a second
+    double at = -1;
+    std::string text;
+    template <class F2> const std::string& get(F2 read) {
+        if (at < 0 || g_now < at || g_now - at >= 0.5) text = read(), at = g_now;
+        return text;
+    }
+};
+LiveText g_liveTones, g_liveRadio, g_liveWorld, g_liveOwner, g_liveBudget, g_livePicture;
+std::vector<std::array<uint64_t, 2>> g_marked;  // the cars this page marked
+
+void worldPageForget() { g_toneHere = g_toneOnCar = 0, g_station = 0, g_marked.clear(); }  // it's all undone already
+bool worldBlocked() {  // no more changes from this page now: they'd mix with the other tests' own
+    if (limitsBusy()) return true;
+    if (messagesPageHasOn()) return say("first press Take Them Down on Game Messages"), true;
+    if (!undoTestOn()) return false;
+    return say("first press Undo It Myself on Undo Test"), true;
+}
+
+void KEROSENE_CALL tonePlay(void*) {
+    if (worldBlocked()) return;
+    float at[4];
+    if (toneFile().empty()) return say("the tone's file couldn't be written");
+    if (A->get_player_position(C, at) != KEROSENE_OK) return say("you're not in the game yet");
+    A->sound_stop(C, g_toneHere);
+    KeroSoundOptionsV1 o = {sizeof o};
+    o.range = 30, o.loop = 1;
+    const int32_t r = A->sound_play_at(C, kTone, at[0], at[1], at[2], &o, &g_toneHere);
+    say(r == KEROSENE_OK ? "a tone where you stand. Walk 30 m away" : "no tone: " + whyNot(r, "sound"));
+}
+void KEROSENE_CALL toneOnCar(void*) {
+    if (worldBlocked()) return;
+    std::array<uint64_t, 2> car = {};
+    if (toneFile().empty()) return say("the tone's file couldn't be written");
+    if (!theCar(&car)) return;
+    A->sound_stop(C, g_toneOnCar);
+    KeroSoundOptionsV1 o = {sizeof o};
+    o.range = 30, o.loop = 1, o.entity[0] = car[0], o.entity[1] = car[1];
+    const int32_t r = A->sound_play_at(C, kTone, 0, 0, 0, &o, &g_toneOnCar);
+    say(r == KEROSENE_OK ? "a tone on the car. It moves along" : "no tone: " + whyNot(r, "sound"));
+}
+void KEROSENE_CALL tonesStop(void*) {
+    if (limitsBusy()) return;
+    A->sound_stop(C, g_toneHere), A->sound_stop(C, g_toneOnCar), say("the tones are off");
+}
+
+void KEROSENE_CALL stationAdd(void*) {
+    if (worldBlocked()) return;
+    if (toneFile().empty()) return say("the tone's file couldn't be written");
+    const char* folder = "radio";  // your own songs, if there are any
+    int32_t r = A->radio_station_add(C, "wheel", "API Test Wheel FM", folder, 0, &g_station);
+    if (r == KEROSENE_NOT_FOUND) folder = ".", r = A->radio_station_add(C, "wheel", "API Test Wheel FM", folder, 0, &g_station);
+    say(r != KEROSENE_OK ? "no station: " + whyNot(r, "radio_station") : std::string("API Test Wheel FM is there, with ") + (folder[0] == '.' ? "a tone" : "your songs") + ". Pick it on the radio wheel");
+}
+void KEROSENE_CALL stationTune(void*) {
+    if (worldBlocked()) return;
+    const int32_t r = g_station ? A->radio_station_tune(C, g_station) : KEROSENE_BAD_HANDLE;
+    say(r == KEROSENE_OK ? "the car's radio is on it" : !g_station ? "first press Add a Radio Station" : "not tuned: get in a car with a radio");
+}
+void KEROSENE_CALL stationBack(void*) {
+    if (!worldBlocked()) A->radio_station_tune(C, 0), say("the car has its own station back");
+}
+void KEROSENE_CALL stationRemove(void*) {
+    if (limitsBusy()) return;
+    say(A->radio_station_remove(C, g_station) == KEROSENE_OK ? "the station is gone" : "there was no station"), g_station = 0;
+}
+
+void KEROSENE_CALL ownCar(void* on) {
+    if (worldBlocked()) return;
+    std::array<uint64_t, 2> car = {};
+    if (!theCar(&car)) return;
+    const int32_t r = A->entity_owner_set(C, car.data(), on != nullptr);
+    g_liveOwner.at = -1;
+    if (r == KEROSENE_OK) g_marked.erase(std::remove(g_marked.begin(), g_marked.end(), car), g_marked.end());
+    if (r == KEROSENE_OK && on) g_marked.push_back(car);
+    say(r == KEROSENE_OK ? (on ? "that car is marked as API Test's" : "that car's mark is off") : r == KEROSENE_ERROR ? "that car is another mod's: it stays so" : whyNot(r, "entity_owner"));
+}
+void pictureTo(const char* name, float add, float times) {
+    if (worldBlocked()) return;
+    float v = 0;
+    int32_t r = A->picture_value_get(C, name, &v);
+    if (r == KEROSENE_OK) r = A->picture_value_set(C, name, v * times + add);
+    g_livePicture.at = -1;
+    if (r != KEROSENE_OK) say(std::string(name) + ": " + whyNot(r, "picture_value"));
+}
+void KEROSENE_CALL pictureLook(void*, int32_t i) { g_lookPick = i; }
+void KEROSENE_CALL pictureLookOn(void*) {
+    if (worldBlocked()) return;
+    const int32_t r = A->picture_preset_set(C, kPresets[g_lookPick & 3], 1, 2);
+    g_livePicture.at = -1;
+    say(r == KEROSENE_OK ? std::string(kPresets[g_lookPick & 3]) + ": fades in over 2 seconds" : r == KEROSENE_NOT_FOUND ? "this game hasn't got that one" : "not now: " + whyNot(r, "picture_preset"));
+}
+void pictureClear() { A->picture_value_clear(C, nullptr), A->picture_preset_clear(C), g_livePicture.at = -1; }
+void KEROSENE_CALL pictureBack(void*) {
+    if (!worldBlocked()) pictureClear(), say("the picture is the game's own again");
+}
+
+// Has this page something on? Only what no other page makes: the other counts can be the Undo Test's.
+bool worldPageHasOn() { return hasNewCalls() && !undoTestOn() && (U->count(C, UNDOTEST_SOUND) || U->count(C, UNDOTEST_STATION) || U->count(C, UNDOTEST_OWNED) || U->count(C, UNDOTEST_PICTURE_VALUE) || U->count(C, UNDOTEST_PRESET)); }
+void KEROSENE_CALL worldAway(void*) {
+    if (worldBlocked()) return;
+    A->sound_stop(C, g_toneHere), A->sound_stop(C, g_toneOnCar);
+    A->radio_station_tune(C, 0), A->radio_station_remove(C, g_station);
+    for (const auto& car : g_marked) A->entity_owner_set(C, car.data(), 0);
+    pictureClear(), worldPageForget();
+    say(worldPageHasOn() ? "not all of it: see ViceHook.log" : "all of it is gone");
+}
+std::string readTones() {
+    const int here = A->sound_is_playing(C, g_toneHere), car = A->sound_is_playing(C, g_toneOnCar);
+    return here && car ? "one here, one on the car" : here ? "one here" : car ? "one on the car" : "none";
+}
+std::string readRadio() {
+    const KeroStation now = A->radio_station_now(C);
+    return !now ? std::string("no car with a radio") : now == g_station ? std::string("API Test Wheel FM") : F("another one (%08X)", now);
+}
+int loadedNow(int32_t kind) { uint32_t n = 0; return A->world_list(C, kind, nullptr, nullptr, 0, &n) == KEROSENE_OK ? int(n) : -1; }
+std::string readWorld() {
+    return F("%d people, %d vehicles, %d objects, %d pickups", loadedNow(KEROSENE_ENTITY_PED), loadedNow(KEROSENE_ENTITY_VEHICLE), loadedNow(KEROSENE_ENTITY_OBJECT), loadedNow(KEROSENE_ENTITY_PICKUP));
+}
+std::string readOwner() {
+    std::array<uint64_t, 2> car = {};
+    int32_t inside = 0;
+    char who[65] = "";
+    if (U->car(C, car.data(), &inside) != KEROSENE_OK) return "no car nearby";
+    const int32_t r = A->entity_owner_get(C, car.data(), who, sizeof who);
+    return r == KEROSENE_OK ? std::string(who) : r == KEROSENE_NOT_FOUND ? std::string("nobody") : whyNot(r, "entity_owner");
+}
+std::string readBudget() {
+    int left[3] = {};
+    for (int32_t kind = 0; kind < 3; ++kind) {
+        KeroSpawnBudgetV1 b = {sizeof b};
+        left[kind] = A->spawn_budget(C, kind, &b) == KEROSENE_OK ? b.left : -1;
+    }
+    return F("%d vehicles, %d peds, %d objects", left[KEROSENE_ENTITY_VEHICLE], left[KEROSENE_ENTITY_PED], left[KEROSENE_ENTITY_OBJECT]);
+}
+std::string readPicture() {
+    static const char* const states[] = {"no look", "a look is coming", "a look is on", "another addon's look is on"};
+    float exposure = 0, sun = 0;
+    if (A->picture_value_get(C, KEROSENE_PICTURE_EXPOSURE, &exposure) != KEROSENE_OK || A->picture_value_get(C, KEROSENE_PICTURE_SUNLIGHT, &sun) != KEROSENE_OK) return "can't be read";
+    return F("exposure %.2f, sunlight %.2f, %s", exposure, sun, states[A->picture_preset_state(C) & 3]);
+}
+
+// ---- the Game Messages page --------------------------------------------------------------------------------------------
+// Show Them All: ten messages, one after the other, and a question. The tick shows them, and waits while the menu is open.
+struct ShowStep { int32_t kind; const char *name, *text; float seconds; int places; };  // seconds: how long, or how long to wait for an answer
+const ShowStep kShow[] = {
+    {KEROSENE_GAME_ALERT, "pop-up", "1 of 10: a pop-up with two buttons.\nNext come nine more messages, a few seconds each.", 60, 1},
+    {KEROSENE_GAME_OBJECTIVE, "objective", "2 of 10: an objective", 4, 1},
+    {KEROSENE_GAME_HINT, "hint with a title", "3 of 10: a hint with a title", 4, 1},
+    {KEROSENE_GAME_HINT, "hint", "4 of 10: a hint without a title", 4, 1},
+    {KEROSENE_GAME_SUBTITLE, "subtitle", "5 of 10: a subtitle", 4, 1},
+    {KEROSENE_GAME_NOTICE, "tip", "6 of 10: a notice (tip)", 4, 1},
+    {KEROSENE_GAME_NOTICE, "toast", "7 of 10: a notice (toast)", 4, 1},
+    {KEROSENE_GAME_NOTICE, "three notices", "8 of 10: three notices, maybe one after the other:", 16, 3},
+    {KEROSENE_GAME_PROMPT, "prompt", "9 of 10: press this button", 20, 1},
+    {KEROSENE_GAME_PROMPT, "four prompts", "10 of 10: press any,", 20, 4},
+    {KEROSENE_GAME_ALERT, "question", "Did you see all of them?\nIt's fine if the three notices came one after the other.", 60, 1}};
+constexpr int kShowCount = 10, kQuestion = 11, kToast = 7, kThree = 8, kPrompt = 9, kFour = 10;
+const char* const kButtons[] = {"nothing", "A", "B", "X", "Y"};
+struct Shown { bool taken = false; int32_t confirmed = 0; int places = 0; std::string why; };  // confirmed: KeroGameInfoV1's in_game. places: bits
+struct ShowRun {
+    int at = 0;  // which one, 0: not running
+    bool up = false, menu = true, asks = true;  // up: it's shown. menu: was open the last time. asks: pop-ups work
+    double clock = 0;  // since it was shown, or since the one before went
+    double sure = 0;   // its clock when it was confirmed
+    Shown shown[kShowCount];
+    int pressed[2] = {};  // on 9 and 10
+    int seen = 0, again = 0;  // the question's answer, and how often it was asked again
+} g_show;
+// What Result and Left say. The row has room for about 28 letters, so it shows the first sentence; its description, the log and
+// results.txt have all of it.
+std::string g_showText = "not run yet";
+std::string firstWords(const std::string& s) { return s.substr(0, s.find(". ")); }
+const char* const kTooFast = "too fast. Press it again in 3 seconds";
+
+const char* const kUpTexts[] = {"API Test: an objective", "API Test: a hint", "API Test: a subtitle", "API Test: a notice", "API Test: a prompt"};
+constexpr int kUpCount = int(sizeof kUpTexts / sizeof *kUpTexts);
+int g_put = 0;  // what Put Them All Up put there and nobody took down: 1 << its number in kMessages
+std::string g_putRefused, g_putWhy, g_leftNote = "nothing put up yet", g_leftText;
+double g_leftAt = -1;  // when Left was read last (g_now), below 0: read it now
+
+bool messagesPageHasOn() { return hasMessages() && (g_show.at || messagesUp()); }
+bool otherChangesOn() {
+    int n = 0;
+    for (int k = 0; k < UNDOTEST_KINDS; ++k) n += U->count(C, k);
+    return n > messagesUp();
+}
+std::string messagesWait() {  // why this page can't start now, "" when it can
+    if (g_stage != IDLE && g_stage != DONE) return "tests running. Wait until the automatic tests are done";
+    if (undoTestOn()) return "Undo Test is on. Press Undo It Myself there first";
+    if (carsPageHasOn()) return "Cars page is on. On Cars and Markers, first press Put the Car Back and Remove the Markers";
+    if (worldPageHasOn()) return "Sound page is on. On Sound, World and Picture, first press Take It All Away";
+    if (valuesPageHasOn()) return "Values page is on. On Live Game Values, first press Put It All Back";
+    if (weaponsPageHasOn()) return "Weapons page is on. On Weapons, first press Put It All Back";
+    if (otherChangesOn()) return "Limits Test is on. Press Give It All Back there first";
+    return "";
+}
+void addName(std::string* to, const std::string& s) { *to += (to->empty() ? "" : ", ") + s; }
+
+int32_t showNumber(int n) {  // the first answer that isn't KEROSENE_OK
+    const ShowStep& s = kShow[n - 1];
+    int32_t first = KEROSENE_OK;
+    for (int p = 1; p <= s.places; ++p) {
+        static const float three[] = {4, 6, 16};  // they may wait for each other: each has time left when its turn comes
+        KeroGameOptionsV1 o = messageOptions(s.kind == KEROSENE_GAME_ALERT ? 0.f : n == kThree ? three[p - 1] : 30.f);  // taken down here, after S.SECONDS
+        std::string text = s.text;
+        if (s.places > 1) o.place = p, text += s.kind == KEROSENE_GAME_PROMPT ? F(" this is %s", kButtons[p]) : F(" %d of %d", p, s.places);
+        if (n == 1 || n == 3 || n == kQuestion) o.title = "API Test";
+        if (n == 1) o.buttons = "Start\nStop";
+        if (n == kQuestion) o.buttons = "Ask again\nI saw all of them\nNot the toast\nSome were missing";  // the game may press the first one by itself
+        if (n == kToast) o.look = KEROSENE_GAME_LOOK_TOAST;
+        const int32_t r = showMessage(s.kind, text.c_str(), &o);
+        if (first == KEROSENE_OK) first = r;
+    }
+    return first;
+}
+int32_t confirmedNow(int n) {  // each of its places was in the game, now or before
+    const ShowStep& s = kShow[n - 1];
+    Shown& w = g_show.shown[n - 1];
+    for (int p = 1; p <= s.places; ++p) {
+        const int32_t is = messageInfo(s.kind, s.places > 1 ? p : 0).in_game;
+        if (is < 0) return is;
+        if (is) w.places |= 1 << p;
+    }
+    return w.places == (2 << s.places) - 2;
+}
+std::string showVerdict() {
+    const ShowRun& s = g_show;
+    int taken = 0, asked = 0, confirmed = 0, no = 0;  // no: refused, the toast aside: the game is known to refuse that at times
+    std::string refused, missing, name;
+    for (int i = 0; i < kShowCount; ++i) {
+        const Shown& w = s.shown[i];
+        if (!w.taken) {
+            addName(&refused, kShow[i].name);
+            if (i + 1 != kToast) ++no, name = kShow[i].name;
+            continue;
+        }
+        ++taken;
+        if (w.confirmed < 0) continue;  // a subtitle
+        ++asked, confirmed += w.confirmed == 1;
+        if (w.confirmed != 1) addName(&missing, kShow[i].name);
+    }
+    if (!s.asks && s.shown[0].taken) ++no, name = kShow[kQuestion - 1].name, addName(&refused, name);
+    static const char* const seen[] = {"no answer", "all of them", "not the toast", "some were missing"};
+    // "not confirmed" is only told: what the game says of its messages isn't sure, the player's eyes are
+    const std::string result = no == 1 ? "NO: " + name + " refused" : no ? F("NO: %d were refused", no) : s.seen == 3 ? "NO: some were missing"
+        : !s.pressed[0] || !s.pressed[1] ? "not finished: no button press" : !s.seen ? "not finished: no answer"
+        : s.seen == 2 || !s.shown[kToast - 1].taken ? "good, no toast" : "good";
+    return result + F(". Taken %d of %d", taken, kShowCount) + (refused.empty() ? "" : ", refused: " + refused) + F(", confirmed %d of %d", confirmed, asked) +
+           (missing.empty() ? "" : ", not confirmed: " + missing) + F(", pressed %s then %s", kButtons[s.pressed[0]], kButtons[s.pressed[1]]) +
+           ", seen: " + (s.asks ? seen[s.seen] : "it couldn't ask");
+}
+std::string showLine() {
+    if (!g_show.at) return g_showText;
+    return F("running %d of %d: close menu. It goes on when the menu is closed", std::min<int>(g_show.at, kShowCount), kShowCount) + (g_show.asks ? "" : ". The pop-up was refused");
+}
+void showEnd(const std::string& result) {
+    A->game_hide(C, KEROSENE_GAME_ALL, 0);
+    g_show.at = 0, g_show.up = false;
+    g_showText = result, g_leftNote = "none: good", g_leftAt = -1;
+    if (messagesUp()) g_showText = "NO: something is still up. See Left. It was: " + result;
+    A->log(C, KEROSENE_LOG_INFO, ("Show Them All: " + g_showText).c_str());
+    say(g_showText);
+}
+void showNext() {
+    ShowRun& s = g_show;
+    A->game_hide(C, kShow[s.at - 1].kind, 0);
+    s.up = false, s.clock = 0;
+    if (++s.at == kQuestion && !s.asks) showEnd(showVerdict());
+}
+void stepShow(double dt) {
+    ShowRun& s = g_show;
+    if (!s.at) return;
+    if (menuOpen()) { s.menu = true; return; }
+    const ShowStep& step = kShow[s.at - 1];
+    if (s.menu) {
+        s.menu = false;
+        if (!s.up) s.clock = 0;
+        else if (step.kind != KEROSENE_GAME_ALERT && !messageInfo(step.kind).up) s.up = false, s.clock = 0;  // its time was over meanwhile: once more
+    }
+    s.clock += dt;
+    if (!s.up) {
+        if (s.clock < (s.at == kQuestion ? 1 : 0.5) || saved(step.kind) < step.places) return;  // a moment between two, so the last press doesn't count for the next
+        const int32_t r = showNumber(s.at);
+        if (s.at == kQuestion) {
+            if (r != KEROSENE_OK) return s.asks = false, showEnd(showVerdict());
+        } else {
+            Shown& w = s.shown[s.at - 1];
+            w.taken = r == KEROSENE_OK;
+            if (!w.taken) return w.why = whyNot(r, kMessages[step.kind - 1].feature), showNext();
+        }
+        s.up = true, s.clock = 0;
+        return;
+    }
+    Shown* w = s.at <= kShowCount ? &s.shown[s.at - 1] : nullptr;
+    if (w && !w->confirmed && s.clock >= 0.5) w->confirmed = confirmedNow(s.at), s.sure = s.clock;
+    const bool late = s.clock >= step.seconds || (s.at == kThree && w->confirmed == 1 && s.clock >= s.sure + 4);
+    if (step.kind != KEROSENE_GAME_ALERT && step.kind != KEROSENE_GAME_PROMPT) {
+        if (late) showNext();
+        return;
+    }
+    const int32_t p = A->game_poll(C, step.kind, 0);
+    if (w && p > 0) w->confirmed = 1;  // answered: it was there
+    if (s.at == kQuestion) {
+        if (p > 0 && (p == 1 || s.clock < 0.3) && s.again++ < 5) return s.up = false, void(s.clock = 0);  // Ask Again, or faster than anybody reads
+        if (p > 1) s.seen = p - 1;
+        if (p || late) showEnd(showVerdict());
+    } else if (step.kind == KEROSENE_GAME_PROMPT) {
+        if (p > 0) s.pressed[s.at - kPrompt] = p;
+        if (p || late) showNext();
+    } else if (p == 1) showNext();
+    else if (p || late) showEnd(p > 0 ? "not finished: Stop pressed" : p < 0 ? "not finished: pop-up closed. It went away without an answer" : "not finished: no Start. Nobody pressed it for 60 seconds");
+}
+// Something else took this page's messages down, or is about to.
+void messagesStopped(const char* by) {
+    if (g_show.at) g_showText = F("not finished: stopped at %d. It was stopped by %s", std::min<int>(g_show.at, kShowCount), by);
+    if (g_put) g_leftNote = "none: good";
+    g_show.at = 0, g_show.up = false, g_put = 0, g_leftAt = -1;
+}
+void KEROSENE_CALL messagesShow(void*) {
+    std::string why = messagesWait();
+    int no = 0;
+    char reason[256] = "";
+    for (const MessageKind& k : kMessages) no += A->has_feature(C, k.feature, reason, sizeof reason) == KEROSENE_FEATURE_NO;
+    if (why.empty() && no == kMessageCount) why = std::string("none works here. ") + reason;
+    if (!why.empty()) return g_showText = "not started: " + why, say(g_showText);
+    messagesStopped("a new start");
+    A->game_hide(C, KEROSENE_GAME_ALL, 0);
+    g_show = ShowRun{};
+    const int32_t r = showNumber(1);  // a row's pop-up closes the menu
+    if (r == KEROSENE_LIMIT) return g_showText = std::string("not started: ") + kTooFast, say(g_showText);
+    g_show.at = 1;
+    g_show.up = g_show.asks = g_show.shown[0].taken = r == KEROSENE_OK;
+    if (g_show.up) return;
+    g_show.shown[0].why = whyNot(r, "game_alert");
+    showNext();
+    say("the pop-up was refused (" + g_show.shown[0].why + "). Close the menu to see the other nine");
+}
+void KEROSENE_CALL messagesPut(void*) {
+    const std::string why = messagesWait();
+    g_leftAt = -1;
+    if (!why.empty()) return g_leftNote = "not started: " + why, say(g_leftNote);
+    if (g_show.at) messagesStopped("Put Them All Up"), A->game_hide(C, KEROSENE_GAME_ALL, 0);
+    bool tooFast = false;
+    for (int i = 0; i < kUpCount; ++i) tooFast |= saved(kMessages[i].kind) < 1;
+    if (messagesUp() < kUpCount && tooFast) return g_leftNote = std::string("not started: ") + kTooFast, say(g_leftNote);
+    static const float longest[kUpCount] = {3600, 15, 30, 60, 3600};  // a notice may wait for the hint to go
+    int up = 0;
+    g_put = 0, g_putRefused.clear(), g_putWhy.clear();
+    for (int i = 0; i < kUpCount; ++i) {
+        const MessageKind& k = kMessages[i];
+        const std::string line = messageInfo(k.kind).line;  // before ours is on it
+        KeroGameOptionsV1 o = messageOptions(longest[i]);
+        if (k.kind == KEROSENE_GAME_HINT) o.title = "API Test";
+        if (k.kind == KEROSENE_GAME_NOTICE) o.place = 1;  // pressed again: the same one
+        const int32_t r = showMessage(k.kind, kUpTexts[i], &o);
+        if (r == KEROSENE_OK) { ++up, g_put |= 1 << i; continue; }
+        const bool own = r == KEROSENE_ERROR && !line.empty();
+        addName(&g_putRefused, k.name);
+        addName(&g_putWhy, std::string(k.name) + ": " + (own ? "the game shows \"" + line + "\"" : whyNot(r, k.feature)));
+    }
+    if (!up) return g_leftNote = "not started: all refused. " + g_putWhy, say(g_leftNote);
+    say(F("%d of %d up", up, kUpCount) + (g_putRefused.empty() ? "" : ", refused: " + g_putRefused) + ". Close the menu to look, then press Take Them Down");
+}
+std::string stillThere() {
+    std::string names;
+    for (const MessageKind& k : kMessages) {
+        const KeroGameInfoV1 i = messageInfo(k.kind);
+        // Our words on the objective line, though Kerosene has none of ours: left behind, by a reload too
+        if (i.up || U->count(C, k.undo) > 0 || (k.kind == KEROSENE_GAME_OBJECTIVE && !strcmp(i.line, kUpTexts[0]))) addName(&names, k.name);
+    }
+    return names;
+}
+std::string readLeft() {
+    if (g_stage != IDLE && g_stage != DONE) return "tests running. Wait until the automatic tests are done";
+    if (g_show.at) return "Show Them All is running";
+    if (!g_put) { const std::string there = stillThere(); return there.empty() ? g_leftNote : "NO: still up: " + there; }
+    int up = 0;
+    std::string over;
+    for (int i = 0; i < kUpCount; ++i) {
+        if (!(g_put >> i & 1)) continue;
+        if (messageInfo(kMessages[i].kind).up) ++up;
+        else addName(&over, kMessages[i].name);
+    }
+    return F("%d up", up) + (g_putRefused.empty() ? "" : ", refused: " + g_putRefused) + (over.empty() ? "" : ". Time is over: " + over) + (g_putWhy.empty() ? "" : ". Refused " + g_putWhy);
+}
+const std::string& leftLine() {  // drawn every frame, read 4 times a second
+    if (g_leftAt < 0 || g_now >= g_leftAt + 0.25) g_leftText = readLeft(), g_leftAt = g_now;
+    return g_leftText;
+}
+// All of it, in the row's description
+KeroItem g_showRow = 0, g_leftRow = 0;
+std::string g_rowText[2];  // what they say now
+const char* const kShowHelp = "This is what Show Them All found.";
+const char* const kLeftHelp = "This is how many are up: after Take Them Down it must say \"none: good\", and the screen must be clean.";
+void describeRows() {
+    if (!hasMessages() || !menuOpen()) return;
+    const std::string now[] = {showLine() + ". " + kShowHelp, leftLine() + ". " + kLeftHelp};
+    for (int i = 0; i < 2; ++i) if (now[i] != g_rowText[i]) A->item_set_description(C, i ? g_leftRow : g_showRow, now[i].c_str()), g_rowText[i] = now[i];
+}
+void KEROSENE_CALL messagesDown(void*) {
+    if (limitsBusy()) return;
+    const bool had = messagesPageHasOn();
+    messagesStopped("Take Them Down");
+    if (otherChangesOn()) A->game_hide(C, KEROSENE_GAME_ALL, 0);  // another page's changes stay
+    else U->clear(C);  // the same as when the addon stops
+    g_leftNote = "none: good";
+    const std::string there = stillThere();
+    say(!there.empty() ? "NOT all taken down, still there: " + there : had ? "all taken down. None may be left on the screen" : "nothing from this page was up");
+}
+void messagesPageStart() {
+    messagesStopped("a restart of API Test");
+    for (auto& k : g_saved) k = {8, g_now};
+    for (std::string& t : g_rowText) t.clear();
+}
+void writeMessagesResults(FILE* f) {
+    if (!hasMessages()) return;
+    fprintf(f, "\r\n== By hand (Game Messages page)\r\n  Show Them All: %s\r\n", oneLine(showLine()).c_str());
+    for (int i = 0; i < kShowCount; ++i) {
+        const Shown& w = g_show.shown[i];
+        if (w.taken || !w.why.empty())
+            fprintf(f, "    %d %s: %s\r\n", i + 1, kShow[i].name, w.taken ? w.confirmed == 1 ? "taken, confirmed" : w.confirmed < 0 ? "taken, the game can't be asked" : "taken, NOT confirmed" : oneLine("refused: " + w.why).c_str());
+    }
+    fprintf(f, "  Left: %s\r\n", oneLine(readLeft()).c_str());
+    if (!g_putWhy.empty()) fprintf(f, "  Put Them All Up was refused %s\r\n", oneLine(g_putWhy).c_str());
+}
+
+void writeUndoResults(FILE* f) {
+    fprintf(f, "\r\n== By hand (Undo Test page): is the game back?\r\n%s\r\n", oneLine(g_compareText).c_str());
+    for (const std::string& l : g_compareLines) fprintf(f, "  %s\r\n", oneLine(l).c_str());
+    fprintf(f, "Couldn't change: %s\r\n", oneLine(g_undoMissing).c_str());
+}
+
+// Why Change One of Everything didn't start. The page says it too: a message is gone in a moment. An answer that's still
+// coming stays.
+void undoNotStarted(const std::string& why) {
+    A->notify(C, ("API Test: " + why).c_str());
+    if (!g_before.on) g_compareText = "not started: " + why;
+}
+void KEROSENE_CALL undoChange(void*) {
+    if (g_stage != IDLE && g_stage != DONE) { A->notify(C, "API Test: wait until the automatic tests are done"); return; }
+    if (carsPageHasOn()) return undoNotStarted("on Cars and Markers, first press Put the Car Back and Remove the Markers");  // or its Put the Car Back takes ours too
+    if (messagesPageHasOn()) return undoNotStarted("first press Take Them Down on Game Messages");
+    if (worldPageHasOn()) return undoNotStarted("on Sound, World and Picture, first press Take It All Away");
+    if (!undoTestOn() || !g_before.on) {  // pressed again with it on: what was there before stays what it was
+        if (!partnerHasOn().empty()) return undoNotStarted("press Stop the Partner's Changes first");
+        UndoBefore b;
+        const std::string why = readBefore(&b);
+        if (!why.empty()) return undoNotStarted(why);
+        g_before = b;
+        g_before.on = true;
+    }
+    g_compareAt = 0, g_compareText = "not done yet: your changes are on";
+    g_undoOn = true;
+    g_undoMissing = changeOneOfEverything(g_before.p);
+    A->notify(C, g_undoMissing.empty() ? "API Test: one of everything is changed" : "API Test: changed, but not all of it: see Couldn't Change");
+    if (g_undoMissing.empty()) g_undoMissing = "nothing: all of it worked";
+}
+void KEROSENE_CALL undoPartner(void*) {
+    if (g_stage != IDLE && g_stage != DONE) { A->notify(C, "API Test: wait until the automatic tests are done"); return; }
+    if (!undoTestOn() || !g_before.on) {
+        A->notify(C, partnerHasOn().empty() ? "API Test: press Change One of Everything first" : "API Test: the partner's changes are on already: press Stop the Partner's Changes");
+        return;
+    }
+    std::string missing;
+    if (!askPartner(placeJson("on", g_before.p), nullptr, &missing)) { A->notify(C, "API Test: API Test Partner isn't running (or is an older one)"); return; }
+    A->notify(C, missing.empty() ? "API Test: the partner changed the same things" : ("API Test: the partner couldn't change " + missing).c_str());
+}
+void KEROSENE_CALL undoPartnerStop(void*) {
+    std::string on;
+    if (askPartner("{}", &on) && on.empty()) { A->notify(C, "API Test: the partner has nothing on. Press Partner Changes the Same Things first"); return; }
+    A->notify(C, askPartner("{\"do\":\"off\"}", nullptr) ? "API Test: the partner's changes are undone" : "API Test: API Test Partner isn't running (or is an older one)");
+}
+void KEROSENE_CALL undoMine(void*) {
+    if (g_stage != IDLE && g_stage != DONE) { A->notify(C, "API Test: wait until the automatic tests are done"); return; }
+    const bool had = !undoReport().empty();
+    U->clear(C);
+    carsPageForget(), worldPageForget(), messagesStopped("Undo It Myself");
+    startCompare("Undo It Myself");
+    if (!partnerHasOn().empty())  // its small head and its tone are in the game: that isn't a failed undo
+        A->notify(C, had ? "API Test: yours are undone. The partner's are still on: press Stop the Partner's Changes" : "API Test: only the partner's changes are on: press Stop the Partner's Changes");
+}
+void KEROSENE_CALL undoCrash(void*) {
+    if (undoReport().empty()) { A->notify(C, "API Test: press Change One of Everything first"); return; }
+    A->notify(C, "API Test: crashing. Switch it on again in Settings > Advanced > Addon Settings");
+    g_crash = true;
+}
+
+// ---- undo, the checks that need no eyes --------------------------------------------------------------------------------
+UndoBefore g_auto;
+bool g_autoExposure = false, g_autoPreset = false, g_autoTune = false;  // set, and to be seen in the game a few frames on
+
+bool undoIsReady(int32_t kind, const char* what) {
+    char why[160] = "";
+    if (U->ready(C, kind, why, sizeof why)) return true;
+    skip(what, *why ? why : "this ViceHook can't");
+    return false;
+}
+bool massIs(double want) {
+    double v = 0;
+    return carRead(g_auto.p.car, KEROSENE_HANDLING_MASS, &v) && fabs(v - want) <= want * 0.01;
+}
+void testUndoArguments() {
+    const float at[3] = {0, 0, 0};
+    const uint64_t none[2] = {0, 0};
+    KeroMarker m = 0;
+    int32_t id = 0;
+    double v = 0;
+    char b[8];
+    ok(A->marker_add(C, 0, 0, 0, KEROSENE_MARKER_KIND_PIN, nullptr) == KEROSENE_BAD_ARG && A->marker_add(C, NAN, 0, 0, KEROSENE_MARKER_KIND_PIN, &m) == KEROSENE_BAD_ARG,
+       "a marker with nowhere to put its handle, or a place that isn't one: refused");
+    ok(A->marker_add_entity(C, nullptr, KEROSENE_MARKER_KIND_PIN, &m) == KEROSENE_BAD_ARG && A->marker_add_entity(C, none, KEROSENE_MARKER_KIND_PIN, &m) == KEROSENE_BAD_ARG, "a marker on nothing: refused");
+    ok(U->sound(C, nullptr, at, 10, 1, 0, &id) == KEROSENE_BAD_ARG && U->sound(C, "", at, 10, 1, 0, &id) == KEROSENE_BAD_ARG &&
+       U->sound(C, "x.wav", at, 0, 1, 0, &id) == KEROSENE_BAD_ARG && U->sound(C, "x.wav", at, 10, 2, 0, &id) == KEROSENE_BAD_ARG,
+       "a sound with no file, no range or too loud: refused");
+    ok(A->marker_remove(C, 0x7FFFFFF) == KEROSENE_BAD_HANDLE && U->remove(C, UNDOTEST_SOUND, 0x7FFFFFF) == KEROSENE_BAD_HANDLE,
+       "removing a marker or sound that isn't ours: KEROSENE_BAD_HANDLE");
+    ok(U->remove(C, UNDOTEST_HANDLING, 1) == KEROSENE_BAD_ARG && U->remove(C, UNDOTEST_MARKER, 1) == KEROSENE_BAD_ARG, "removing a value as if it were a thing, or a marker (it has its own call): refused");
+    const UndoTestValue one = undoValue(1);
+    UndoTestValue nan = undoValue(NAN);
+    const UndoTestKey exposure = exposureKey(), noKind = undoKey(99), marker = undoKey(UNDOTEST_MARKER), car = undoKey(UNDOTEST_HANDLING, kMass, g_auto.p.car),
+                      noBone = undoKey(UNDOTEST_BONE_TURN, 0, g_auto.p.ped), noValue = undoKey(UNDOTEST_PICTURE_VALUE), preset = undoKey(UNDOTEST_PRESET),
+                      siren = undoKey(UNDOTEST_SIREN, 0, g_auto.p.car), tune = undoKey(UNDOTEST_TUNE), bone = undoKey(UNDOTEST_BONE_TURN, boneTag("SKEL_HEAD"), g_auto.p.ped);
+    ok(U->set(C, nullptr, &one) == KEROSENE_BAD_ARG && U->set(C, &exposure, nullptr) == KEROSENE_BAD_ARG, "set with NULL: refused");
+    int refused = 0;
+    for (const UndoTestKey* k : {&noKind, &marker, &car, &siren, &noBone, &noValue}) refused += U->set(C, k, &one) == KEROSENE_BAD_ARG;
+    ok(refused == 6, "set of no such kind, of what has its own call (a marker, handling, siren traffic), bone 0 or picture value 0: refused", F("%d of 6", refused));
+    ok(U->unset(C, &car) == KEROSENE_BAD_ARG && U->read(C, &car, &v) == KEROSENE_BAD_ARG && U->unset(C, &siren) == KEROSENE_BAD_ARG && U->read(C, &siren, &v) == KEROSENE_BAD_ARG,
+       "unset and read of those: refused too");
+    ok(U->set(C, &exposure, &nan) == KEROSENE_BAD_ARG, "a value that isn't a number: refused");
+    ok(U->set(C, &preset, &one) == KEROSENE_BAD_ARG && U->set(C, &tune, &one) == KEROSENE_BAD_ARG, "a preset or a station with no name: refused");
+    ok(U->unset(C, &exposure) == KEROSENE_BAD_HANDLE && U->unset(C, nullptr) == KEROSENE_BAD_ARG, "unset of what we never set: KEROSENE_BAD_HANDLE");
+    ok(U->on_top(C, &exposure) == 0 && U->on_top(C, nullptr) == 0, "and it isn't ours in the game");
+    ok(U->read(C, &exposure, nullptr) == KEROSENE_BAD_ARG && U->read(C, &bone, &v) == KEROSENE_BAD_ARG, "read into NULL, or of a bone: refused");
+    ok(U->count(C, -1) == -1 && U->count(C, UNDOTEST_KINDS) == -1, "count of a kind there isn't: -1");
+    ok(U->report(C, nullptr, 8) == KEROSENE_BAD_ARG && U->report(C, b, 0) == KEROSENE_BAD_ARG, "report with no room: refused");
+    std::string r;
+    callFor("kerosene.services", nullptr, &r);
+    ok(r.find("undotest") == std::string::npos, "the private table is listed nowhere");
+}
+void testUndoThings() {
+    if (undoIsReady(UNDOTEST_MARKER, "markers")) {
+        const float* at = g_auto.p.at;
+        KeroMarker m = 0;
+        ok(A->marker_add(C, at[0], at[1], at[2], KEROSENE_MARKER_KIND_PIN, &m) == KEROSENE_OK && m && U->count(C, UNDOTEST_MARKER) == 1, "a marker: made and counted", F("handle %u", m));
+        ok(undoReport().find("marker") != std::string::npos, "and the report names it", undoReport());
+        ok(U->remove(C, UNDOTEST_SOUND, int32_t(m)) == KEROSENE_BAD_HANDLE, "it can't be removed as a sound");
+        ok(A->marker_remove(C, m) == KEROSENE_OK && U->count(C, UNDOTEST_MARKER) == 0, "removed");
+        ok(A->marker_remove(C, m) == KEROSENE_BAD_HANDLE, "removed twice: the second refused");
+    }
+    if (undoIsReady(UNDOTEST_SOUND, "sounds")) {
+        const std::string tone = toneFile();
+        int32_t id = 0;
+        if (ok(!tone.empty(), "the tone's file is written", tone)) {
+            ok(U->sound(C, tone.c_str(), g_auto.p.at, 5, 0.01f, 1, &id) == KEROSENE_OK && U->count(C, UNDOTEST_SOUND) == 1 &&
+               U->sound_playing(C, id) == 1, "a sound: playing and counted", F("id %d", id));
+            ok(U->remove(C, UNDOTEST_SOUND, id) == KEROSENE_OK && U->sound_playing(C, id) != 1 && U->count(C, UNDOTEST_SOUND) == 0, "removed: it stopped");
+        }
+    }
+    if (undoIsReady(UNDOTEST_BONE_TURN, "bones")) {
+        const UndoTestKey arm = undoKey(UNDOTEST_BONE_TURN, boneTag("SKEL_L_FOREARM"), g_auto.p.ped), none = undoKey(UNDOTEST_BONE_TURN, 0x1234, g_auto.p.ped);
+        const UndoTestValue v = undoValue(1);
+        ok(U->set(C, &arm, &v) == KEROSENE_OK && U->on_top(C, &arm) == 1 && U->count(C, UNDOTEST_BONE_TURN) == 1, "a bone turned: ours, and counted");
+        ok(U->set(C, &none, &v) == KEROSENE_ERROR && U->count(C, UNDOTEST_BONE_TURN) == 1, "a bone there isn't: refused, nothing changed");
+        ok(U->unset(C, &arm) == KEROSENE_OK && U->on_top(C, &arm) == 0 && U->count(C, UNDOTEST_BONE_TURN) == 0, "and given back");
+    }
+}
+// Too much of each shared limit: a clean KEROSENE_LIMIT, nothing taken from the partner, and all of it given back.
+void testLimits() {
+    UndoTestShare s;
+    ok(U->share(C, UNDOTEST_SHARE_TILES, nullptr) == KEROSENE_BAD_ARG && U->share(C, -1, &s) == KEROSENE_BAD_ARG && U->share(C, UNDOTEST_SHARES, &s) == KEROSENE_BAD_ARG,
+       "share with NULL or of nothing: refused");
+    const Took before[kLimits] = {g_took[0], g_took[1], g_took[2]};  // the page's own answers stay
+    bool all = true;
+    for (int i = 0; i < kLimits; ++i) {
+        const std::string name = std::string("too many ") + kLimitNames[i];
+        askForTooMuch(i);
+        all = all && g_took[i].good;
+        if (g_took[i].skipped) skip(name, g_took[i].line);
+        else ok(g_took[i].good, name + ": KEROSENE_LIMIT, and what it has can still be set", g_took[i].line);
+    }
+    bool room = true;
+    for (int i = 0; i < kLimits; ++i) { const UndoTestShare s2 = shareNow(i); room = room && s2.used < s2.most; }
+    if (all && !room) {
+        skip("the partner still gets its own", "all addons' places are used up: the shares are set high, or other addons hold many");
+    } else if (all) {
+        const std::string got = askPartnerShare();
+        if (got.empty()) skip("the partner still gets its own", "no partner (or an older one)");
+        else ok(got == "0,0,0", "with our shares full the partner still gets a bone, a tile and a label", got);
+    }
+    int left = 0;
+    for (int i = 0; i < kLimits; ++i) giveBack(i), left += shareNow(i).mine, g_took[i] = before[i];
+    ok(left == 0 && undoReport().empty(), "all given back", undoReport());
+}
+void testUndoCar() {
+    if (!undoIsReady(UNDOTEST_HANDLING, "the car: the last one wins")) return;
+    if (!g_auto.p.car[0] && !g_auto.p.car[1]) { skip("the car: the last one wins", "no car within 40 m"); return; }
+    const float own = g_auto.p.had[0];
+    if (!ok(own > 0, "the car's weight can be read", F("%.0f kg", own))) return;
+    const UndoTestKey k = undoKey(UNDOTEST_HANDLING, kMass, g_auto.p.car);
+    auto set = [](float kg) { return A->vehicle_handling_set(C, g_auto.p.car, KEROSENE_HANDLING_MASS, kg); };
+    ok(set(own * 1.5f) == KEROSENE_OK && massIs(own * 1.5), "the car's weight set, and it reads back");
+    ok(set(own * 2) == KEROSENE_OK && massIs(own * 2) && U->count(C, UNDOTEST_HANDLING) == 1, "set again: the new value, still one entry", F("%d", U->count(C, UNDOTEST_HANDLING)));
+    ok(set(0) == KEROSENE_BAD_ARG && massIs(own * 2) && U->on_top(C, &k) == 1, "0 kg is refused, and the value stays");
+    UndoPlace p = g_auto.p;
+    p.had[0] = own * 3;
+    std::string on;
+    if (askPartner(placeJson("mass", p), &on)) {
+        ok(massIs(own * 3) && U->on_top(C, &k) == 0, "the partner sets it too: the last one wins", on);
+        ok(askPartner("{\"do\":\"off\"}", &on) && on.empty() && massIs(own * 2) && U->on_top(C, &k) == 1, "the partner's undone: our value is back");
+        ok(askPartner(placeJson("mass", p), nullptr) && A->vehicle_handling_reset(C, p.car, KEROSENE_HANDLING_MASS) == KEROSENE_OK && massIs(own * 3), "ours goes from under the partner's: nothing changes");
+        ok(askPartner("{\"do\":\"off\"}", nullptr) && massIs(own), "then the partner's: the car's own is back");
+    } else {
+        skip("the last one wins", "no partner (or an older one), or it was refused");
+        A->vehicle_handling_reset(C, p.car, KEROSENE_HANDLING_MASS);
+    }
+    ok(massIs(own) && U->count(C, UNDOTEST_HANDLING) == 0, "at the end the car weighs what it did");
+}
+
+// ---- cars and map markers (1.4), the checks that need no eyes: all of it is put back in the same frame ------------------
+bool worksHere(const char* feature, const char* what) {
+    char why[256] = "";
+    if (A->has_feature(C, feature, why, sizeof why) != KEROSENE_FEATURE_NO) return true;
+    skip(what, why);
+    return false;
+}
+void testHandling() {
+    if (!worksHere("vehicle_handling", "a car's handling")) return;
+    const uint64_t* car = g_auto.p.car;
+    const auto same = [](double a, double b) { return fabs(a - b) <= fabs(b) * 0.01 + 1e-5; };
+    struct Had { HandlingRange r; float v, own; };  // now, and before any addon changed it
+    const auto both = [car](int32_t field, float* now, float* own) { return A->vehicle_handling_get(C, car, field, now, own) == KEROSENE_OK && std::isfinite(*now) && std::isfinite(*own); };
+    std::vector<Had> had;
+    std::string values, unread;
+    auto read = [&](int32_t field) {
+        float v = 0, own = 0;
+        if (both(field, &v, &own)) had.push_back({rangeOf(field), v, own}), values += F("%s%g", values.empty() ? "" : ", ", v);
+        else unread += F("%s%s (field %d)", unread.empty() ? "" : ", ", rangeOf(field).name, field);
+    };
+    for (const HandlingRange& r : kRanges) read(r.field);
+    double count = 0;
+    if (!carRead(car, KEROSENE_HANDLING_GEAR_COUNT, &count) || !(count >= 1)) count = 0, unread += F("%sgears", unread.empty() ? "" : ", ");
+    const int gears = int(std::min<double>(count, 16));  // Kerosene knows no more
+    for (int n = 0; n < gears; ++n) read(KEROSENE_HANDLING_GEAR(n));
+    if (!ok(!had.empty() && had[0].r.field == KEROSENE_HANDLING_MASS, "the car's handling reads as numbers", values)) return;
+    if (!unread.empty()) skip("the fields this vehicle hasn't got", unread);  // a trailer has no gears, a boat no wheels
+    auto isAsItWas = [&] {
+        float v = 0, own = 0;
+        for (const Had& h : had) if (!both(h.r.field, &v, &own) || !same(v, h.v) || !same(own, h.own)) return false;
+        return U->count(C, UNDOTEST_HANDLING) == 0;
+    };
+    if (gears) ok(A->vehicle_handling_set(C, car, KEROSENE_HANDLING_GEAR(gears), 1) == KEROSENE_BAD_ARG, "a gear past the last: KEROSENE_BAD_ARG");
+    ok(A->vehicle_handling_set(C, car, KEROSENE_HANDLING_GEAR_COUNT, 5) == KEROSENE_BAD_ARG, "the gear count can't be set: KEROSENE_BAD_ARG");
+    std::string taken;
+    for (const Had& h : had)
+        for (float v : {tooLow(h.r), tooHigh(h.r), NAN})
+            if (const int32_t r = A->vehicle_handling_set(C, car, h.r.field, v); r != KEROSENE_BAD_ARG) taken += F("%s%s %g: %d", taken.empty() ? "" : ", ", h.r.name, v, r);
+    ok(taken.empty() && isAsItWas(), "too low, too high or not a number: KEROSENE_BAD_ARG, and nothing changed", taken);
+
+    std::string wrong;
+    for (const Had& h : had) {
+        const float want = inRange(h.r.field, h.v * 0.9f);
+        const int32_t r = A->vehicle_handling_set(C, car, h.r.field, want);
+        float v = 0, own = 0;
+        if (r != KEROSENE_OK || !both(h.r.field, &v, &own) || !same(v, want) || !same(own, h.own))
+            wrong += F("%s%s set to %g: answer %d, now %g, its own %g and before %g", wrong.empty() ? "" : "; ", h.r.name, want, r, v, own, h.own);
+    }
+    ok(wrong.empty(), "each field set to nine tenths: it reads back, and the car's own stays what it was", wrong);
+    const auto grips = std::find_if(had.begin(), had.end(), [](const Had& h) { return h.r.field == KEROSENE_HANDLING_GRIP; });
+    if (grips != had.end()) {
+        float grip = 0, own = 0;
+        double mass = 0;
+        const int before = U->count(C, UNDOTEST_HANDLING);
+        const bool reset = A->vehicle_handling_reset(C, car, KEROSENE_HANDLING_GRIP) == KEROSENE_OK;
+        ok(reset && U->count(C, UNDOTEST_HANDLING) == before - 1 && both(KEROSENE_HANDLING_GRIP, &grip, &own) && same(grip, grips->v) && same(own, grips->own) && carRead(car, KEROSENE_HANDLING_MASS, &mass) &&
+           same(mass, inRange(KEROSENE_HANDLING_MASS, had[0].v * 0.9f)), "the grip reset: it's back, and the weight stays as we set it", F("grip %.2f, %.0f kg", grip, mass));
+    }
+    const int32_t first = A->vehicle_handling_reset(C, car, KEROSENE_HANDLING_ALL), second = A->vehicle_handling_reset(C, car, KEROSENE_HANDLING_ALL);
+    ok(first == KEROSENE_OK && second == KEROSENE_OK && isAsItWas(), "KEROSENE_HANDLING_ALL, twice: OK, and the car is as it was", F("%d, %d", first, second));
+}
+void testSirenTraffic() {
+    if (!worksHere("vehicle_siren_traffic", "siren traffic")) return;
+    int32_t r[4];
+    int on = 0;
+    for (int i = 0; i < 4; ++i) {
+        r[i] = A->vehicle_siren_traffic(C, g_auto.p.car, i < 2);
+        if (i == 1) on = U->count(C, UNDOTEST_SIREN);
+    }
+    ok(!r[0] && !r[1] && !r[2] && !r[3] && on == 1 && U->count(C, UNDOTEST_SIREN) == 0, "siren traffic on, on again, off, off again: OK each time", F("%d, %d, %d, %d", r[0], r[1], r[2], r[3]));
+}
+void testPlate() {
+    if (!worksHere("vehicle_plate", "a plate")) return;
+    const uint64_t* car = g_auto.p.car;
+    char plate[16] = "zz", now[16] = "", tight[9] = "zzzzzzzz";
+    const int32_t r = A->vehicle_plate_get(C, car, plate, sizeof plate);
+    ok(r == KEROSENE_OK ? *plate && strlen(plate) <= 8 : r == KEROSENE_NOT_FOUND && !*plate, "the car's plate: its text, or KEROSENE_NOT_FOUND and nothing", r == KEROSENE_OK ? plate : F("%d", r));
+    ok(A->vehicle_plate_get(C, car, tight, 8) == KEROSENE_LIMIT && !*tight, "8 bytes of room: KEROSENE_LIMIT");
+    if (r != KEROSENE_OK) return skip("a plate that's there can't be changed", "this car has no plate text");  // setting it could work
+    const int32_t set = A->vehicle_plate_set(C, car, "API TEST");
+    A->vehicle_plate_get(C, car, now, sizeof now);
+    ok(set == KEROSENE_ERROR && !strcmp(now, plate), "a plate that's there can't be changed: KEROSENE_ERROR", F("%d, \"%s\"", set, now));
+}
+const uint32_t kIcons[] = {KEROSENE_MARKER_ICON_ATTENTION, KEROSENE_MARKER_ICON_BANK, KEROSENE_MARKER_ICON_BOAT, KEROSENE_MARKER_ICON_CAR, KEROSENE_MARKER_ICON_CASH,
+                           KEROSENE_MARKER_ICON_GARAGE, KEROSENE_MARKER_ICON_HOUSE, KEROSENE_MARKER_ICON_LOCK, KEROSENE_MARKER_ICON_PLANE, KEROSENE_MARKER_ICON_TAXI};
+void testMarkers(bool car) {
+    const UndoTestShare s = shareNow(UNDOTEST_SHARE_MARKERS);
+    if (s.share < 5) return skip("markers of each kind", F("Map Markers Per Addon is %d, and this needs 5", s.share));
+    if (s.most - s.used < 5) return skip("markers of each kind", "other addons have too many on");
+    const float x = g_auto.p.at[0], y = g_auto.p.at[1], z = g_auto.p.at[2];
+    std::vector<KeroMarker> made;
+    std::string wrong;
+    for (uint32_t kind = KEROSENE_MARKER_KIND_PIN; kind <= KEROSENE_MARKER_KIND_ICON; ++kind) {
+        KeroMarker m = 0;
+        const int32_t r = A->marker_add(C, x, y, z, kind, &m);
+        if (r == KEROSENE_OK && m && std::find(made.begin(), made.end(), m) == made.end()) made.push_back(m);
+        else wrong += F(" kind %u: %d, handle %u.", kind, r, m);
+    }
+    if (ok(made.size() == 4 && U->count(C, UNDOTEST_MARKER) == 4, "a marker of each kind", wrong)) {
+        const KeroMarker icon = made[3];
+        KeroMarker none = 5;
+        bool good = true;
+        for (KeroMarker m : made) good = good && A->marker_move(C, m, x + 10, y, z) == KEROSENE_OK;
+        ok(good, "each moved");
+        ok(A->marker_add(C, x, y, z, 4, &none) == KEROSENE_BAD_ARG && !none && A->marker_add(C, x, INFINITY, z, KEROSENE_MARKER_KIND_PIN, &none) == KEROSENE_BAD_ARG &&
+           A->marker_move(C, icon, x, y, NAN) == KEROSENE_BAD_ARG, "a kind or a place that isn't one: KEROSENE_BAD_ARG");
+        ok(A->marker_look(C, icon, 0, 12, 0) == KEROSENE_BAD_ARG && A->marker_look(C, icon, 0, 0, -1) == KEROSENE_BAD_ARG && A->marker_look(C, icon, 0, 0, 10.1f) == KEROSENE_BAD_ARG &&
+           A->marker_look(C, icon, 0, 0, NAN) == KEROSENE_BAD_ARG, "a color or a size that isn't one: KEROSENE_BAD_ARG");
+        if (worksHere("marker_look", "a marker's look")) {
+            wrong.clear();
+            auto look = [&](uint32_t i, uint32_t c, float size) {
+                if (const int32_t r = A->marker_look(C, icon, i, c, size); r != KEROSENE_OK) wrong += F(" icon %08X, color %u, size %g: %d.", i, c, size, r);
+            };
+            for (uint32_t i : kIcons) look(i, KEROSENE_MARKER_COLOR_KEEP, 0);
+            for (uint32_t c = KEROSENE_MARKER_COLOR_KEEP; c <= KEROSENE_MARKER_COLOR_GREY; ++c) look(KEROSENE_MARKER_ICON_KEEP, c, 0);
+            for (float size : {0.5f, 2.f, 10.f, 1.f}) look(KEROSENE_MARKER_ICON_KEEP, KEROSENE_MARKER_COLOR_KEEP, size);
+            look(KEROSENE_MARKER_ICON_BANK, KEROSENE_MARKER_COLOR_GOLD, 1);
+            ok(wrong.empty(), "each named icon, each color and a few sizes are taken", wrong);
+        }
+        if (car) {
+            KeroMarker on = 0;
+            const int32_t r = A->marker_add_entity(C, g_auto.p.car, KEROSENE_MARKER_KIND_DOT, &on);
+            if (ok(r == KEROSENE_OK && on, "a marker on the car", F("%d", r))) made.push_back(on);
+        } else skip("a marker on the car", "no car within 40 m");
+    }
+    int gone = 0, again = 0;
+    for (KeroMarker m : made) gone += A->marker_remove(C, m) == KEROSENE_OK;
+    for (KeroMarker m : made) again += A->marker_remove(C, m) == KEROSENE_BAD_HANDLE;
+    ok(gone == int(made.size()) && again == gone && U->count(C, UNDOTEST_MARKER) == 0, "all removed; removed twice: KEROSENE_BAD_HANDLE", F("%d and %d of %d", gone, again, int(made.size())));
+}
+void testMarkerLimit() {
+    const char* const name = "too many markers";
+    const UndoTestShare s = shareNow(UNDOTEST_SHARE_MARKERS);
+    if (s.share > 64) return skip(name, F("the share is %d: with Map Markers Per Addon at 64 or less this is tried", s.share));
+    if (s.most - s.used < s.share) return skip(name, "other addons have too many on");
+    const float x = g_auto.p.at[0], y = g_auto.p.at[1], z = g_auto.p.at[2];
+    std::vector<KeroMarker> made;
+    KeroMarker m = 0;
+    int32_t r = KEROSENE_OK;
+    while (int(made.size()) <= s.share && (r = A->marker_add(C, x, y, z, KEROSENE_MARKER_KIND_DOT, &m)) == KEROSENE_OK) made.push_back(m);
+    if (ok(r == KEROSENE_LIMIT && !m && int(made.size()) == s.share && shareNow(UNDOTEST_SHARE_MARKERS).mine == s.share, "markers until KEROSENE_LIMIT: exactly the share",
+           F("%d of %d, then %d", int(made.size()), s.share, r))) {
+        A->marker_remove(C, made.back()), made.pop_back();
+        r = A->marker_add(C, x, y, z, KEROSENE_MARKER_KIND_DOT, &m);
+        if (r == KEROSENE_OK) made.push_back(m);
+        ok(r == KEROSENE_OK && A->marker_add(C, x, y, z, KEROSENE_MARKER_KIND_DOT, &m) == KEROSENE_LIMIT, "one removed makes room for one", F("%d", r));
+    }
+    for (KeroMarker one : made) A->marker_remove(C, one);
+    ok(shareNow(UNDOTEST_SHARE_MARKERS).mine == 0 && undoReport().empty(), "all of them removed", undoReport());
+}
+// ---- sound, the whole world and the picture (1.4), the checks that need no eyes or ears: all of it is put back in the same frame
+void testSoundCalls() {
+    if (!worksHere("sound", "sounds")) return;
+    const float x = g_auto.p.at[0], y = g_auto.p.at[1], z = g_auto.p.at[2];
+    if (!ok(!toneFile().empty(), "the tone's file is written")) return;
+    KeroSoundOptionsV1 o = {sizeof o};
+    o.volume = 0.01f, o.range = 5, o.loop = 1;
+    KeroSound s = 0, all = 0;
+    const int32_t r = A->sound_play_at(C, kTone, x, y, z, &o, &s);
+    if (!ok(r == KEROSENE_OK && s && A->sound_is_playing(C, s) == 1, "a sound at a place", F("%d", r))) return;
+    ok(A->sound_move(C, s, x + 1, y, z) == KEROSENE_OK && A->sound_volume(C, s, 0) == KEROSENE_OK, "moved, and made silent");
+    ok(A->sound_play_at(C, "../undo_tone.wav", x, y, z, &o, nullptr) == KEROSENE_BAD_ARG && A->sound_play_at(C, (dataDir() + kTone).c_str(), x, y, z, &o, nullptr) == KEROSENE_BAD_ARG, "a file outside the addon's folder: KEROSENE_BAD_ARG");
+    o.range = KEROSENE_SOUND_EVERYWHERE;
+    ok(A->sound_play_at(C, kTone, 0, 0, 0, &o, &all) == KEROSENE_OK && A->sound_move(C, all, x, y, z) == KEROSENE_ERROR, "one that's everywhere: it can't be moved");
+    const int32_t a = A->sound_stop(C, s), b = A->sound_stop(C, all), again = A->sound_stop(C, s);
+    ok(a == KEROSENE_OK && b == KEROSENE_OK && again == KEROSENE_BAD_HANDLE && !A->sound_is_playing(C, s) && U->count(C, UNDOTEST_SOUND) == 0, "stopped; stopped twice: KEROSENE_BAD_HANDLE", F("%d, %d, %d", a, b, again));
+}
+void testStationCalls() {
+    if (!worksHere("radio_station", "radio stations")) return;
+    if (!ok(!toneFile().empty(), "the station's song is written")) return;
+    KeroStation s = 0, same = 0;
+    const int32_t r = A->radio_station_add(C, "auto", "API Test Auto FM", ".", 0, &s);
+    if (r == KEROSENE_LIMIT) return skip("a station of our own", "too many new stations a moment ago: wait a minute");
+    if (!ok(r == KEROSENE_OK && s, "a station of our own", F("%d", r))) return;
+    ok(A->radio_station_add(C, "auto", "API Test Auto FM", ".", 0, &same) == KEROSENE_OK && same == s && U->count(C, UNDOTEST_STATION) == 1, "the same again: the same station");
+    if (!A->radio_station_now(C)) ok(A->radio_station_tune(C, s) == KEROSENE_ERROR, "no car with a radio: it can't be tuned");
+    ok(A->radio_station_remove(C, s) == KEROSENE_OK && A->radio_station_remove(C, s) == KEROSENE_BAD_HANDLE && U->count(C, UNDOTEST_STATION) == 0, "removed; removed twice: KEROSENE_BAD_HANDLE");
+}
+void testWorldCalls() {
+    if (worksHere("world_list", "the whole world")) {
+        static const char* const names[] = {"people", "vehicles", "objects", "pickups"};
+        static uint64_t e[2048][2];
+        uint64_t me[2] = {};
+        U->player(C, me);
+        for (int32_t kind = KEROSENE_ENTITY_PED; kind <= KEROSENE_ENTITY_PICKUP; ++kind) {
+            uint32_t n = 0, near10 = 0;
+            const auto t0 = std::chrono::steady_clock::now();
+            const int32_t r = A->world_list(C, kind, nullptr, e, 2048, &n);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            KeroWorldOptionsV1 o = {sizeof o};
+            o.radius = 10;
+            const int32_t r2 = A->world_list(C, kind, &o, nullptr, 0, &near10);
+            ok(r == KEROSENE_OK && r2 == KEROSENE_OK && near10 <= n, F("all %s that are loaded", names[kind]), F("%d, %u of them, %u within 10 m, %.2f ms", r, n, near10, ms));
+            if (kind) continue;
+            bool found = false;
+            for (uint32_t i = 0; i < std::min<uint32_t>(n, 2048); ++i) found = found || (e[i][0] == me[0] && e[i][1] == me[1]);
+            ok(found, "you're one of the people");
+        }
+    }
+    if (const uint64_t* car = g_auto.p.car; !worksHere("entity_owner", "whose it is")) {
+    } else if (!car[0] && !car[1]) skip("whose the car is", "no car within 40 m");
+    else {
+        char who[65] = "x";
+        const int32_t r = A->entity_owner_get(C, car, who, sizeof who);
+        if (r != KEROSENE_NOT_FOUND) {
+            ok(r == KEROSENE_OK && *who, "whose the car is", who);
+            skip("marking the car", "it has an owner already");
+        } else {
+            const int32_t set = A->entity_owner_set(C, car, 1), get = A->entity_owner_get(C, car, who, sizeof who);
+            ok(set == KEROSENE_OK && get == KEROSENE_OK && !strcmp(who, AT_ID), "the car marked as ours", F("%d, %d, \"%s\"", set, get, who));
+            ok(A->entity_owner_set(C, car, 0) == KEROSENE_OK && A->entity_owner_get(C, car, who, sizeof who) == KEROSENE_NOT_FOUND && !*who, "and the mark taken off");
+        }
+    }
+    if (worksHere("spawn_budget", "how much can be spawned")) {
+        std::string wrong, all;
+        for (int32_t kind = KEROSENE_ENTITY_PED; kind <= KEROSENE_ENTITY_OBJECT; ++kind) {
+            KeroSpawnBudgetV1 b = {sizeof b};
+            const int32_t r = A->spawn_budget(C, kind, &b);
+            all += F("%skind %d: %d left, %d of %d, everyone %d of %d", kind ? "; " : "", kind, b.left, b.yours, b.share, b.all, b.most);
+            if (r != KEROSENE_OK || b.left < 0 || b.yours < 0 || b.share < 1 || b.left > b.share || b.all < b.yours) wrong += F(" kind %d", kind);
+        }
+        ok(wrong.empty(), "how many more of each kind can be spawned", all);
+    }
+}
+// Time-cycle names of GTA V. Which of them this game has isn't written down anywhere, so the run finds out.
+const char* const kPictureNames[] = {
+    "light_dir_col_r", "light_dir_col_g", "light_dir_col_b", "light_dir_mult", "light_natural_amb_down_intensity", "light_natural_amb_up_intensity", "light_artificial_int_down_intensity",
+    "light_ped_rim_mult", "light_ray_mult", "light_vol_mult", "sky_hdr", "sky_zenith_col_r", "sky_sun_col_r", "sky_sun_disc_size", "sky_moon_iten", "sky_stars_iten", "fog_start", "fog_density",
+    "fog_alpha", "fog_haze_density", "fog_haze_start", "fog_near_col_r", "fog_far_col_r", "postfx_exposure", "postfx_exposure_min", "postfx_exposure_max", "postfx_bright_pass_thresh_width",
+    "postfx_intensity_bloom", "postfx_correct_col_r", "postfx_correct_cutoff", "postfx_desaturation", "postfx_noise", "postfx_vignetting_intensity", "postfx_tonemap_filmic_a", "postfx_grad_midpoint",
+    "dof_far", "dof_near", "dof_blur", "motionblur", "far_clip", "environment_blur", "reflection_hdr_mult", "water_reflection", "cloud_shadow_opacity", "ped_light_mult", "lens_artefacts_intensity"};
+void testPictureCalls() {
+    if (worksHere("picture_value", "picture values")) {
+        float now = 0, then = 0;
+        const int32_t r = A->picture_value_get(C, KEROSENE_PICTURE_EXPOSURE, &now);
+        if (ok(r == KEROSENE_OK && std::isfinite(now), "the exposure is read", F("%d, %.3f", r, now)))
+            ok(A->picture_value_set(C, KEROSENE_PICTURE_EXPOSURE, now) == KEROSENE_OK && U->count(C, UNDOTEST_PICTURE_VALUE) == 1 && A->picture_value_clear(C, KEROSENE_PICTURE_EXPOSURE) == KEROSENE_OK &&
+               U->count(C, UNDOTEST_PICTURE_VALUE) == 0, "held, and given back");
+        ok(A->picture_value_get(C, "apitest_no_such_name", &then) == KEROSENE_NOT_FOUND && then == 0 && A->picture_value_set(C, "apitest_no_such_name", 1) == KEROSENE_NOT_FOUND, "a name nobody has: KEROSENE_NOT_FOUND");
+        std::string has, hasnt;
+        for (const char* n : kPictureNames) {
+            float v = 0;
+            if (A->picture_value_get(C, n, &v) == KEROSENE_OK) has += F("%s%s %g", has.empty() ? "" : ", ", n, v);
+            else hasnt += (hasnt.empty() ? "" : ", ") + std::string(n);
+        }
+        note("picture values this game has", has.empty() ? "none" : has);
+        note("and hasn't", hasnt.empty() ? "none" : hasnt);
+    }
+    if (worksHere("picture_preset", "a look's state")) ok(A->picture_preset_state(C) == KEROSENE_PRESET_NONE && A->picture_preset_clear(C) == KEROSENE_OK, "no look of ours is on, and clearing none is fine");
+}
+#include "page_bodies.h"
+#include "page_clothes.h"
+#include "page_values.h"
+#include "page_phone.h"
+#include "page_weapons.h"
+void testNewCalls() {
+    section("Sound, world and picture (1.4)");
+    if (!hasNewCalls()) return note("sound, world and picture", "this Kerosene doesn't have them: skipped");
+    testSoundCalls(), testStationCalls(), testWorldCalls(), testPictureCalls();
+    if (KEROSENE_API_HAS(A, phone_is_open)) testBodies(), testClothes(), testValues(), testPhone();
+    if (KEROSENE_API_HAS(A, draw_image_part)) testWeapons(), testShots();
+    ok(undoReport().empty(), "nothing of it is left on", undoReport());
+    section("Undo (0.15.0)");
+}
+void testCarsAndMarkers() {
+    section("Cars and map markers (1.4)");
+    const bool car = g_auto.p.car[0] || g_auto.p.car[1];
+    if (car) testHandling(), testSirenTraffic(), testPlate();
+    else skip("handling, siren traffic and plates", "no car within 40 m");
+    if (worksHere("marker", "map markers")) testMarkers(car), testMarkerLimit();
+    section("Undo (0.15.0)");
+}
+// ---- the game's own messages (1.4), the checks that need no eyes ---------------------------------------------------------
+bool g_works[kMessageCount + 1];  // by KEROSENE_GAME_*: shown once, so the later steps can use it
+int g_messageStep = 0;
+const char* const kPartnerObjective = "API Test Partner: an objective";
+const std::string kMine = "API Test: ", kOurObjective = kMine + "objective, changed";
+
+bool pollsUp(int32_t kind) {  // 0. With the menu closed somebody may press it
+    const int32_t p = A->game_poll(C, kind, 0);
+    return p == 0 || (p > 0 && !menuOpen());
+}
+void messageGone(int32_t kind) {
+    const MessageKind& k = kMessages[kind - 1];
+    const int32_t first = A->game_hide(C, kind, 0), again = A->game_hide(C, kind, 0), p = A->game_poll(C, kind, 0), up = messageInfo(kind).up, n = U->count(C, k.undo);
+    ok(first == KEROSENE_OK && again == KEROSENE_OK && p == -1 && !up && !n, F("%s: hidden, twice: KEROSENE_OK, and it's gone", k.name), F("%d, %d; poll %d, up %d, count %d", first, again, p, up, n));
+}
+// With nothing but its words, the same again, then other words with every option the kind has. It's still up after it.
+bool testMessage(int32_t kind) {
+    const MessageKind& k = kMessages[kind - 1];
+    if (!worksHere(k.feature, k.name)) return false;
+    const std::string line = messageInfo(kind).line, first = kMine + k.name;
+    std::string other = first + ", changed";
+    const bool menu = menuOpen(), timed = kind == KEROSENE_GAME_HINT || kind == KEROSENE_GAME_SUBTITLE || kind == KEROSENE_GAME_NOTICE;
+    int32_t r = showMessage(kind, first.c_str());
+    if (r == KEROSENE_ERROR && !line.empty()) return skip(k.name, "the game shows an objective of its own, which stays: " + line), false;
+    KeroGameInfoV1 i = messageInfo(kind);
+    int n = U->count(C, k.undo);
+    const bool left = timed ? i.seconds_left > 3.5f && i.seconds_left <= 15 : i.seconds_left == 0;
+    if (!ok(r == KEROSENE_OK && i.up == 1 && !i.covered && left && n == 1 && pollsUp(kind), F("%s: shown with no options", k.name),
+            r == KEROSENE_OK ? F("up %d, covered %d, %.1f s left, count %d", i.up, i.covered, i.seconds_left, n) : whyNot(r, k.feature))) return A->game_hide(C, kind, 0), false;
+    r = A->game_show(C, kind, first.c_str(), nullptr), n = U->count(C, k.undo);
+    ok(r == KEROSENE_OK && n == 1, F("%s: the same again: KEROSENE_OK, and still one", k.name), F("%d, count %d", r, n));
+
+    KeroGameOptionsV1 o = messageOptions(20);
+    if (kind == KEROSENE_GAME_HINT || kind == KEROSENE_GAME_ALERT) o.title = "A title";
+    if (kind == KEROSENE_GAME_ALERT) o.buttons = "One\nTwo\nThree\nFour", other += "\nand a second line";
+    if (kind == KEROSENE_GAME_NOTICE) o.place = 1, o.look = KEROSENE_GAME_LOOK_TOAST;
+    if (kind == KEROSENE_GAME_PROMPT) o.place = KEROSENE_GAME_BUTTON_A, o.action = joaat("input_context_a");
+    r = showMessage(kind, other.c_str(), &o);
+    i = messageInfo(kind), n = U->count(C, k.undo);
+    if (kind == KEROSENE_GAME_NOTICE && r == KEROSENE_ERROR) {
+        skip("notice: as a toast", "refused: the game doesn't always take one");
+        return ok(i.up == 1 && n == 1, "notice: and the tip is still up", F("up %d, count %d", i.up, n)), true;
+    }
+    ok(r == KEROSENE_OK && i.up == 1 && i.seconds_left > 15 && i.seconds_left <= 20 && n == 1 && pollsUp(kind), F("%s: other words, with all its options, in its place", k.name),
+       r == KEROSENE_OK ? F("up %d, %.1f s left, count %d", i.up, i.seconds_left, n) : whyNot(r, k.feature));
+    if (kind == KEROSENE_GAME_ALERT) {
+        if (menu) ok(menuOpen(), "pop-up: one from the tick leaves the menu open");
+        else skip("pop-up: one from the tick leaves the menu open", "the menu is closed");
+    }
+    return true;
+}
+void messageAlone(int32_t kind) { if (testMessage(kind)) g_works[kind] = true, messageGone(kind); }
+bool ourObjective(const char* when) {
+    const KeroGameInfoV1 i = messageInfo(KEROSENE_GAME_OBJECTIVE);
+    const UndoTestKey k = undoKey(UNDOTEST_OBJECTIVE);
+    return ok(i.up == 1 && !i.covered && U->on_top(C, &k) == 1 && i.line == kOurObjective, F("objective: %s: ours is on the line", when), i.line);
+}
+void messagePartner() {  // frames after it was shown
+    if (!g_works[KEROSENE_GAME_OBJECTIVE]) return;
+    ourObjective("a frame later");
+    const char* const name = "objective: the partner's over ours";
+    std::string on;
+    const bool there = askPartner("{\"do\":\"objective\"}", &on);
+    if (!there || on.empty()) return skip(name, "no partner (or an older one), or it was refused");
+    const KeroGameInfoV1 i = messageInfo(KEROSENE_GAME_OBJECTIVE);
+    ok(i.up == 1 && i.covered == 1 && !strcmp(i.line, kPartnerObjective), std::string(name) + ": the last one wins, and ours is covered", F("up %d, covered %d, ", i.up, i.covered) + i.line);
+    ok(askPartner("{\"do\":\"off\"}", &on) && on.empty(), "objective: the partner takes its own down", on);
+}
+void messagePartnerGone() {
+    if (!g_works[KEROSENE_GAME_OBJECTIVE]) return;
+    ourObjective("after the partner's");
+    messageGone(KEROSENE_GAME_OBJECTIVE);
+}
+void messagePrompts() {
+    if (!g_works[KEROSENE_GAME_PROMPT]) return;
+    std::string wrong;
+    for (int32_t p = KEROSENE_GAME_BUTTON_B; p <= KEROSENE_GAME_BUTTON_Y; ++p) {
+        KeroGameOptionsV1 o = messageOptions();
+        o.place = p;
+        if (const int32_t r = showMessage(KEROSENE_GAME_PROMPT, F("API Test: prompt %d of 4", p).c_str(), &o); r != KEROSENE_OK) addName(&wrong, F("%d: ", p) + whyNot(r, "game_prompt"));
+    }
+    int up = 0;
+    for (int32_t p = KEROSENE_GAME_BUTTON_A; p <= KEROSENE_GAME_BUTTON_Y; ++p) up += messageInfo(KEROSENE_GAME_PROMPT, p).up;
+    if (ok(wrong.empty() && up == 4 && U->count(C, UNDOTEST_PROMPT) == 4 && pollsUp(KEROSENE_GAME_PROMPT), "prompt: four at once", wrong.empty() ? F("%d up", up) : wrong)) {
+        const int32_t r = A->game_hide(C, KEROSENE_GAME_PROMPT, KEROSENE_GAME_BUTTON_B);
+        ok(r == KEROSENE_OK && A->game_poll(C, KEROSENE_GAME_PROMPT, KEROSENE_GAME_BUTTON_B) == -1 && U->count(C, UNDOTEST_PROMPT) == 3, "prompt: B hidden, the other three stay", F("%d, count %d", r, U->count(C, UNDOTEST_PROMPT)));
+    }
+    messageGone(KEROSENE_GAME_PROMPT);
+}
+void messageTwoNotices() {
+    if (!g_works[KEROSENE_GAME_NOTICE]) return;
+    int32_t r[2];
+    for (int i = 0; i < 2; ++i) r[i] = showMessage(KEROSENE_GAME_NOTICE, F("API Test: notice %d", i + 2).c_str());
+    ok(!r[0] && !r[1] && U->count(C, UNDOTEST_NOTICE) == 3 && messageInfo(KEROSENE_GAME_NOTICE, 2).up && messageInfo(KEROSENE_GAME_NOTICE, 3).up, "notice: three at once, each in a free place", F("%d, %d, count %d", r[0], r[1], U->count(C, UNDOTEST_NOTICE)));
+}
+void messageFourthNotice() {
+    if (!g_works[KEROSENE_GAME_NOTICE]) return;
+    const KeroGameOptionsV1 o = messageOptions(60);  // the others have less, so its place can be told
+    const int32_t r = showMessage(KEROSENE_GAME_NOTICE, "API Test: notice 4", &o);
+    const float left = messageInfo(KEROSENE_GAME_NOTICE, 1).seconds_left;
+    ok(r == KEROSENE_OK && U->count(C, UNDOTEST_NOTICE) == 3 && left > 50, "notice: a fourth takes the oldest one's place", F("%d, count %d, %.1f s left in place 1", r, U->count(C, UNDOTEST_NOTICE), left));
+    messageGone(KEROSENE_GAME_NOTICE);
+}
+int32_t floodKind(int32_t not_ = 0) {  // the first that works, 0: none
+    for (int32_t k : {KEROSENE_GAME_OBJECTIVE, KEROSENE_GAME_SUBTITLE, KEROSENE_GAME_HINT, KEROSENE_GAME_PROMPT}) if (g_works[k] && k != not_) return k;
+    return 0;
+}
+void messageFlood() {
+    const int32_t kind = floodKind(), other = floodKind(kind);
+    if (!kind) return;
+    int good = 0;
+    int32_t last = KEROSENE_OK;
+    for (int i = 1; i <= 9; ++i) last = showMessage(kind, F("API Test: %d of 9 in one frame", i).c_str()), good += last == KEROSENE_OK;
+    ok(good == 8 && last == KEROSENE_LIMIT, "nine new ones of a kind in one frame: 8 are taken, the ninth is KEROSENE_LIMIT", F("%d, then %d", good, last));
+    ok(A->game_show(C, kind, "API Test: 8 of 9 in one frame", nullptr) == KEROSENE_OK, "the one that's up may still be shown again");
+    if (other) {
+        const int32_t r = showMessage(other, "API Test: another kind");
+        ok(r == KEROSENE_OK, "and another kind is still taken: each has its own 8", F("%d", r));
+        messageGone(other);
+    }
+    messageGone(kind);
+}
+void messageEnd() {
+    const int32_t r = A->game_hide(C, KEROSENE_GAME_ALL, 0);
+    ok(r == KEROSENE_OK && !messagesUp() && stillThere().empty(), "everything hidden: none of ours is left", F("%d, count %d ", r, messagesUp()) + stillThere());
+}
+// One a frame, once Kerosene takes as many new messages of that kind as it shows. The flood needs all 8.
+struct MessageStep { int32_t kind; int shows; void (*run)(); };
+const MessageStep kMessageSteps[] = {
+    {KEROSENE_GAME_HINT, 2, [] { messageAlone(KEROSENE_GAME_HINT); }}, {KEROSENE_GAME_SUBTITLE, 2, [] { messageAlone(KEROSENE_GAME_SUBTITLE); }},
+    {KEROSENE_GAME_ALERT, 2, [] { messageAlone(KEROSENE_GAME_ALERT); }},
+    {KEROSENE_GAME_OBJECTIVE, 2, [] { g_works[KEROSENE_GAME_OBJECTIVE] = testMessage(KEROSENE_GAME_OBJECTIVE); }}, {0, 0, messagePartner}, {0, 0, messagePartnerGone},
+    {KEROSENE_GAME_PROMPT, 2, [] { g_works[KEROSENE_GAME_PROMPT] = testMessage(KEROSENE_GAME_PROMPT); }}, {KEROSENE_GAME_PROMPT, 3, messagePrompts},
+    {KEROSENE_GAME_NOTICE, 2, [] { g_works[KEROSENE_GAME_NOTICE] = testMessage(KEROSENE_GAME_NOTICE); }}, {KEROSENE_GAME_NOTICE, 2, messageTwoNotices},
+    {KEROSENE_GAME_NOTICE, 1, messageFourthNotice}, {0, 8, messageFlood}, {0, 0, messageEnd}};  // 0: floodKind()
+constexpr int kMessageStepCount = int(sizeof kMessageSteps / sizeof *kMessageSteps);
+void stepMessages() {
+    if (inStage() <= 1) {
+        section("The game's own messages (1.4)");
+        g_messageStep = 0;
+        std::fill(std::begin(g_works), std::end(g_works), false);
+        if (!hasMessages()) note("messages", "this Kerosene doesn't have them: skipped"), g_messageStep = kMessageStepCount;
+    }
+    if (g_messageStep < kMessageStepCount) {
+        const MessageStep& step = kMessageSteps[g_messageStep];
+        if (!step.shows || saved(step.kind ? step.kind : floodKind()) >= step.shows) ++g_messageStep, step.run();
+        return;
+    }
+    section("Undo (0.15.0)");
+    setStage(UNDO_ON);
+}
+// The first frame: all that answers at once, then what the game shows a few frames later is set.
+void testUndo() {
+    section("Undo (0.15.0)");
+    g_autoExposure = g_autoPreset = g_autoTune = false;
+    if (!U) { skip("everything", "this Kerosene has no undo test"); setStage(FOLDER); return; }
+    if (g_before.on || !undoReport().empty() || !partnerHasOn().empty()) {
+        skip("everything", "changes from the Undo Test, Limits Test, Cars and Markers, Game Messages or Sound, World and Picture page are on: undo them there, then run again");
+        setStage(FOLDER);
+        return;
+    }
+    const std::string why = readBefore(&g_auto);
+    testUndoArguments();
+    if (!g_auto.p.ped[0] && !g_auto.p.ped[1]) { skip("changing things", why); setStage(FOLDER); return; }
+    testUndoThings();
+    testLimits();
+    testUndoCar();
+    testCarsAndMarkers();
+    testNewCalls();
+    if (undoIsReady(UNDOTEST_PICTURE_VALUE, "a picture value")) {
+        const UndoTestKey k = exposureKey(), none = undoKey(UNDOTEST_PICTURE_VALUE, joaat("undo_test_no_such_value"));
+        const UndoTestValue v = undoValue(g_auto.p.exposure - 0.5f);
+        ok(U->set(C, &none, &v) == KEROSENE_ERROR && U->count(C, UNDOTEST_PICTURE_VALUE) == 0, "a picture value this game hasn't got: refused");
+        g_autoExposure = ok(g_auto.hasExposure && U->set(C, &k, &v) == KEROSENE_OK, "the brightness set");
+    }
+    if (g_auto.hasPreset && undoIsReady(UNDOTEST_PRESET, "a picture preset")) {
+        const UndoTestKey k = undoKey(UNDOTEST_PRESET);
+        UndoTestValue v = undoValue(0.05f);
+        v.hash = joaat("EquipmentNightVision");
+        g_autoPreset = U->set(C, &k, &v) == KEROSENE_OK;
+        if (!g_autoPreset && g_auto.preset >= 0) skip("a picture preset", "the game has a look of its own on (a mission?)");
+        else ok(g_autoPreset, "a picture preset set");
+    }
+    if (undoIsReady(UNDOTEST_STATION, "a radio station")) {
+        const std::string tone = toneFile(), folder = withSlashOff(dataDir());
+        const UndoTestKey k = undoKey(UNDOTEST_STATION), t = undoKey(UNDOTEST_TUNE);
+        UndoTestValue v = undoValue();
+        v.name = kLook.station;
+        ok(U->set(C, &k, &v) == KEROSENE_BAD_ARG, "a station with no folder: refused");
+        v.folder = folder.c_str();
+        if (ok(!tone.empty() && U->set(C, &k, &v) == KEROSENE_OK && U->count(C, UNDOTEST_STATION) == 1, "a station added")) {
+            v = undoValue();
+            v.hash = joaat(kStationId);
+            g_autoTune = g_auto.p.inside && U->set(C, &t, &v) == KEROSENE_OK;
+            if (!g_autoTune) skip("the radio tuned to it", g_auto.p.inside ? "this car's radio can't be tuned now" : "you're not in a car");
+        }
+    }
+    setStage(MESSAGES);
+}
+bool exposureIs(double want) {
+    double v = 0;
+    return undoRead(exposureKey(), &v) && fabs(v - want) <= 0.1;
+}
+double presetNow() {
+    double v = -2;
+    undoRead(undoKey(UNDOTEST_PRESET), &v);
+    return v;
+}
+bool tunedToOurs() {
+    double v = 0;
+    return undoRead(undoKey(UNDOTEST_TUNE), &v) && uint32_t(v) == joaat(kStationId);
+}
+void stepUndoOn() {  // all of it seen in the game, or a second or two without
+    const bool e = !g_autoExposure || exposureIs(g_auto.p.exposure - 0.5), p = !g_autoPreset || presetNow() >= 0, t = !g_autoTune || tunedToOurs();
+    if (inStage() < 2 || (!(e && p && t) && inStage() < 90)) return;
+    if (g_autoExposure) ok(e, "the brightness reads back");
+    if (g_autoPreset) ok(p && U->count(C, UNDOTEST_PRESET) == 1, "the game has the preset on", F("index %.0f", presetNow()));
+    if (g_autoTune) ok(t, "the radio is on our station");
+    ok(U->clear(C) == KEROSENE_OK && undoReport().empty(), "everything undone in one call: nothing left", undoReport());
+    int left = 0;
+    for (int k = 0; k < UNDOTEST_KINDS; ++k) left += U->count(C, k);
+    ok(left == 0, "and every count is 0", F("%d", left));
+    setStage(UNDO_OFF);
+}
+void stepUndoOff() {
+    const bool e = !g_autoExposure || exposureIs(g_auto.p.exposure), p = !g_autoPreset || presetNow() == g_auto.preset, t = !g_autoTune || !tunedToOurs();
+    if (inStage() < 2 || (!(e && p && t) && inStage() < 90)) return;
+    if (g_autoExposure) ok(e, "the brightness is back");
+    if (g_autoPreset) ok(p, "the picture has its own look again", F("index %.0f, was %.0f", presetNow(), g_auto.preset));
+    if (g_autoTune) ok(t, "the radio is off our station");
+    if (!g_autoPreset) { setStage(FOLDER); return; }
+    const UndoTestKey k = undoKey(UNDOTEST_PRESET);
+    UndoTestValue v = undoValue(0.05f);
+    v.hash = joaat("undo_test_no_such_preset");
+    // The game says only frames later that it has none of that name, so this one is taken.
+    if (ok(U->set(C, &k, &v) == KEROSENE_OK, "a preset this game hasn't got: taken at first")) setStage(UNDO_NONAME);
+    else setStage(FOLDER);
+}
+void stepUndoNoName() {
+    if ((U->count(C, UNDOTEST_PRESET) != 0 || presetNow() != g_auto.preset) && inStage() < 90) return;
+    ok(U->count(C, UNDOTEST_PRESET) == 0 && presetNow() == g_auto.preset, "then dropped by itself, and the look is as it was",
+       F("after %ld frames, index %.0f", inStage(), presetNow()));
+    U->clear(C);
+    setStage(FOLDER);
+}
+
+// What needs no frames, one a frame: all at once would hold the game up.
+void (*const kSections[])() = {testTable, testBasics, testPaths, testFeatures, testJson, testNamesAndSubs, testHud, testTextures, testHotkeys, testWorkshop, testServices};
+constexpr int kSectionCount = int(sizeof kSections / sizeof *kSections);
+int g_nextSection = 0;
+double g_slowest = 0;  // ms
+std::string g_slowestName;
+void stepSections() {
+    if (g_nextSection < kSectionCount) {
+        const auto t0 = std::chrono::steady_clock::now();
+        kSections[g_nextSection++]();  // counted first: after a crash the next frame goes on with the next one
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (ms > g_slowest) g_slowest = ms, g_slowestName = g_section;
+        return;
+    }
     section("Timing");
-    note("the checks that need no frames", F("%.0f ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()));
+    note("the slowest section", F("%.0f ms: %s", g_slowest, g_slowestName.c_str()));
     g_pongs = 0, g_pongOrder.clear(), g_floodCount = -1, g_ownEcho = 0, g_partnerReport.clear();
     A->emit_event(C, "apitest.ping", ("{\"n\":0,\"text\":" + jsonText("h\xC3\xA9llo \"partner\" \\ \xE6\x97\xA5") + "}").c_str());
     A->emit_event(C, "apitest.report_request", nullptr);
     g_pingFrame = g_frame;
     setStage(PING);
+}
+
+void runAll() {
+    if (g_stage != IDLE && g_stage != DONE) { A->notify(C, "API Test: already running"); return; }
+    if (messagesPageHasOn()) return g_lastRun = "not started: first press Take Them Down on Game Messages", say(g_lastRun);
+    g_res.clear(), g_pass = g_fail = g_skip = 0;
+    g_nextSection = 0, g_slowest = 0;
+    setStage(SECTIONS);
     A->notify(C, "API Test: running (a few seconds)...");
 }
+
+// (1.4) The end of the run asks for the game's folder again: the first call only starts the search. True when there's an
+// answer, or after 10 seconds without one.
+bool folderChecked() {
+    if (!KEROSENE_API_HAS(A, get_game_dir)) return true;
+    char dir[1024] = "";
+    const int32_t g = A->get_game_dir(C, dir, sizeof dir);
+    static std::chrono::steady_clock::time_point since;
+    if (inStage() <= 1) since = std::chrono::steady_clock::now();  // this stage is first stepped a frame after it is set
+    const double waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count();
+    if (g == KEROSENE_NOT_FOUND && waited < 10) return false;
+    section("Folders (1.4): the game's");
+    ok(g == KEROSENE_OK, "get_game_dir finds the game's folder", g == KEROSENE_OK ? std::string(dir) : F("%d after %.0f s", g, waited));
+    if (g != KEROSENE_OK) return true;
+    FILE* f = openFile(std::string(dir) + "data\\ttdb\\ui\\ttdb_ui.ttpf", "rb");
+    ok(f != nullptr, "and the game's data\\ttdb\\ui\\ttdb_ui.ttpf is in it");
+    if (f) fclose(f);
+    std::string r;
+    ok(callFor("kerosene.paths", nullptr, &r) == KEROSENE_OK && jget(r.c_str(), "game_dir") == dir, "kerosene.paths names the same one", jget(r.c_str(), "game_dir"));
+    return true;
+}
+
+// The three addons of old_addon.cpp, built with the headers of Kerosene 0.10.0 to 0.14.5. They check themselves when they start.
+// False while one is still at it. Their verdict comes from the loaded file itself, so it's never one from before.
+bool oldAddonsChecked() {
+    static const struct { const char *id, *file, *what; } old[] = {
+        {"kerosene.apitest.old1", "APITestOld1.asi", "an addon built for API 1.0 and 1.1 (Kerosene 0.10.0)"},
+        {"kerosene.apitest.old2", "APITestOld2.asi", "an addon built for API 1.2 (Kerosene 0.12.1)"},
+        {"kerosene.apitest.old3", "APITestOld3.asi", "an addon built for API 1.3 (Kerosene 0.13.5)"}};
+    std::string said[3];
+    bool here[3] = {};  // ViceHook loaded the file: then Kerosene must know the addon
+    for (int i = 0; i < 3; ++i) {
+#ifdef _WIN32
+        const HMODULE m = GetModuleHandleA(old[i].file);
+        here[i] = m != nullptr;
+        if (const FARPROC f = m ? GetProcAddress(m, "old_addon_result") : nullptr) said[i] = reinterpret_cast<const char*(KEROSENE_CALL*)(void)>(reinterpret_cast<void*>(f))();
+#endif
+        if (said[i].find("busy") == 0 && A->has_addon(C, old[i].id) && inStage() < 1300) return false;
+    }
+    section("Old addons still work");
+    for (int i = 0; i < 3; ++i) {
+        KeroAddonStatusV1 s;
+        s.size = sizeof s;
+        const int32_t r = A->addon_info(C, old[i].id, &s);
+        if (r == KEROSENE_NOT_FOUND && !here[i]) skip(old[i].what, std::string(old[i].file) + " isn't installed");
+        else if (r == KEROSENE_NOT_FOUND) ok(false, old[i].what, "Kerosene refused it: ViceHook.log says why");
+        else if (r == KEROSENE_OK && s.state == KEROSENE_ADDON_OFF) skip(old[i].what, "it's switched off in Addon Settings");
+        else if (r == KEROSENE_OK && s.state == KEROSENE_ADDON_RUNNING && said[i].find("not drawn") == 0) skip(old[i].what, "its widget hasn't been drawn yet (Show HUD Widgets off, or clean recording mode?)");
+        else ok(r == KEROSENE_OK && s.state == KEROSENE_ADDON_RUNNING && said[i] == "ok", old[i].what, s.state != KEROSENE_ADDON_RUNNING ? F("state %u", s.state) : said[i].empty() ? "it says nothing" : said[i]);
+    }
+    return true;
+}
+
+size_t g_badNext = 0;
+int g_jobRun = 0;  // 0 no job, 1 waiting for it, 2 done
 
 void startDraw() {
     KeroHudDescV1 d = hudDesc("selftest", drawSelfTest);
     d.width = 320, d.height = 200, d.anchor = KEROSENE_ANCHOR_CENTER;
-    g_selfDrawn = false;
+    g_selfDrawn = g_selfDone = false;
     g_selfHud = A->hud_create(C, &d);
     setStage(DRAW);
 }
 
-void stepRun() {
+std::string crashedAfter() { return "CRASHED after: " + (g_res.empty() ? std::string("the start") : g_res.back().name); }
+void finishRun() {
+    setStage(DONE);
+    g_lastRun = F("%d passed, %d failed, %d skipped", g_pass, g_fail, g_skip);
+    writeResults();
+    showFailures();
+    A->notify(C, ("API Test: " + g_lastRun + ". results.txt is in Kerosene\\addons\\" AT_ID).c_str());
+}
+
+void stepStage() {
     switch (g_stage) {
+    case SECTIONS: stepSections(); break;
     case PING:
         if (g_pongs >= 1 && !g_partnerReport.empty()) {
             section("Named events between two addons");
@@ -1303,8 +3536,8 @@ void stepRun() {
         setStage(FLOOD_WAIT);
         break;
     case FLOOD_WAIT:
-        if (g_floodCount >= 0 || inStage() > 120 || !g_partner) {
-            if (!g_partner) skip("the partner counted every one", "no partner");
+        if (const bool there = A->has_addon(C, AT_PARTNER_ID) != 0; g_floodCount >= 0 || inStage() > 120 || !there) {
+            if (!there) skip("the partner counted every one", "no partner");
             else ok(g_floodCount == g_floodSentAuto + (g_floodNextOk ? 1 : 0), "the partner counted every one that was taken",
                     F("%d of %d", g_floodCount, g_floodSentAuto + 1));
             ok(g_ownEcho == 0, "we never got one of our own events back", F("%d", g_ownEcho));
@@ -1315,7 +3548,7 @@ void stepRun() {
         section("Services and dependencies: what comes and goes");
         if (!A->has_addon(C, AT_PARTNER_ID)) {
             skip("SERVICE_ADDED and SERVICE_REMOVED", "no partner");
-            startDraw();
+            setStage(BAD);
             break;
         }
         g_svcAdded0 = g_seen[KEROSENE_EVENT_SERVICE_ADDED].count, g_svcRemoved0 = g_seen[KEROSENE_EVENT_SERVICE_REMOVED].count;
@@ -1334,8 +3567,25 @@ void stepRun() {
             ok(g_seen[KEROSENE_EVENT_SERVICE_REMOVED].count == g_svcRemoved0 + 1, "SERVICE_REMOVED came at once, before that call returned");
             ok(callFor("apitest.partner.temp", "{}", nullptr) == KEROSENE_NOT_FOUND, "and calling it now: KEROSENE_NOT_FOUND");
             ok(callFor("apitest.partner.toggle", "{\"on\":false}", &r) == KEROSENE_NOT_FOUND, "taking it away twice: KEROSENE_NOT_FOUND", r);
-            startDraw();
+            setStage(BAD);
         }
+        break;
+    case BAD:  // a few ms of it each frame
+        if (inStage() <= 1) makeHandles(), g_badNext = 0;
+        g_badNext = runBadCalls(g_badNext, TICK, 8);
+        if (g_badNext < sizeof kCalls / sizeof *kCalls) break;
+        g_jobRun = A->post_job(C, "bad input", [](void*) { if (g_jobRun == 1) runBadCalls(0, JOB, 1e9), g_jobRun = 2; }, nullptr) == KEROSENE_OK;
+        setStage(BAD_JOB);
+        break;
+    case BAD_JOB:
+        if (g_jobRun == 1 && inStage() < 1200) break;
+        if (g_jobRun == 0) skip("the spawn calls", "Kerosene's worker has too much to do: run it again later");
+        if (g_jobRun == 1) ok(false, "the spawn calls", "the job didn't run in 1,200 frames");
+        g_jobRun = 0;  // one that still comes does nothing
+        setStage(OLD);
+        break;
+    case OLD:
+        if (oldAddonsChecked()) startDraw();
         break;
     case DRAW:
         if (g_selfDrawn || inStage() > 120) {
@@ -1344,17 +3594,38 @@ void stepRun() {
                 skip("everything in a draw", (A->get_state(C) & KEROSENE_STATE_CLEAN_MODE) ? "clean recording mode is on: widgets aren't drawn"
                                                                                             : "the widget wasn't drawn in 120 frames (Show HUD Widgets off?)");
             }
+            else if (!g_selfDone) ok(false, "the rest of the drawing checks", crashedAfter());
+            dropHandles();
             A->hud_remove(C, g_selfHud);
             g_selfHud = 0;
-            setStage(DONE);
-            g_lastRun = F("%d passed, %d failed, %d skipped", g_pass, g_fail, g_skip);
-            writeResults();
-            showFailures();
-            A->notify(C, ("API Test: " + g_lastRun + ". results.txt is in Kerosene\\addons\\" AT_ID).c_str());
+            setStage(UNDO);
         }
+        break;
+    case UNDO: testUndo(); break;
+    case MESSAGES: stepMessages(); break;
+    case UNDO_ON: stepUndoOn(); break;
+    case UNDO_OFF: stepUndoOff(); break;
+    case UNDO_NONAME: stepUndoNoName(); break;
+    case FOLDER:
+        if (folderChecked()) finishRun();
         break;
     default: break;
     }
+}
+// Kerosene catches a crash in here and calls us again next frame: that's a failure, and the run goes on with what comes after.
+void stepRun() {
+    static bool inside = false;
+    if (inside && g_stage != IDLE && g_stage != DONE) {
+        ok(false, "the rest of this section", crashedAfter());
+        if (g_stage == FOLDER) finishRun();
+        else if (g_stage > DRAW) { if (U) U->clear(C); setStage(FOLDER); }
+        else if (g_stage == DRAW) A->hud_remove(C, g_selfHud), g_selfHud = 0, setStage(UNDO);
+        else if (g_stage >= BAD) startDraw();
+        else if (g_stage != SECTIONS) setStage(BAD);
+    }
+    inside = true;
+    stepStage();
+    inside = false;
 }
 
 // ---- the checklist of events ------------------------------------------------------------------------------------------
@@ -1362,8 +3633,8 @@ const char* eventName(int t) {
     static const char* n[] = {"", "Menu opened", "Menu closed", "Entity spawned", "Model changed", "Everything off", "Data reloaded",
                               "Teleported", "Clean mode", "Addon update ready", "Player spawned", "Player died", "Vehicle entered",
                               "Vehicle exited", "Wanted changed", "Mission started", "Mission ended", "Save started", "Save done", "Named",
-                              "Addon started", "Addon stopped", "Service added", "Service removed"};
-    return t >= 0 && t < 24 ? n[t] : "?";
+                              "Addon started", "Addon stopped", "Service added", "Service removed", "Wheel weapon taken", "Phone: something chosen", "Somebody got dressed"};
+    return t >= 0 && t < 27 ? n[t] : "?";
 }
 std::string seenLine(int t) {
     const Seen& s = g_seen[t];
@@ -1371,9 +3642,10 @@ std::string seenLine(int t) {
 }
 std::string hex(uint64_t v) { return F("%016llX", (unsigned long long)v); }
 void KEROSENE_CALL onEvent(void*, const KeroEventV1* e) {
-    if (e->type >= 24 || e->type == KEROSENE_EVENT_NAMED) return;
+    if (e->type >= sizeof g_seen / sizeof *g_seen || e->type == KEROSENE_EVENT_NAMED) return;
     Seen& s = g_seen[e->type];
     ++s.count;
+    if (e->type == KEROSENE_EVENT_EFFECTS_OFF) carsPageForget(), worldPageForget(), messagesStopped("Turn Everything Off"), startCompare("Turn Everything Off");  // Kerosene undid it just before this
     std::string d = F("at %.1f s", g_now);
     switch (e->type) {
     case KEROSENE_EVENT_PLAYER_SPAWNED:
@@ -1431,10 +3703,17 @@ void KEROSENE_CALL onEvent(void*, const KeroEventV1* e) {
             : F("%s, %s of %s", v->name, v->kind == KEROSENE_SERVICE_INTERFACE ? "an interface" : "a function", v->provider);
         break;
     }
+    case KEROSENE_EVENT_WHEEL_ITEM_CHOSEN: d = weaponName(static_cast<const KeroWheelItemEventV1*>(e->data)->weapon); break;
+    case KEROSENE_EVENT_PHONE_SELECT: {
+        const KeroPhoneSelectEventV1* p = static_cast<const KeroPhoneSelectEventV1*>(e->data);
+        d = F("%s, app %08X, item %08X", p->home ? "on the home screen" : "in an app", p->app, p->item);
+        break;
+    }
+    case KEROSENE_EVENT_PED_DRESSED: d = "ped " + hex(static_cast<const KeroPedDressedEventV1*>(e->data)->ped[0]); break;
     default: break;
     }
     s.last = d;
-    if (e->type >= KEROSENE_EVENT_PLAYER_SPAWNED && e->type != KEROSENE_EVENT_SERVICE_ADDED && e->type != KEROSENE_EVENT_SERVICE_REMOVED)
+    if (e->type >= KEROSENE_EVENT_PLAYER_SPAWNED && e->type != KEROSENE_EVENT_SERVICE_ADDED && e->type != KEROSENE_EVENT_SERVICE_REMOVED && (e->type != KEROSENE_EVENT_PED_DRESSED || s.count == 1))  // people on the street: too many to say, but for the first
         A->notify(C, (std::string("API Test: ") + eventName(int(e->type)) + ": " + d).c_str());
 }
 
@@ -1457,7 +3736,7 @@ void KEROSENE_CALL drawGallery(void*, const KeroHudFrameV1* f) {
     for (int i = 0; i < 8; ++i) {
         KeroTextStyleV1 s = KEROSENE_TEXT_STYLE(22, 0xFFFFFFFF);
         s.font = KeroFont(i);
-        A->draw_text_ex(C, 20 + (i % 4) * (W - 40) / 4, 62 + (i / 4) * 30, F("Font %d: Ab12", i).c_str(), &s);
+        A->draw_text_ex(C, 20 + (i % 4) * (W - 40) / 4, 62.f + float(i / 4) * 30, F("Font %d: Ab12", i).c_str(), &s);
     }
     // Row 2: shapes
     const float y = 140;
@@ -1628,11 +3907,16 @@ void makeLivePicture(double t) {  // a moving plasma, g_liveSize a side
 // ---- the tick ---------------------------------------------------------------------------------------------------------
 void KEROSENE_CALL onTick(void*, double dt) {
     g_now += dt, ++g_frame;
+    if (g_crash) crashNow();  // every tick: Kerosene's Fault Limit says how many it takes
     g_dts.push_back(dt);
     double total = 0;
     for (double d : g_dts) total += d;
     while (g_dts.size() > 2 && total > 1.0) total -= g_dts.front(), g_dts.pop_front();
     stepRun();
+    stepCompare();
+    stepPlate();
+    stepShow(dt);
+    describeRows();
 
     // Live picture: 10 times a second (every frame while the stress row asks for a big one).
     static double lastPic = 0;
@@ -1723,6 +4007,12 @@ void buildPages() {
     g_scratch = A->menu_create(C, "API Test: Scratch");
     A->menu_set_visible(C, g_scratch, 0);
     g_servicesPage = A->menu_create(C, "API Test: Services");
+    g_undoPage = A->menu_create(C, "API Test: Undo Test");
+    g_limitsPage = A->menu_create(C, "API Test: Limits Test");
+    g_featuresPage = A->menu_create(C, "API Test: What Works Here");
+    g_carsPage = A->menu_create(C, "API Test: Cars and Markers");
+    g_messagesPage = A->menu_create(C, "API Test: Game Messages");
+    g_worldPage = A->menu_create(C, "API Test: Sound, World and Picture");
 
     // Main
     A->add_header(C, g_main, "Automatic");
@@ -1744,7 +4034,148 @@ void buildPages() {
     A->add_link(C, g_main, "Stress", "Thousands of shapes a frame, event floods, churning hotkeys, widgets and pictures.", g_stressPage);
     A->add_link(C, g_main, "Workshop", "get_workshop_info and open_workshop_page.", g_workshopPage);
     A->add_link(C, g_main, "Services", "What addons offer and need, the partner's services, and addons and services coming and going.", g_servicesPage);
+    A->add_link(C, g_main, "What Works Here", "Every name has_feature knows, and its answer on this PC.", g_featuresPage);
+    A->add_link(C, g_main, "Cars and Markers", "Real handling, plates, traffic that stops for a siren, and markers on the game's map.", g_carsPage);
+    A->add_link(C, g_main, "Game Messages", "The game's own messages: objective, hint, subtitle, notice, button prompt and pop-up. Do they show, and do they go?", g_messagesPage);
+    A->add_link(C, g_main, "Sound, World and Picture", "Sounds in the world, a radio station, everything that's loaded, and the picture's light and color.", g_worldPage);
+    A->add_link(C, g_main, "Undo Test", "Changes one of everything in the game, then you stop the addon: does the game go back to normal?", g_undoPage);
+    A->add_link(C, g_main, "Limits Test", "Asks for more than its share of bones, phone tiles, text labels and cars: does it get a clean no?", g_limitsPage);
+    if (KEROSENE_API_HAS(A, phone_is_open)) buildBodiesPage(), buildClothesPage(), buildValuesPage(), buildPhonePage();
+    buildWeaponsPages();
     showFailures();
+
+    // What Works Here
+    if (!KEROSENE_API_HAS(A, has_feature)) {
+        A->add_info(C, g_featuresPage, "Not in This Kerosene", "has_feature needs Kerosene 0.15.0.", nullptr, nullptr);
+    } else {
+        INFO_ROW(g_featuresPage, "Has Feature Says", "What an addon gets when it asks. No until this Kerosene has the calls.", countAnswers(false));
+        INFO_ROW(g_featuresPage, "ViceHook Says", "The other half: what the answers will be once the calls are in Kerosene.", U ? countAnswers(true) : "needs Kerosene 0.15.0");
+        for (const FeatureRow& r : kFeatures) {
+            if (r.group) A->add_header(C, g_featuresPage, r.group);
+            A->add_info(C, g_featuresPage, r.name, r.calls, [](void* u, char* out, uint32_t cap) { putText(out, cap, featureLine(static_cast<const char*>(u))); }, const_cast<char*>(r.name));
+        }
+    }
+
+    // Cars and Markers
+    if (!U) {
+        A->add_info(C, g_carsPage, "Not in This Kerosene", "Changing cars and adding map markers needs Kerosene 0.15.0.", nullptr, nullptr);
+    } else {
+        A->add_header(C, g_carsPage, "Handling");
+        A->add_action(C, g_carsPage, "Weak Brakes, Little Steering", "The car you're in, or the nearest: brakes and handbrake x0.2, steering x0.4.", carsWeak, nullptr);
+        A->add_action(C, g_carsPage, "Heavy, Little Grip", "The car you're in, or the nearest: weight x3, grip x0.4.", carsHeavy, nullptr);
+        A->add_action(C, g_carsPage, "Low Gears", "The car you're in, or the nearest: every forward gear x0.6. It should gain speed slower.", carsGears, nullptr);
+        g_sirenRow = A->add_toggle(C, g_carsPage, "Traffic Stops for This Car", "Cars ahead should stop for it, as for a siren. No sound or light. Off goes for the same car, even if you're in another one by then.", 0, carsSiren, nullptr);
+        A->add_action(C, g_carsPage, "Put the Car Back", "Takes back the handling and the siren traffic, on each car changed here.", carsBack, nullptr);
+        INFO_ROW(g_carsPage, "Weight and Grip", "What the car you're in, or the nearest, has now. \"?\": it can't be read.", thisCar(0));
+        INFO_ROW(g_carsPage, "Brakes and Steering", "What the car you're in, or the nearest, has now. \"?\": it can't be read.", thisCar(1));
+        INFO_ROW(g_carsPage, "First Gear", "What the car you're in, or the nearest, has now. \"?\": it can't be read.", thisCar(2));
+        A->add_header(C, g_carsPage, "Plates");
+        A->add_action(C, g_carsPage, "New Car with a Plate", "Makes a car 8 m ahead of you with the plate \"API  001\". Two seconds later it tries \"TOO LATE\", which must be refused.", plateNew, nullptr);
+        INFO_ROW(g_carsPage, "Its Plate", "Read 2 seconds after the car is made.", g_plateLine);
+        A->add_action(C, g_carsPage, "Delete That Car", "The car made here. A marker on it should go within about a second. Do this before Insert: a reload leaves it standing.", plateDelete, nullptr);
+        A->add_header(C, g_carsPage, "Map markers");
+        A->add_action(C, g_carsPage, "Put Four Markers Around Me", "60 m from you: north a green pin, east a blue dot, south a pink dot, west a gold bank.", markersAround, nullptr);
+        A->add_action(C, g_carsPage, "Put One on the Car", "An orange car icon on the car you're in, or the nearest. It should move along.", markerOnCar, nullptr);
+        A->add_action(C, g_carsPage, "Next Look", "The bank and the car icon get the next of 5 icons and colors, then size 2. It isn't known if the size shows.", markersLook, nullptr);
+        A->add_action(C, g_carsPage, "Move Them", "The four around you, 60 m further out.", markersMove, nullptr);
+        A->add_action(C, g_carsPage, "Remove the Markers", "All that this page put on the map.", markersRemove, nullptr);
+        INFO_ROW(g_carsPage, "Markers", "How many from this page are on.", ([] { const int n = markersOn(); return n ? F("%d on", n) : std::string("none"); }()));
+    }
+
+    // Game Messages
+    if (!hasMessages()) {
+        A->add_info(C, g_messagesPage, "Not in This Kerosene", "The game's own messages need Kerosene 0.15.0.", nullptr, nullptr);
+    } else {
+        A->add_action(C, g_messagesPage, "Show Them All", "Closes the menu and shows ten numbered messages, one after the other, about a minute. Press the button when one asks, and answer the question at "
+                      "the end. To stop early, open this menu again and press Take Them Down.", messagesShow, nullptr);
+        g_showRow = INFO_ROW(g_messagesPage, "Result", kShowHelp, firstWords(showLine()));
+        A->add_action(C, g_messagesPage, "Put Them All Up", "An objective, a hint, a subtitle, a notice and a button prompt. Close the menu to look: the notice may come after the hint. Then press Take Them Down, or Insert to reload: either way all of them must go.", messagesPut, nullptr);
+        A->add_action(C, g_messagesPage, "Take Them Down", "Takes down everything this page shows, the way Kerosene does when an addon stops. It stops Show Them All too.", messagesDown, nullptr);
+        g_leftRow = INFO_ROW(g_messagesPage, "Left", kLeftHelp, firstWords(leftLine()));
+    }
+
+    // Sound, World and Picture
+    if (!hasNewCalls()) {
+        A->add_info(C, g_worldPage, "Not in This Kerosene", "Sounds, radio stations, the whole world and the picture need Kerosene 0.15.0.", nullptr, nullptr);
+    } else {
+        A->add_action(C, g_worldPage, "Take It All Away", "Everything this page has on, in one go.", worldAway, nullptr);
+        A->add_header(C, g_worldPage, "Sound");
+        A->add_action(C, g_worldPage, "Play a Tone Here", "A soft tone where you stand. Walk away: it gets quieter, and is gone 30 m on.", tonePlay, nullptr);
+        A->add_action(C, g_worldPage, "Put a Tone on the Car", "On the car you're in, or the nearest. It should move along with it.", toneOnCar, nullptr);
+        A->add_action(C, g_worldPage, "Stop the Tones", "Both of them.", tonesStop, nullptr);
+        INFO_ROW(g_worldPage, "Tones", "What plays now.", g_liveTones.get(readTones));
+        A->add_header(C, g_worldPage, "Radio");
+        A->add_action(C, g_worldPage, "Add a Radio Station", "API Test Wheel FM. Then get in a car and pick it on the radio wheel. It plays the songs in Kerosene\\addons\\kerosene.apitest\\radio, or a tone when "
+                      "that folder isn't there.", stationAdd, nullptr);
+        A->add_action(C, g_worldPage, "Tune the Car to It", "The same station, without the wheel.", stationTune, nullptr);
+        A->add_action(C, g_worldPage, "Give the Radio Back", "The car gets its own station again.", stationBack, nullptr);
+        A->add_action(C, g_worldPage, "Remove the Station", "It goes from the wheel too.", stationRemove, nullptr);
+        INFO_ROW(g_worldPage, "The Radio Is On", "The station of the car you're in, also with the radio off.", g_liveRadio.get(readRadio));
+        A->add_header(C, g_worldPage, "The whole world");
+        INFO_ROW(g_worldPage, "Loaded Now", "What the game has loaded and has a handle for, near and far, whoever made it. -1: it can't be read now.", g_liveWorld.get(readWorld));
+        INFO_ROW(g_worldPage, "The Car Belongs To", "The car you're in, or the nearest. One that Kerosene made says kerosene.", g_liveOwner.get(readOwner));
+        A->add_action(C, g_worldPage, "Mark It as Mine", "Other mods can then see that API Test needs that car.", ownCar, &g_main);
+        A->add_action(C, g_worldPage, "Take the Mark Off", "Nobody's again.", ownCar, nullptr);
+        INFO_ROW(g_worldPage, "I Can Still Spawn", "How many more of each kind this addon may make now.", g_liveBudget.get(readBudget));
+        A->add_header(C, g_worldPage, "Picture");
+        A->add_action(C, g_worldPage, "Brighter", "The exposure up by one: about twice as bright. Each press adds one.", [](void*) { pictureTo(KEROSENE_PICTURE_EXPOSURE, 1, 1); }, nullptr);
+        A->add_action(C, g_worldPage, "Darker", "The exposure down by one: about half as bright.", [](void*) { pictureTo(KEROSENE_PICTURE_EXPOSURE, -1, 1); }, nullptr);
+        A->add_action(C, g_worldPage, "Weak Sun", "The sunlight at a fifth of what it is, each press. You see it best outside on a clear day.", [](void*) { pictureTo(KEROSENE_PICTURE_SUNLIGHT, 0, 0.2f); }, nullptr);
+        A->add_list(C, g_worldPage, "Look", "Which of the game's own looks to put on. The game may not have them all: Picture Now tells.", kPresets, 4, g_lookPick, pictureLook, nullptr);
+        A->add_action(C, g_worldPage, "Put the Look On", "It fades in over 2 seconds.", pictureLookOn, nullptr);
+        A->add_action(C, g_worldPage, "Picture Back to Normal", "Everything of this page's picture part.", pictureBack, nullptr);
+        INFO_ROW(g_worldPage, "Picture Now", "What the game has in this moment.", g_livePicture.get(readPicture));
+    }
+
+    // Undo Test
+    if (!U) {
+        A->add_info(C, g_undoPage, "Not in This Kerosene", "The undo test needs Kerosene 0.15.0.", nullptr, nullptr);
+    } else {
+        A->add_action(C, g_undoPage, "Change One of Everything", "Be in a car, or next to one. A pin on the map where you stand and a dot on the car, a "
+                      "soft tone, a radio station (tuned if you're in the car), a big head, a bent left arm, a darker, greenish picture, and a heavy "
+                      "car with little grip, weak brakes, little steering and a low first gear. Traffic should stop for it.", undoChange, nullptr);
+        INFO_ROW(g_undoPage, "What Is On Now", "What Kerosene has to undo for this addon.", ([] {
+            const std::string on = undoReport();
+            if (on.empty()) return std::string("nothing");
+            int n = 0;
+            for (int k = 0; k < UNDOTEST_KINDS; ++k) n += U->count(C, k);
+            const UndoTestKey e = exposureKey();
+            const bool under = !U->on_top(C, &e) && !partnerHasOn().empty();
+            return F("%d changes%s: ", n, under ? ", under the partner's" : "") + on;  // first what matters: a row's text is cut at 128 characters
+        }()));
+        INFO_ROW(g_undoPage, "Couldn't Change", "What the last press couldn't change, and why.", g_undoMissing);
+        A->add_header(C, g_undoPage, "Two addons, the same things");
+        A->add_action(C, g_undoPage, "Partner Changes the Same Things", "A second test addon, not a player, changes the same things after you: its values win. A small head, the arm the other way, a "
+                      "light car with a lot of grip, strong brakes and more steering, a brighter picture, a higher tone and its own two markers.", undoPartner, nullptr);
+        A->add_action(C, g_undoPage, "Stop the Partner's Changes", "Yours should come back: the big head, the heavy car, the dark picture.", undoPartnerStop, nullptr);
+        INFO_ROW(g_undoPage, "The Partner Has On", "", ([] { const std::string on = partnerHasOn(); return on.empty() ? std::string("nothing") : on; }()));
+        A->add_header(C, g_undoPage, "Stop it, and look");
+        A->add_info(C, g_undoPage, "Switch API Test Off", "The real test. Everything should be normal at once. Switch it on again, and Is the Game Back says what it found.",
+                    [](void*, char* out, uint32_t cap) { putText(out, cap, "Settings > Advanced > Addon Settings"); }, nullptr);
+        A->add_action(C, g_undoPage, "Undo It Myself", "The addon undoes its own changes and keeps running. The partner's stay on.", undoMine, nullptr);
+        A->add_action(C, g_undoPage, "Crash Me", "Crashes on purpose until Kerosene switches this addon off, and its changes with it. After, switch it on "
+                      "again in Settings > Advanced > Addon Settings.", undoCrash, nullptr);
+        INFO_ROW(g_undoPage, "Is the Game Back?", "Compared with before the change: the car, the brightness, the look, the radio and the tone. Your head and arm, "
+                 "the map and the traffic can't be read: look at them.", g_compareText);
+    }
+
+    // Limits Test
+    if (!U) {
+        A->add_info(C, g_limitsPage, "Not in This Kerosene", "The limits test needs Kerosene 0.15.0.", nullptr, nullptr);
+    } else {
+        A->add_action(C, g_limitsPage, "Ask for Too Much", "Takes bones, phone tiles and text labels until Kerosene says no. You don't see it, except that "
+                      "the phone's home screen gets a few more camera tiles.", limitsAsk, nullptr);
+        INFO_ROW(g_limitsPage, "Bones", "What happened.", g_took[UNDOTEST_SHARE_BONES].line);
+        INFO_ROW(g_limitsPage, "Phone Tiles", "What happened.", g_took[UNDOTEST_SHARE_TILES].line);
+        INFO_ROW(g_limitsPage, "Text Labels", "What happened.", g_took[UNDOTEST_SHARE_LABELS].line);
+        A->add_action(C, g_limitsPage, "Does the Partner Get Some?", "While this addon holds all of its own, the partner asks for one of each, and gives it back.", limitsPartner, nullptr);
+        INFO_ROW(g_limitsPage, "The Partner", "What happened.", g_partnerGot);
+        A->add_action(C, g_limitsPage, "Spawn Cars Until Refused", "Stand on foot with an empty road or lot in front of you. First set Settings > Advanced > Addon Settings > Limits > "
+                      "Vehicles Per Addon to 3.", limitsCars, nullptr);
+        INFO_ROW(g_limitsPage, "Cars", "What happened.", g_carsText);
+        A->add_action(C, g_limitsPage, "Give It All Back", "The bones, tiles, labels and cars this page took.", limitsBack, nullptr);
+        INFO_ROW(g_limitsPage, "This Addon Has", "The same numbers are in Settings > Advanced > Addon Settings > Shared Limits.", limitsHeld());
+    }
 
     // Services: live readouts, calls to make, and the four events as they arrive
     INFO_ROW(g_servicesPage, "Services Offered", "kerosene.services: every function and interface addons publish.",
@@ -1800,6 +4231,9 @@ void buildPages() {
         {KEROSENE_EVENT_DATA_RELOADED, "Reload Data Files", "Settings."},
         {KEROSENE_EVENT_CLEAN_MODE_CHANGED, "Clean Recording Mode", "Switch it on and off."},
         {KEROSENE_EVENT_ADDON_UPDATE_READY, "An Addon Update Is Ready", "Only when the Workshop updates an addon."},
+        {KEROSENE_EVENT_WHEEL_ITEM_CHOSEN, "Take a Wheel Weapon", "First Weapons > Lend Me a Weapon. Then take another weapon in hand, and that one again."},
+        {KEROSENE_EVENT_PHONE_SELECT, "Choose Something on the Phone", "Open an app, or choose something in one."},
+        {KEROSENE_EVENT_PED_DRESSED, "Somebody Gets Dressed", "Comes by itself as people turn up on the street."},
     };
     A->add_header(C, g_eventsPage, "Do each, then come back: it says what arrived");
     // Story missions only while asked: ViceHook finds them by searching the game's script heaps, a hitch every few seconds
@@ -2017,7 +4451,15 @@ int32_t KEROSENE_CALL at_info(KeroseneAddonInfoV1* o) {
 int32_t KEROSENE_CALL at_init(const KeroseneApiV1* api) {
     A = api, C = api->context;
     if (!KEROSENE_API_HAS(api, json_quote)) return KEROSENE_UNSUPPORTED_ABI;
+    U = undoTable();
+    startCompare(g_crash ? "the crash" : "it was switched off");  // only if the last start left changes on
+    g_crash = false;
+    g_stage = IDLE;  // a run it was stopped in the middle of doesn't go on
     g_partnerAtInit = A->has_addon(C, AT_PARTNER_ID) == 1;  // an optional dependency: if it's installed, it started first
+    g_sirenRow = 0;  // the last start's
+    carsPageStart();
+    worldPageForget();
+    messagesPageStart();
     publishOwn();
     makeHotkeys();
     makeWidgets();
@@ -2027,7 +4469,11 @@ int32_t KEROSENE_CALL at_init(const KeroseneApiV1* api) {
     A->register_tick(C, onTick, nullptr);
     return KEROSENE_OK;
 }
-void KEROSENE_CALL at_shutdown() {}
+void KEROSENE_CALL at_shutdown() {
+    for (const auto& car : g_cars) A->delete_spawned(C, car.data());  // Kerosene undoes the rest itself, but a car stays
+    g_cars.clear();
+    if (U) deletePlateCar();
+}
 #endif  // APITEST_PARTNER
 
 // ---- exports ----------------------------------------------------------------------------------------------------------

@@ -414,6 +414,7 @@ void buildSavedNpcs() {
                  "nearest) with their model and exact outfit, in the first free slot of %d.", wardrobe::savedNpcSlots()), [] { saveNpcTo(0, false); });
         m.action("Save NPC Inspector's Ped", "Save the ped selected in the NPC Inspector, with their model and exact "
                  "outfit, in the first free slot.", [] { saveNpcTo(0, true); });
+        wardrobe::clothesOnlyRow(m);  // the Wardrobe's Clothes Only switch: saved NPCs are outfits too
         const int used = savedNpcCount(true);
         if (!used) {
             m.info("No Saved NPCs", "Save someone with one of the two rows above. They're kept between game sessions.",
@@ -829,6 +830,7 @@ int buildMenu() {
                 [] { settingsm::rebindHotkey(ui::Hotkey::RestoreCharacter); })
         .val([] { return settingsm::hotkeyValue(ui::Hotkey::RestoreCharacter); })
         .right([] { settingsm::clearHotkey(ui::Hotkey::RestoreCharacter); }, "Clear Hotkey")
+        .setsHotkey(ui::Hotkey::RestoreCharacter)
         .markNew("0.11.0");
 
     auto fillCategories = [](ui::Menu& m, bool spawn) {

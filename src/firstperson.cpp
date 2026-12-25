@@ -18,7 +18,7 @@
 //   death, a loaded save).
 // What keeps it from hurting anything:
 //   - nothing happens until you switch it on (row or hotkey);
-//   - the game's build stamp, image size and the bytes at the call site, the switch and the class's vtable are
+//   - the game's build stamp and the bytes at the call site, the switch and the class's vtable are
 //     checked first; a call site another mod already changed (first-person-native, say) is left alone;
 //   - every read and write of game memory is under SEH; a fault turns the feature off for the session;
 //   - Off, Unload and a hot reload put the request back and the call site back.
@@ -30,7 +30,6 @@ namespace firstperson {
 namespace {
 
 #if defined(_WIN32) && defined(_MSC_VER)
-constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint64_t kCallSite = 0x04224457;   // call rel32 -> view-mode switch, rcx = the component
 constexpr uint64_t kSwitchRva = 0x00AA00F0;  // void (component*)
 constexpr uint64_t kVtableRva = 0x065B7D70;  // the component's vtable
@@ -81,13 +80,12 @@ bool check() {
     if (g_state) return g_state > 0;
     g_state = -1;
     g_base = reinterpret_cast<uint64_t>(getGameBase());
-    uint32_t pe = 0, stamp = 0, size = 0;
-    if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4) ||
-        !peek(g_base + pe + 0x18 + 0x38, &size, 4)) {
+    uint32_t pe = 0, stamp = 0;
+    if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4)) {
         g_why = "the game image can't be read";
         return false;
     }
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) {
+    if (stamp != KEROSENE_GAME_BUILD) {
         g_why = util::fmt("needs game build 1.0.2.1 (this one is %08X)", stamp);
         return false;
     }

@@ -24,6 +24,7 @@
 //
 // Translations (0.10.0): weather names in the selected language, by xuanwoa (github.com/xuanwoa, pull request #15).
 #include "kerosene.h"
+#include "undo.h"
 #include "version.h"
 #include <algorithm>
 
@@ -89,7 +90,8 @@ uint32_t g_gameHash = 0;  // the game's own weather when Kerosene first took ove
 double g_check = 0;
 int g_reapplied = 0;
 
-// Our script timecycle modifier: its hash, strength and the index the game gave it.
+// Our script timecycle modifier: its hash, strength and the index the game gave it. The slot itself is undo.cpp's
+// (0.15.0): an addon's picture preset can be over ours, and then ours waits below it.
 uint32_t g_tcHash = 0;
 float g_tcStrength = 1.f;
 int g_tcIndex = -1;
@@ -99,7 +101,6 @@ int g_tcReapplied = 0;
 constexpr uint64_t kSetWeather = 0x01F6A4A5A6E8B0E5ull;
 constexpr uint64_t kFrozen = 0x247EEB5028B53208ull;
 constexpr uint64_t kForced = 0x0A2C87B322A9F541ull;
-constexpr uint64_t kTcTransition = 0x0B7E27F3006D85F6ull;  // SET_TRANSITION_TIMECYCLE_MODIFIER(hash, seconds)
 
 uint32_t forcedPersist() {
     if (!game::nativeOk(kForced)) return 0;
@@ -118,26 +119,28 @@ void setFrozen(bool on) {
 }
 
 // ---- the script timecycle modifier (Rain, Snow) ----
+void tcPut(float seconds) {
+    undo::Value v;
+    v.u = g_tcHash, v.f[0] = g_tcStrength, v.f[1] = seconds;
+    if (undo::set(undo::kKerosene, undo::picturePreset(), v)) g_tcIndex = GRAPHICS::GET_TIMECYCLE_MODIFIER_INDEX();
+}
+bool tcOurs() { return g_tcHash && undo::onTop(undo::kKerosene, undo::picturePreset()); }
 void tcApply(float seconds) {
-    if (!g_tcHash || !game::nativeOk(kTcTransition)) return;
-    vh::invoke<void>(kTcTransition, g_tcHash, seconds);
-    GRAPHICS::SET_TIMECYCLE_MODIFIER_STRENGTH(g_tcStrength);
-    g_tcIndex = GRAPHICS::GET_TIMECYCLE_MODIFIER_INDEX();
+    if (tcOurs()) tcPut(seconds);  // never over an addon's
 }
 
 void tcSet(const char* name, float strength) {
     g_tcHash = util::joaat(name);
     g_tcStrength = strength;
     g_tcReapplied = 0;
-    tcApply(1.0f);
+    tcPut(1.0f);
     g_tcCheck = util::now() + 2.0;
     util::log("weather: timecycle module %s (0x%08X) at %.2f, index %d", name, g_tcHash, strength, g_tcIndex);
 }
 
 void tcClear() {
     if (!g_tcHash) return;
-    // Only ours: another script's modifier (a mission's) is left alone.
-    if (GRAPHICS::GET_TIMECYCLE_MODIFIER_INDEX() == g_tcIndex) GRAPHICS::CLEAR_TIMECYCLE_MODIFIER();
+    undo::unset(undo::kKerosene, undo::picturePreset());  // only ours: another script's modifier (a mission's) is left alone
     g_tcHash = 0;
     g_tcIndex = -1;
 }
@@ -648,6 +651,7 @@ void dumpTypes() {
 }
 
 bool owned() { return g_cur >= 0 || g_keep || g_snow; }
+int hasFrozen() { return g_keep ? 2 : owned() ? 1 : 0; }
 
 void reset() {
     if (g_cur >= 0 || g_keep || g_rain || g_wind || g_snow || g_tcHash || g_groundSel || g_groundNow) backToNormal();
@@ -868,7 +872,7 @@ void tick(double now) {
         if (snowOk() && *g_snowLevel != g_levelNow) *g_snowLevel = g_levelNow;
         if (g_winterHeld) weatherfix::holdSeason(0);                // a loaded save put another season back
     }
-    if (g_tcHash && now >= g_tcCheck) {
+    if (now >= g_tcCheck && tcOurs()) {
         g_tcCheck = now + 2.0;
         const int idx = GRAPHICS::GET_TIMECYCLE_MODIFIER_INDEX();
         if (idx != g_tcIndex) {

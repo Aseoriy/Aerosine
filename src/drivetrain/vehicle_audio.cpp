@@ -577,4 +577,7 @@ void shutdownSound() {
     heartbeat = 0;
 }
 } // namespace drive
+
+// This is the Windows build's C++23 translation unit for SafetyHook callbacks.
+#include "surface_grip.inl"
 #endif

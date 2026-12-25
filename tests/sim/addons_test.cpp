@@ -572,6 +572,13 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             char tiny[6] = "zzzzz";
             CHECK(gA.api->get_data_dir(gA.api->context, tiny, sizeof tiny) == KEROSENE_LIMIT && tiny[0] == 0, "a buffer that is too small is refused");
             CHECK(gA.api->get_data_dir(gA.api->context, nullptr, 10) == KEROSENE_BAD_ARG, "no buffer is refused");
+            // (API 1.4, #381) the shared tools folder, and the game's
+            CHECK(gA.api->get_tools_dir(gA.api->context, dir, sizeof dir) == KEROSENE_OK && std::string(dir).find("Kerosene\\tools\\") != std::string::npos,
+                  "get_tools_dir answers (%s)", dir);
+            CHECK(gA.api->get_tools_dir(gA.api->context, tiny, sizeof tiny) == KEROSENE_LIMIT && tiny[0] == 0, "get_tools_dir: too small a buffer is refused");
+            CHECK(gA.api->get_game_dir(gA.api->context, nullptr, 10) == KEROSENE_BAD_ARG, "get_game_dir: no buffer is refused");
+            const int32_t gd = gA.api->get_game_dir(gA.api->context, dir, sizeof dir);
+            CHECK(gd == KEROSENE_OK || (gd == KEROSENE_NOT_FOUND && dir[0] == 0), "get_game_dir answers, or isn't known yet (%d)", gd);
             addons::Module dots{dotsInfo, fakeInit, nullptr, 0x7600, "dots.asi"}, dots2{dotsInfo2, fakeInit, nullptr, 0x7700, "dots2.asi"};
             CHECK(!addons::load(dots) && !addons::load(dots2), "an id that could leave the folder (.. or a..b) is refused");
         }

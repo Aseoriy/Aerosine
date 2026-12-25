@@ -31,7 +31,6 @@ namespace carry {
 
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
-constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint64_t kManagerRva = 0x0A922BD8;   // CInventoryManager*
 constexpr uint64_t kLookupRva = 0x00B44D50;    // CInventory* (manager, int id), takes the manager's own lock
 constexpr uint64_t kWeaponPart = 0x190;
@@ -99,13 +98,12 @@ bool check() {
     if (g_state) return g_state > 0;
     g_state = -1;
     g_base = reinterpret_cast<uint64_t>(getGameBase());
-    uint32_t pe = 0, stamp = 0, size = 0;
-    if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4) ||
-        !peek(g_base + pe + 0x18 + 0x38, &size, 4)) {
+    uint32_t pe = 0, stamp = 0;
+    if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4)) {
         g_why = "the game image can't be read";
         return false;
     }
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) {
+    if (stamp != KEROSENE_GAME_BUILD) {
         g_why = util::fmt("needs game build 1.0.2.1 (this one is %08X)", stamp);
         return false;
     }

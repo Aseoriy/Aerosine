@@ -35,7 +35,7 @@ Kerosene points the call at RVA 0x4224457 (its 4-byte target) at a 21-byte stub 
 +-2 GB of the game: `mov [rip+39h], rcx; jmp [rip]; dq 0xAA00F0`. On the next camera frame the stub has the
 component; the original target goes back right away. While First Person is on this repeats for one frame every
 3 s, so a new character, death or loaded save is noticed. The stub page is never freed (a game thread could be
-inside it). Before anything is changed: build stamp and image size, the 11 bytes around the call (an existing
+inside it). Before anything is changed: build stamp, the 11 bytes around the call (an existing
 patch from another first-person mod is detected and left alone), the switch's first 22 bytes, its `+0x98 == 2`
 compare, and vtable slot 5.
 

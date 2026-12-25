@@ -1654,7 +1654,8 @@ struct Place {
 
 // Level 0 placement and the whole chain's size (mip_chain_with_non_tail).
 bool mipLevel0(unsigned elem, unsigned tile_mode, uint32_t w, uint32_t h, uint32_t mips, uint32_t non_tail, Place* p0,
-               uint64_t* stride) {
+               uint64_t* stride, std::vector<Place>* all = nullptr) {
+    if (all) all->assign(mips, Place{});
     if (non_tail > mips || w == 0 || h == 0 || w > 16384 || h > 16384 || mips == 0 || mips > 32 || tile_mode > 3)
         return false;
     const char* pat = blockPattern(elem, tile_mode);
@@ -1688,6 +1689,7 @@ bool mipLevel0(unsigned elem, unsigned tile_mode, uint32_t w, uint32_t h, uint32
             }
             uint32_t ox = mx * mw, oy = my * mh;
             if (ox + elw(i) > bw || oy + elh(i) > bh) return false;
+            if (all) (*all)[i] = Place{pxw(i), pxh(i), 0, tile_bytes, tw, th, ox * 4, oy * 4};
             if (i == 0) {
                 *p0 = Place{pxw(0), pxh(0), 0, tile_bytes, tw, th, ox * 4, oy * 4};
                 have0 = true;
@@ -1697,6 +1699,7 @@ bool mipLevel0(unsigned elem, unsigned tile_mode, uint32_t w, uint32_t h, uint32
     for (uint32_t i = tail; i-- > 0;) {
         uint32_t nx = (elw(i) + bw - 1) / bw, ny = (elh(i) + bh - 1) / bh;
         uint64_t ln = (uint64_t)nx * ny * tile_bytes;
+        if (all) (*all)[i] = Place{pxw(i), pxh(i), pos, ln, nx * tw, ny * th, 0, 0};
         if (i == 0) {
             *p0 = Place{pxw(0), pxh(0), pos, ln, nx * tw, ny * th, 0, 0};
             have0 = true;
@@ -1705,6 +1708,34 @@ bool mipLevel0(unsigned elem, unsigned tile_mode, uint32_t w, uint32_t h, uint32
     }
     *stride = pos;
     return have0;
+}
+
+// The other way: a level's row-major blocks into its tiled bytes. DATA is PLACE's whole allocation; what else is in it stays.
+bool retile(unsigned elem, const uint8_t* blocks, const Place& pl, unsigned tile_mode, uint8_t* data) {
+    const size_t pwb = pl.pw / 4, phb = pl.ph / 4, bw = (pl.w + 3) / 4, bh = (pl.h + 3) / 4, ox = pl.ox / 4, oy = pl.oy / 4;
+    const size_t n = size_t(pl.len) / elem;
+    if (!n || pwb * phb != n || ox + bw > pwb || oy + bh > phb) return false;
+    unsigned bits = 0;
+    while ((n >> (bits + 1)) != 0) bits++;
+    const char* pat = blockPattern(elem, tile_mode);
+    const size_t tl = std::min<size_t>(std::strlen(pat), bits);
+    unsigned tw, th;
+    tileDims(pat, tl, &tw, &th);
+    const size_t tpr = std::max<size_t>((pwb + tw - 1) / tw, 1);
+    for (size_t i = 0; i < n; i++) {
+        size_t x = 0, y = 0;
+        unsigned xi = 0, yi = 0;
+        for (size_t b = 0; b < tl; b++) {
+            const size_t bit = (i >> b) & 1;
+            if (pat[b] == 'x') x |= bit << xi++;
+            else y |= bit << yi++;
+        }
+        const size_t k = i >> tl;
+        x += (k % tpr) * tw, y += (k / tpr) * th;
+        if (x >= pwb || y >= phb) return false;
+        if (x >= ox && x < ox + bw && y >= oy && y < oy + bh) std::memcpy(data + i * elem, blocks + ((y - oy) * bw + x - ox) * elem, elem);
+    }
+    return true;
 }
 
 // Tiled level bytes -> row-major blocks of the level (detile_checked).
@@ -2046,6 +2077,47 @@ bool decode(uint64_t key, Picture* out, int downscale, std::string* why) {
             }
     }
     *out = std::move(pic);
+    return true;
+}
+
+bool repaint(uint64_t key, int width, int height, int levels, const uint64_t* blocks, std::vector<Piece>* out, std::string* why) {
+    constexpr unsigned kBc1 = 8;
+    out->clear();
+    const TexDesc* td = isOpen() ? findTex(key) : nullptr;
+    if (!td) return fail(why, "no such texture in the store"), false;
+    const uint32_t d0 = td->d0, d1 = td->d1, w = (d0 & 0x3FFF) + 1, h = ((d0 >> 14) & 0x3FFF) + 1, non_tail = d1 & 7;
+    const uint32_t mips = std::max<uint32_t>((d0 >> 28) + non_tail, 1), dxgi = (d1 & 0x3FF) >> 3, tile_mode = (d1 >> 24) & 0xF;
+    if (int(w) != width || int(h) != height || int(mips) != levels || dxgi < 70 || dxgi > 72 || ((d1 >> 21) & 3) != 1 || ((d1 >> 10) & 0x7FF) || tile_mode > 3)
+        return fail(why, "the texture is of another kind"), false;
+    Place first;
+    std::vector<Place> places;
+    uint64_t stride = 0;
+    if (!mipLevel0(kBc1, tile_mode, w, h, mips, non_tail, &first, &stride, &places) || stride > kMaxChunkBytes) return fail(why, "unsupported mip layout"), false;
+    const uint64_t vstart = uint64_t(td->d2 & 0x1FFFFF) << 12;
+    std::vector<Span> spans;
+    if (!locate(g_store, vstart, vstart + stride, &spans, why)) return false;
+    std::vector<uint8_t> whole;
+    std::vector<Piece> pieces;
+    for (const Span& sp : spans) {
+        Chunk c;
+        Piece p;
+        if (!chunkAt(g_store, sp.chunk, &c, why) || !chunkData(g_store, sp.chunk, kBc1, p.bytes, why)) return false;
+        p.offset = c.off, p.stored = uint32_t(c.flen), p.padding = uint32_t(c.pad);
+        whole.insert(whole.end(), p.bytes.begin() + ptrdiff_t(sp.from), p.bytes.begin() + ptrdiff_t(sp.to));
+        pieces.push_back(std::move(p));
+    }
+    for (const Place& pl : places) {
+        if (pl.off + pl.len > whole.size() || !retile(kBc1, reinterpret_cast<const uint8_t*>(blocks), pl, tile_mode, whole.data() + pl.off))
+            return fail(why, "invalid tiled mip dimensions"), false;
+        blocks += size_t((pl.w + 3) / 4) * ((pl.h + 3) / 4);
+    }
+    size_t at = 0;
+    for (size_t i = 0; i < pieces.size(); i++) {
+        const size_t n = size_t(spans[i].to - spans[i].from);
+        std::memcpy(pieces[i].bytes.data() + spans[i].from, whole.data() + at, n);
+        at += n;
+    }
+    *out = std::move(pieces);
     return true;
 }
 

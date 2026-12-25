@@ -198,6 +198,7 @@ bool post(const char* label, std::function<void()> fn);  // false: the queue is 
 bool busy();
 size_t queued();  // jobs waiting (not the one running)
 const char* current();
+bool here();  // is this the worker fiber, in a job? Only there may something wait
 void workerMain();  // script entry of the worker fiber
 }  // namespace jobs
 
@@ -285,10 +286,13 @@ struct Item {
     // binding it to a key or opening it (a link) goes by the original.
     std::shared_ptr<const RowRef> ref;
     std::shared_ptr<const Thing> thing;  // 0.13.0: the thing this row stands for (Menu::thing), if any
+    int hotkeyRow = -1;                  // 0.15.0 (#411): the Hotkey this row picks a key for (setsHotkey()), or -1
     std::function<uint32_t()> swatch;    // 0.13.5: a colour drawn as a small chip before its value (the Theme Studio)
+    std::string offWhy;                  // 0.15.0: why the row can't be used (offIf()), shown with its N/A badge; "" when it can
     bool adjustable() const { return type == Type::Toggle || type == Type::Int || type == Type::Float || type == Type::List; }
 };
 
+enum class Hotkey : uint8_t;  // below
 struct Menu {
     std::string title;
     std::string image;      // Pricedown title image name (Kerosene\titles\<image>.png), optional
@@ -320,6 +324,8 @@ struct Menu {
     Menu& info(std::string label, std::string desc, std::function<std::string()> value = {});
     Menu& exp();                       // marks the last item experimental (EXP badge)
     Menu& na();                        // marks the last item unavailable (N/A badge, does nothing)
+    Menu& soon();                      // planned, not in this version: the last item is grayed out, tagged COMING SOON (0.15.0)
+    Menu& offIf(std::string why);      // a reason: the last item is N/A and the player reads why; "": nothing changes (0.15.0)
     Menu& val(std::function<std::string()> v);  // right-hand text for the last item
     Menu& right(std::function<void()> fn, std::string hint = "Action");  // a second action for the last item, on Right
     Menu& noWrap();                              // the last item (a list) stops at its first and last option
@@ -328,6 +334,7 @@ struct Menu {
     Menu& quietRestore();                        // the last item comes back without its change code running (Remember Options)
     Menu& keyNames();                            // the last List's options are key names: shown as on the key ("None" translated)
     Menu& saveAs(std::string key);               // the last item's name in settings.ini, when its label is built or translated
+    Menu& setsHotkey(Hotkey h);                  // the last item picks that hotkey's key: Key Bindings can't bind it (#411)
     Menu& markNew(const char* version);          // the last item is new in `version` ("0.11.0"): a NEW tag until it's seen
     Menu& rememberUnder(const char* page);       // the last item is remembered under that page's name (it moved off it)
     Menu& thing(const char* kind, std::string id);  // 0.13.0: the last item stands for this thing (favorites::addKind)
@@ -474,8 +481,8 @@ struct Settings {
     bool menuSounds = true;     // 0.13.5: a theme's sounds (sound_nav...); Kerosene's own themes have none
     int menuSoundVolume = 80;   // ... their volume, %
     int versionState = 0;       // the update check's answer (updates.cpp, not saved): 0 unknown, 1 up to date, 2 outdated
-    int keys[16] = {};             // hotkeys by ui::Hotkey; 0: automatic (see hotkey()). Room to spare: Hotkey::Count is checked against it
-    int pads[16] = {};             // their pad combos (two buttons, padCombo()); 0: none (the menu's: automatic)
+    int keys[24] = {};             // hotkeys by ui::Hotkey; 0: automatic (see hotkey()). Room to spare: Hotkey::Count is checked against it
+    int pads[24] = {};             // their pad combos (two buttons, padCombo()); 0: none (the menu's: automatic)
     int padWindow = 150;           // 0.13.0, ms: a combo's two buttons go down within this of each other; until then (or a
                                    // combo) the game doesn't get them (pad_combo_window; 0: as before, no guard)
 };
@@ -497,7 +504,11 @@ extern Settings settings;
 // pad combo Kerosene's (settings.ini reload_plugins_pad).
 // Search and Favorites (0.13.0): open the menu on Search All (typing) and on Favorites; no automatic key.
 enum class Hotkey : uint8_t { Menu, CleanMode, Ghost, Noclip, FirstPerson, Waypoint, UndoTeleport, AutoDrive, VehicleJump,
-                              RestoreCharacter, Spooner, ReloadPlugins, Search, Favorites, FavoriteRow, Count };
+                              RestoreCharacter, Spooner, ReloadPlugins, Search, Favorites, FavoriteRow,
+                              NoclipFaster, NoclipSlower, Screenshot, Count };
+// NoclipFaster / NoclipSlower (0.15.0): . and , unless changed, only while flying (noclip::ownsKey): the rest of the time the
+// keys are the game's, a key binding's or an addon's. When another hotkey has the key they have none (Num + / - still work).
+inline bool noclipSpeedKey(Hotkey h) { return h == Hotkey::NoclipFaster || h == Hotkey::NoclipSlower; }
 // FavoriteRow (0.13.0): the menu's own key for adding the selected row to Favorites (= until you pick another; with
 // Shift, the page you're on), only while the menu is open; a pad combo can be set for it too.
 int hotkey(Hotkey h);                       // the key in effect
@@ -514,7 +525,7 @@ bool vhKeysChangeable();                    // this ViceHook.dll can change them
 bool vhSetKey(int which, int vk);           // false: this ViceHook can't, or refused it
 bool vhReload();                            // ViceHook reloads every plugin after this frame (Kerosene too); false: can't
 bool vhReloadable();                        // this ViceHook.dll can reload plugins on request (Reset Kerosene)
-enum class Layer : uint8_t { Victory, Darner, Larp, Vodka, Shadder };  // Shadder: 0.13.1
+enum class Layer : uint8_t { Victory, Darner, Larp, Vodka, Shadder, DarlingLucia };  // Shadder: 0.13.1; DarlingLucia: 0.15.0
 Layer layer();                              // the layer the game runs in, by its program's name
 bool underDarner();                         // the game runs in darner (not VIctory)
 bool underMiniXS();                         // the game runs in MiniXS (layer() is Larp then)
@@ -550,12 +561,15 @@ constexpr int kPadLT = 0x0400, kPadRT = 0x0800;
 int padCombo(Hotkey h);                       // the combo in effect: the one you picked; the menu's is RB + d-pad left until then; 0 none
 std::string padComboName(int combo, bool forIni = false);
 std::string padButtonName(int bit);           // 0.12.0: one button (XInput bit, kPadLT / kPadRT) in the labels of the pad in use  // "RB + Left" in the labels of the pad in use; "RB+Left" for settings.ini
-int padComboFromName(const std::string& s);  // padComboName's inverse (settings.ini names); 0 unless two known buttons
+int padComboFromName(const std::string& s);  // padComboName's inverse (settings.ini names); 0 unless it can be a hotkey (one button or two)
 bool reservedPad(int combo, std::string* who);  // a combo another mod uses (ViceMenu: RB + d-pad right)
 bool padComboHeld(int combo);                 // both buttons down now
 bool padComboPressed(int combo);              // ... and the second went down this frame (not while typing or picking a key)
 bool hotkeyPressed(Hotkey h);                 // its key or its pad combo went down this frame (not while typing or picking a key)
-bool captureLonePad();                        // picking a key: a single pad button was pressed and let go (hold it, press another)
+bool captureLonePad();                        // picking a key: A or Menu was pressed and let go alone (hold it, press another)
+// 0.15.0 (#283): a pad hotkey can also be one button alone (not A, B or Menu): padCombosClash says whether two combos can't both
+// be hotkeys (the same, or one a single button the other uses).
+bool padCombosClash(int a, int b);
 // Themes: the built-in ones (kAccentNames, by settings.accent 0..kAccentCount-1), then every
 // Kerosene\themes\*.ini file, in name order. settings.accent indexes this combined list.
 std::vector<std::string> themeNames();

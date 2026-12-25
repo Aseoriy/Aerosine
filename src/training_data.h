@@ -27,6 +27,18 @@ struct Fitness {
 unsigned ready(double now, unsigned wanted);
 bool read(int who, Skill skill, Value &result);
 bool write(int who, Skill skill, Value desired);
+// The weight grade in the same record, 0..3 (1..4 in the menu, lightest to heaviest). Writing it sets the body type to
+// go with the strength level (Lucia's special strength keeps type 16) and the weight attribute (14) to 40 / 60 / 80 / 100.
+constexpr int kTopWeight = 3;
+bool readWeight(int who, int &tier);
+bool writeWeight(int who, int tier);
+// The visible body, without a reload. queueRedress puts the game's own "dress again" event (the one waking up uses) on the
+// character's physique; the game handles it at the next character switch. redressState: what became of it.
+enum class Redress { Failed, Queued, Held };  // Held: queued, but the game keeps the character's body for now
+Redress queueRedress(int who);
+int redressState(int who);  // 1 still waiting, 0 handled, -1 not known (the story's memory moved)
 bool fitness(int who, Fitness &out);  // false when the game gives no character attributes for `who`
+// Called on the menu fiber using the same verified story bindings as the training locks.
+void maintainNutrition(double now, int who, unsigned mask);
 void forgetLocation();
 } // namespace training

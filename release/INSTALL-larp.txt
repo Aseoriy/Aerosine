@@ -2,7 +2,8 @@ AEROSINE {VERSION}  -  install guide for larp (CNF)
 =================================================
 
 A story-mode mod menu for GTA VI (Xbox Series 1.0.2.1). This zip is for larp, the layer listed as
-CNF, and forks of it such as GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER. For VIctory, foxhound or darner, download Aerosine-{VERSION}-victory-darner.zip instead.
+CNF, and forks of it such as GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER.
+It works for DarlingLucia and VIctory Bogdy too. For VIctory, foxhound or darner, download Aerosine-{VERSION}-victory-darner.zip instead.
 Offline only. It never touches online play.
 On Linux (Wine, Proton, Steam Deck)? This zip is for you too: run  bash install.sh  (see LINUX below).
 
@@ -14,18 +15,19 @@ Close larp, then double-click install.bat (in the folder you extracted this zip 
 you want to install:
 
    [1] Find my game for me (recommended): it finds larp's folder (the one with bin\larp.exe:
-       GIMZZY's build and larp-amd too), larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER by itself, shows you what it found
+       GIMZZY's build and larp-amd too), larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid, SHADDER,
+       and DarlingLucia by itself, shows you what it found
        and asks before installing. If it finds more than one it asks which.
    [2] I'll show you where my game is: drag the file you start the game with onto the window and
-       press Enter: its launcher (vodka-launcher.exe, larp-dilih's larp-launcher.exe, Nerr
-       Launcher.exe, Shadder.exe), larp.exe, vodka.exe, MiniXS.exe, or series-x.cmd / play.cmd. Or paste the
+       press Enter: its launcher (vodka-launcher.exe, larp-dilih's larp-launcher.exe, Nerr.exe,
+       Shadder.exe), larp.exe, vodka.exe, MiniXS.exe, or series-x.cmd / play.cmd. Or paste the
        folder it is in. To copy a folder's path: open it in File Explorer, click the address bar,
        press Ctrl+C, then Ctrl+V in the installer's window.
    Not found by [1]? Open your emulator's launcher or start the game, then run install.bat again
    and press 1: a running emulator is found by itself (close the game when it asks). Or drop that
    launcher or .exe straight onto install.bat.
 
-On Nerr it finds the Nerr-Windows-x64 folder and installs into its runtime folder (see NERR below).
+On Nerr it installs into its runtime folder, and on Nerr 7 into runtime\kerosene (see NERR below).
 On Vodka it finds the folder with vodka.exe and puts the loader beside vodka.exe (see VODKA below).
 On MiniXS it installs into %LOCALAPPDATA%\larp\mods, with no loader (see MINIXS below).
 On SHADDER it installs into its engine\mods folder, with no loader (see SHADDER below).
@@ -34,6 +36,7 @@ It copies bin\xinput1_4.dll and the mods folder in, moves any second copy of Aer
 out so nothing runs twice, and asks before replacing another mod's xinput1_4.dll. Whatever it
 replaces is saved in an Aerosine-backup folder in larp's folder. Run it again to update. No admin
 rights, no internet; open it in Notepad to see what it does.
+Nerr 7 and SHADDER 12 don't work with Aerosine yet (see NERR and SHADDER below).
 
 Rather do it yourself? Follow the steps below.
 
@@ -69,14 +72,17 @@ INSTALL BY HAND (1 minute)
    on F5 before, which turned larp's force on-foot on and off).
    The keyboard works too in GIMZZY's build with keyboard = on.
 
-   Other languages: Settings > Language (简体中文, Français, Deutsch, Polski, Español (Latinoamérica),
-   Português (Brasil), Русский, Türkçe), then restart the game (English is the default).
+   Other languages: Settings > Language (简体中文, 한국어, Français, Deutsch, Italiano, Polski,
+   Español (Latinoamérica), Português (Brasil), Русский, Türkçe), then restart the game (English is the default).
 
 
 NERR
 ----
 
-Nerr (Nerr-Windows-x64) keeps larp's files one folder down, in its "runtime" folder. install.bat finds
+Nerr 7 (Nerr.exe) doesn't work with Aerosine yet: it only starts Kerosene, by its file name, from a folder of its
+own. install.bat says so and changes nothing there.
+
+Nerr up to 6 (Nerr-Windows-x64) keeps larp's files one folder down, in its "runtime" folder. install.bat finds
 it by itself, or drag the Nerr-Windows-x64 folder onto its window. By hand: copy this zip's "bin" and
 "mods" folders into Nerr-Windows-x64\runtime (not into Nerr-Windows-x64 itself), so you end up with:
 
@@ -86,8 +92,8 @@ it by itself, or drag the Nerr-Windows-x64 folder onto its window. By hand: copy
 Nerr's launcher keeps Menyoo in runtime\mods\Menyoo: leave that folder alone. Start the game from
 Nerr Launcher as usual (Play RT On or Play RT Off) and press F5.
 
-Nerr uses F1 to F4 (settings, FPS advisor, performance panel, pipeline panel), F7 (Menyoo) and F9
-(mouse) itself, so Aerosine's keys there are its own: menu F5, clean recording F8, Ghost Observer
+Nerr uses F1 to F4 (settings, FPS advisor, performance panel, pipeline panel), F6 and F9
+(mouse), F7 (Menyoo) and F10 (settings) itself, so Aerosine's keys there are its own: menu F5, clean recording F8, Ghost Observer
 Home, Noclip F11, First Person F12, Spooner Mode End. Leave Nerr's own "Load local DLL and ASI mods" setting off: Aerosine starts
 through its own loader, and that setting could load it a second time.
 
@@ -112,11 +118,12 @@ the folder with vodka.exe, so you end up with:
 
 Vodka doesn't ship a file called xinput1_4.dll or a mods folder, and its updater leaves both alone.
 Start the game with Play in the Vodka launcher and press F4.
+Vodka Continued (vodka-continued.exe) and Tequila (tequila.exe) are laid out the same: read their .exe where this
+says vodka.exe. Neither has been played with Aerosine yet.
 
-Don't use the Americas Launcher: it plays a copy of Vodka of its own (in
-AppData\Local\AmericasLauncher\...\deps) under which Aerosine doesn't load, with no menu and no ViceHook.log
-(#359). Use Vodka's own launcher (vodka-launcher.exe) and install into that Vodka's folder; install.bat says so
-if it's pointed at the Americas Launcher's copy.
+The Americas Launcher keeps its Vodka in %LOCALAPPDATA%\vodka since its 3.5.4; install.bat looks there too. An older one
+built Vodka itself, in AppData\Local\AmericasLauncher\...\target\release: that's the folder to give install.bat, not the
+deps folder in it (#359).
 
 The Vodka launcher's Mods page can't switch Aerosine on or off (its switch is greyed out, #265): Aerosine is
 started by ViceHook's xinput1_4.dll beside vodka.exe, not by Vodka's own mod loader. To play without it, rename
@@ -164,7 +171,10 @@ To uninstall from MiniXS: delete ViceHook.dll, Aerosine.asi and the Aerosine fol
 BANDAID
 -------
 
-bandaid (dasidk/bandaid, a fork of larp you build from source) runs target\release\bandaid.exe from
+bandaid's own zip (0.0.4: Bandaid.exe beside a bin folder) is laid out like larp: everything about larp above
+applies to it. The rest here is for bandaid built from source.
+
+bandaid (dasidk/bandaid, a fork of larp you can build from source) runs target\release\bandaid.exe from
 its own folder (the one with series-x.cmd, configure.cmd and .larp-root). Like Vodka it has no bin
 folder, so the loader goes beside bandaid.exe. install.bat finds it, or run:
    install.bat "C:\path\to\bandaid"
@@ -187,18 +197,18 @@ To uninstall from bandaid: delete target\release\xinput1_4.dll and target\releas
 LARP-MORE-BETTER
 ----------------
 
-larp-more-better (git.gtahub.st/larp-more-better) is laid out like larp: bin\larp.exe (bin\larp-znver5.exe
-on AMD Zen 5), larp-launcher.exe and series-x.cmd. Unlike larp it loads plugins by itself from its mods
+larp-more-better (git.gtahub.st/larp-more-better; its newer versions say LarpMoreBetter) is laid out like larp:
+bin\larp.exe (bin\larp-znver5.exe on AMD Zen 5) and larp-launcher.exe. Unlike larp it loads plugins by itself from its mods
 folder, so it needs no loader: install.bat puts Aerosine in mods\ and moves out a loader an earlier
 install put in bin (larp-more-better would skip it anyway). It finds the folder like larp's, or run:
-   install.bat "C:\path\to\larp-more-better-v0.6.3-universal"
+   install.bat "C:\path\to\LarpMoreBetter-0.8.1"
 
 By hand: copy everything in this zip's "mods" folder (not the bin folder) into a folder named mods in
 larp-more-better's folder (beside larp-launcher.exe; make it if it's missing), so you end up with:
 
       larp-more-better\mods\ViceHook.dll, Aerosine.asi and Aerosine\
 
-Start the game with larp-launcher.exe (or series-x.cmd) and press F4. larp-more-better uses larp's F5
+Start the game with larp-launcher.exe and press F4. larp-more-better uses larp's F5
 (force on-foot), F7 (first person), F8 (vehicle camera auto-center), F9 (performance HUD), F10 (its
 settings panel) and Ctrl+F12 (a bug bundle) itself, so Aerosine's keys there are larp's with First
 Person on End: menu F4, clean recording F3, Ghost Observer F1, Noclip F11, First Person End, Spooner
@@ -224,19 +234,41 @@ end up with:
 
       SHADDER-v10.0\engine\mods\ViceHook.dll, Aerosine.asi and Aerosine\   (beside SHADDER's worldsmith.dll)
 
+SHADDER 12 doesn't work with Aerosine yet: its launcher sets engine\mods up again at every Play and only keeps
+Kerosene, by its file name. install.bat says so and changes nothing there. SHADDER 11 and older work.
+
 Start the game with Shadder.exe and press F4. SHADDER uses F5 (on-foot mode), F6 (cursor lock), F7
 (first person), F8 (vehicle camera auto-center), F9 (performance HUD), F10 (its settings), F11
-(borderless full screen) and [ / ] (aim sensitivity) itself, so Aerosine's keys there are: menu F4,
-clean recording F3, Ghost Observer F2, Noclip Home, First Person F12, Spooner Mode F1. Settings >
+(borderless full screen), Insert (camera auto-center) and [ / ] (aim sensitivity) itself, so Aerosine's keys there are: menu F4,
+clean recording F3, Ghost Observer F2, Noclip End, First Person F12, Spooner Mode F1, plugin reload Pause. Settings >
 Hotkeys > Emulator should say SHADDER (larp).
 
-SHADDER also ships worldsmith, another trainer, switched on (engine\mods\worldsmith.dll). It opens on
+SHADDER 10 and 11 also ship worldsmith, another trainer, switched on (engine\mods\worldsmith.dll). It opens on
 F8 and on RB + d-pad left, the same combo as Aerosine's menu, so on a controller one press opens
 both. Switch it off in SHADDER's Launcher > Mods > Trainer Mod Menu, or give Aerosine another combo
 in Settings > Hotkeys (Aerosine says this once in game).
 
 To uninstall from SHADDER: delete ViceHook.dll, Aerosine.asi and the Aerosine folder from
 engine\mods (not worldsmith.dll).
+
+
+DARLINGLUCIA AND BOGDY
+----------------------
+
+Either Aerosine zip works for both of these. Close the launcher first, then run install.bat and press 1, or drag
+its .exe onto install.bat. Do it with a launcher that was started at least once: install.bat switches Aerosine
+on in its settings, and says "ONE MORE STEP" if there are no settings yet.
+
+DarlingLucia (menu F9): Aerosine goes into Data\Mods beside "DarlingLucia Launcher.exe" (the portable zip), or
+%LOCALAPPDATA%\DarlingLucia\Mods (installed). By hand: copy everything in this zip's "mods" folder there and
+switch native mods on in its launcher (allowNativeMods).
+
+VIctory Bogdy (menu F4; not played with Aerosine yet): Aerosine goes into the mods folder beside
+victory-amd.exe. Bogdy has a menu of its own: set it to Off in Bogdy's launcher, so only one is on.
+
+ViceHook makes no copies of your saves under the portable DarlingLucia. Back them up yourself.
+
+To uninstall: delete Aerosine.asi, ViceHook.dll and the Aerosine folder from the folder above.
 
 
 HOW IT LOADS
@@ -303,7 +335,8 @@ CONTROLS
    In a text box      hold Backspace to keep deleting; Left / Right / Home / End move the caret,
                       Ctrl+Backspace takes a word, Ctrl+A / C / X / V
    Ghost Observer     F1             (Nerr and MiniXS: Home; Vodka and SHADDER: F2)
-   Noclip             F11            (SHADDER: Home)
+   Noclip             F11            (SHADDER: End). While you fly: the . key is faster, the , key is slower
+   Take Screenshot    no key until you pick one in Settings > Hotkeys
    First Person       F12            (MiniXS and larp-more-better: End)
    Clean recording    F3: hides everything Aerosine draws, for OBS (Nerr: F8; MiniXS: F2)
    Spooner Mode       Home           (Nerr: End; MiniXS: F9; Vodka and SHADDER: F1): place objects, vehicles and
@@ -327,12 +360,12 @@ for plain larp or such a pad (and add SDL3.keep, so update.bat leaves it). A lay
 read your pad gets it from Aerosine as an Xbox pad (only then, and never next to a real Xbox pad, DS4Windows or Steam
 Input): no DS4Windows or Steam Input needed. settings.ini: pad_emulation=0 turns that off.
 
-Since 0.11.0 every hotkey can also be two buttons on a controller (Settings > Hotkeys: select a row, hold one button
-and press another), and the controller still works the menu while another program (Discord on your other monitor) is
+Every hotkey can also be one or two buttons on a controller (Settings > Hotkeys: select a row, press one button and let
+go, or hold one and press another), and the controller still works the menu while another program (Discord on your other monitor) is
 in front, as long as it doesn't cover the game. Picking a key, Esc gives it no key (Backspace cancels).
 
-Key Bindings (0.11.0, Settings > Key Bindings): any key, a combination such as Alt+E, or two controller buttons run any
-row of the menu with the menu closed (Add Binding, go to the row, press Enter, then the key).
+Key Bindings (0.11.0, Settings > Key Bindings): any key, a combination such as Alt+E, or one or two controller buttons run
+any row of the menu with the menu closed (Add Binding, go to the row, press Enter, then the key).
 
 OPTISCALER: its overlay opens on Insert, and so does ViceHook's plugin reload, so one press did both. Settings > Hotkeys >
 Reload Plugins moves the reload to another key, or switches it off (Esc on the row); it's kept in ViceHook.ini beside
@@ -371,6 +404,8 @@ UNINSTALL
 Delete bin\xinput1_4.dll and the mods folder from larp's folder. larp is then as before (bin\SDL3.dll, if
 install.bat put it there, can stay where larp needs it for your pad; delete it too to have larp exactly as it came).
 Nerr: see NERR above (keep runtime\mods\Menyoo). Vodka: delete xinput1_4.dll and mods beside vodka.exe.
+The mods folder also has your Aerosine settings, saved places, outfits and vehicles, your screenshots
+(Aerosine\screenshots) and your KERO Radio songs (Aerosine\radio): copy them out first if you want to keep them.
 
 
 ADDONS
@@ -402,6 +437,9 @@ IF THE MENU DOESN'T OPEN
 - mods\ViceHookLoader.log says whether the loader ran; mods\ViceHook.log what ViceHook found.
   Include both when you report a problem. Under Nerr both are in Nerr-Windows-x64\runtime\mods,
   under Vodka in the mods folder beside vodka.exe.
+- Does the menu open? Settings > Advanced > Diagnostics > Export Diagnostic Log saves one text
+  file on your Desktop with what's needed to help you. It names folders on your PC, so look
+  through it before you share it.
 - Vodka: the menu key is F4, and xinput1_4.dll must be beside vodka.exe, not in a bin folder.
 - larp stops with "GPU device removed" (exit -2005270523)? That is larp's own graphics, not
   Aerosine. The fix is the NVIDIA driver setting 0x001abc0f: GIMZZY's play.cmd offers to set it;
@@ -433,7 +471,8 @@ GOOD TO KNOW
 
 - Rows marked EXP are experimental. Rows marked N/A can't work in this game build yet; the row
   says what to use instead. Settings > Advanced > Diagnostics checks everything live.
-- Not affiliated with Rockstar Games or Take-Two Interactive. This zip contains no game files.
+- Not affiliated with Rockstar Games or Take-Two Interactive. This zip contains no game archives
+  or executables; names and IDs in it were read from the game.
 - Licences for Aerosine, Kerosene, ViceHook and the data they use are in the "licenses" folder.
 
 Source:   https://github.com/Aseoriy/Aerosine

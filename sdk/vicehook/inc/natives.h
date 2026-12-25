@@ -6374,6 +6374,8 @@ namespace TASK {
 	static inline void TASK_FORCE_MOTION_STATE(Entity p0, Hash p1, BOOL p2) { vh::invoke<void>(0x0010E854B0FA91E5ull, p0, p1, p2); }
 	// inferred-medium
 	static inline void TASK_GOTO_ENTITY_OFFSET(Entity p0, Entity p1, int p2, float p3, float p4, float p5, int p6) { vh::invoke<void>(0x021421D81C64B00Bull, p0, p1, p2, p3, p4, p5, p6); }
+	// inferred-medium
+	static inline void TASK_GOTO_ENTITY_OFFSET_XY(Entity p0, Entity p1, int p2, float p3, float p4, float p5, float p6, int p7) { vh::invoke<void>(0xD49F6A56CC71810Aull, p0, p1, p2, p3, p4, p5, p6, p7); }
 	// corroborated
 	static inline void TASK_GO_STRAIGHT_TO_COORD(Entity p0, float p1, float p2, float p3, float p4, Any p5, int p6, Any p7, float p8, float p9, int p10) { vh::invoke<void>(0xB0E190742894A84Bull, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10); }
 	// corroborated
@@ -6848,7 +6850,7 @@ namespace TASK {
 	static inline BOOL _0xCEEFB77101293046(Entity p0, Any p1) { return vh::invoke<BOOL>(0xCEEFB77101293046ull, p0, p1); }
 	// unnamed
 	static inline BOOL _0xD3F95347D3DD9734(int p0) { return vh::invoke<BOOL>(0xD3F95347D3DD9734ull, p0); }
-	// unnamed
+	// old name, now TASK::TASK_GOTO_ENTITY_OFFSET_XY
 	static inline void _0xD49F6A56CC71810A(Entity p0, Entity p1, int p2, float p3, float p4, float p5, float p6, int p7) { vh::invoke<void>(0xD49F6A56CC71810Aull, p0, p1, p2, p3, p4, p5, p6, p7); }
 	// unnamed
 	static inline void _0xD55E176AFBCE32A7(Entity p0) { vh::invoke<void>(0xD55E176AFBCE32A7ull, p0); }
@@ -7085,7 +7087,11 @@ namespace VEHICLE {
 	// inferred-medium
 	static inline void GET_VEHICLE_COLOURS(Entity p0, Any p1, Any p2) { vh::invoke<void>(0x9CD285459F2C40F9ull, p0, p1, p2); }
 	// inferred-medium
+	static inline float GET_VEHICLE_DIRT_LEVEL(Entity p0) { return vh::invoke<float>(0x08DEC77710F86AAAull, p0); }
+	// inferred-medium
 	static inline BOOL GET_VEHICLE_DOORS_LOCKED_FOR_PLAYER(Entity p0, Entity p1) { return vh::invoke<BOOL>(0xBE533EC3A71E2B6Eull, p0, p1); }
+	// inferred-medium
+	static inline float GET_VEHICLE_DOOR_ANGLE_RATIO(Entity p0, int p1) { return vh::invoke<float>(0x098A5D55219FEBD4ull, p0, p1); }
 	// corroborated
 	static inline int GET_VEHICLE_DOOR_LOCK_STATUS(Entity p0) { return vh::invoke<int>(0xB0DB962C379802EBull, p0); }
 	// corroborated
@@ -7454,9 +7460,9 @@ namespace VEHICLE {
 	static inline BOOL _0x070E39257F4E0EF0(Entity p0) { return vh::invoke<BOOL>(0x070E39257F4E0EF0ull, p0); }
 	// unnamed
 	static inline BOOL _0x07B4887FF02E094C(Entity p0) { return vh::invoke<BOOL>(0x07B4887FF02E094Cull, p0); }
-	// unnamed
+	// old name, now VEHICLE::GET_VEHICLE_DIRT_LEVEL
 	static inline float _0x08DEC77710F86AAA(Entity p0) { return vh::invoke<float>(0x08DEC77710F86AAAull, p0); }
-	// unnamed
+	// old name, now VEHICLE::GET_VEHICLE_DOOR_ANGLE_RATIO
 	static inline float _0x098A5D55219FEBD4(Entity p0, int p1) { return vh::invoke<float>(0x098A5D55219FEBD4ull, p0, p1); }
 	// unnamed
 	static inline void _0x09BC1070B32D8BD9(Entity p0, BOOL p1) { vh::invoke<void>(0x09BC1070B32D8BD9ull, p0, p1); }
@@ -8202,6 +8208,8 @@ namespace WEAPON {
 }
 
 namespace _UNNAMED {
+	// inferred-medium
+	static inline void SET_CINEMATIC_CAM_SHAKE_AMPLITUDE(float p0) { vh::invoke<void>(0x353680C7EFF988BEull, p0); }
 	// inferred-medium
 	static inline void SET_NIGHTVISION(BOOL p0) { vh::invoke<void>(0x2F40D851A5AE175Eull, p0); }
 	// verified-descriptive
@@ -9404,7 +9412,7 @@ namespace _UNNAMED {
 	static inline int _0x352E720374F7BCBC(int p0) { return vh::invoke<int>(0x352E720374F7BCBCull, p0); }
 	// unnamed
 	static inline float _0x3531BD2E5850AD1F() { return vh::invoke<float>(0x3531BD2E5850AD1Full); }
-	// unnamed
+	// old name, now _UNNAMED::SET_CINEMATIC_CAM_SHAKE_AMPLITUDE
 	static inline void _0x353680C7EFF988BE(float p0) { vh::invoke<void>(0x353680C7EFF988BEull, p0); }
 	// unnamed
 	static inline BOOL _0x35495A6A573B5D01(Entity p0) { return vh::invoke<BOOL>(0x35495A6A573B5D01ull, p0); }

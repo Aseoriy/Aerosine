@@ -6,7 +6,7 @@
 // across a change of arena, and every write compares the bytes it replaces first. Lucia's strength index 4 is her one
 // special body (type 16 at any weight). Checked in game: Lucia's strength and body after a save and reload.
 // Rewards and attribute readouts (0.12.0): max health 30 and max stamina 31 with the +10 per level, from codeApe-7's
-// PR #160; muscle 29, weight 14, the character keys and the setter 0xC9441974E6FA0BD7, from Syarx's PR #100 (after
+// PR #160; the live body update (queueRedress) after worldsmith by worldsmithh (core/src/body.rs); muscle 29, weight 14, the character keys and the setter 0xC9441974E6FA0BD7, from Syarx's PR #100 (after
 // worldsmith by worldsmithh, research only). research/training/NOTES.md, release/THIRD-PARTY.txt.
 #include "kerosene.h"
 #include "training_data.h"
@@ -101,7 +101,7 @@ bool headerAt(uintptr_t p, MapHeader &h) {
     return loadAt(p, h) && h.type == arena.mapType && h.stride == sizeof(Entry) && h.count && h.count <= h.capacity &&
            h.capacity <= 256 && arena.contains(p, sizeof(h) + h.capacity * sizeof(Entry));
 }
-bool resolve(Binding b, int who, Record &r, uintptr_t &field) {
+bool resolve(Binding b, int who, Record &r, uintptr_t &field, uintptr_t *ownerOut = nullptr) {
     MapHeader h;
     Entry e;
     Owner owner;
@@ -110,6 +110,7 @@ bool resolve(Binding b, int who, Record &r, uintptr_t &field) {
         owner.scope != scopes[who] || !arena.contains(owner.physique, sizeof(uintptr_t) + sizeof(Record)))
         return false;
     field = owner.physique + sizeof(uintptr_t);
+    if (ownerOut) *ownerOut = e.owner;
     return loadAt(field, r) && r.character == characters[who] && allowed(who, Strength, r.strength) &&
            allowed(who, Cardio, r.cardio) && r.weight >= 0 && r.weight <= 3 && r.body >= 0 &&
            r.body <= 4 * highest(who, Strength) + 3 && r.focusLevel >= 0 && r.focusLevel <= 3 && r.focusPoints >= 0;
@@ -206,7 +207,7 @@ void syncRewards(int who, Skill skill, int from, int to) {
 }
 bool replaceBytes(uintptr_t field, const void *before, const void *after, size_t size) {
 #if defined(_WIN32)
-    unsigned char current[sizeof(Value)];
+    unsigned char current[16];
     SIZE_T n = 0;
     auto *dest = reinterpret_cast<void *>(field);
     return size <= sizeof(current) && ReadProcessMemory(GetCurrentProcess(), dest, current, size, &n) && n == size &&
@@ -219,6 +220,165 @@ bool replaceBytes(uintptr_t field, const void *before, const void *after, size_t
 #endif
 }
 } // namespace
+
+// Never Hungry, Xbox 1.0.2.1. See research/training/NOTES.md.
+// This follows the actor's own simulation clock. No wall-clock arithmetic or
+// guessed stats, no direct HP changes and no writes to the HUD or sleep state.
+namespace {
+constexpr int kMealEvent = 9;
+constexpr int kHungerSeconds = 28 * 3600;
+constexpr int kMealRefresh = 12 * 3600;
+static_assert(kMealRefresh < kHungerSeconds);
+static_assert(offsetof(Record, weightPoints) == 0x0c && offsetof(Record, weightChange) == 0x10);
+
+struct MealEvent { int32_t time, kind; };
+struct EventList { uintptr_t type, array; uint32_t size; };
+struct EventArray {
+    uintptr_t type;
+    uint32_t capacity, unused, stride;
+    uint8_t rest[20];
+};
+static_assert(sizeof(MealEvent) == 8 && sizeof(EventArray) == 0x28 &&
+              offsetof(EventArray, stride) == 0x10 && offsetof(EventList, size) == 0x10);
+
+struct MealView {
+    uintptr_t owner = 0, record = 0, slot = 0;
+    int32_t clock = 0, meal = 0, pending = 0;
+    float balance = 0;
+};
+enum class MealState { Off, Waiting, Locating, Hold, Recheck, Ready };
+struct MealTrace {
+    MealState state = MealState::Off;
+    int lead = -1;
+    unsigned meals = 0, calories = 0, gains = 0;
+    double lastReport = -100;
+};
+MealTrace mealTrace;
+
+void noteMeal(MealState state, int who, double now) {
+    // A switch/load may invalidate the record briefly. Report status changes,
+    // but do not spam the log while the game is busy or an arena is ambiguous.
+    if (state == mealTrace.state && who == mealTrace.lead) return;
+    if (state != MealState::Off && state != MealState::Ready && now >= mealTrace.lastReport &&
+        now - mealTrace.lastReport < 3.0) return;
+    const char *labels[] = {"off", "waiting-for-story-lead", "locating", "simulation-paused",
+                            "waiting-for-valid-record", "active"};
+    util::log("never-hungry: %s lead=%s meals=%u surplus=%u pending=%u", labels[int(state)],
+              who == 0 ? "Jason" : who == 1 ? "Lucia" : "-", mealTrace.meals, mealTrace.calories, mealTrace.gains);
+    mealTrace.state = state;
+    mealTrace.lead = who;
+    mealTrace.lastReport = now;
+}
+
+bool activeLead(int who) {
+    if (who < 0 || who > 1 || getGameVersion() != KEROSENE_GAME_BUILD ||
+        STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() || CAM::IS_SCREEN_FADED_OUT()) return false;
+    const Ped p = game::me();
+    return p.valid() && game::exists(p) && !PED::IS_PED_DEAD_OR_DYING(p, TRUE) &&
+           game::lead() == 1 - who && playing(who);
+}
+
+// Validate every link. A new session, duplicate key, stale owner, partial list,
+// invalid clock or unrecognized physique must never be "repaired" by guessing.
+MealState mealView(int who, MealView &v) {
+    Record r{};
+    if (!resolve(bound[who], who, r, v.record, &v.owner)) return MealState::Recheck;
+    uint32_t hold = 0;
+    if (!loadAt(v.owner + 0x58, hold)) return MealState::Recheck;
+    if (hold != 0) return MealState::Hold;
+    if (!loadAt(v.owner + 0x60, v.clock) || v.clock <= 0 ||
+        !loadAt(v.owner + 0x7c, v.meal) || v.meal <= 0 ||
+        !(r.weightChange >= -50.f && r.weightChange <= 125.f) ||
+        r.weightPoints < -1 || r.weightPoints > 1) return MealState::Recheck;
+    v.pending = r.weightPoints;
+    v.balance = r.weightChange;
+
+    uintptr_t listPtr = 0;
+    EventList list{};
+    EventArray array{};
+    if (!loadAt(v.record - sizeof(uintptr_t) + 0x70, listPtr) ||
+        !loadAt(listPtr, list) || !list.type || !list.size ||
+        !loadAt(list.array, array) || !array.type || array.stride != sizeof(MealEvent) ||
+        array.capacity > 64 || list.size > array.capacity ||
+        !arena.contains(list.array, sizeof(array) + array.capacity * sizeof(MealEvent)))
+        return MealState::Recheck;
+    const uintptr_t first = list.array + sizeof(array);
+    MealEvent entries[64];
+    if (!copyBytes(first, entries, list.size * sizeof(MealEvent))) return MealState::Recheck;
+    for (uint32_t i = 0; i < list.size; ++i) {
+        const auto &e = entries[i];
+        if (e.kind != kMealEvent) continue;
+        if (v.slot || e.time != v.meal) return MealState::Recheck;
+        v.slot = first + sizeof(MealEvent) * i;
+    }
+    return v.slot ? MealState::Ready : MealState::Recheck;
+}
+
+// Write only to an existing entry owned by the currently controlled lead.
+// A normal meal updates this same time. Game Modes will recompute the status
+// bits and the recovery multiplier itself on the next simulation update.
+MealState settleMeal(int who, double now) {
+    if (!activeLead(who)) return MealState::Waiting;
+    MealView original{};
+    auto state = mealView(who, original);
+    if (state != MealState::Ready) return state;
+    const int64_t age = int64_t(original.clock) - original.meal;
+    const bool renew = age >= kMealRefresh;
+    const bool surplus = original.balance > 0.f;
+    const bool pendingGain = original.pending == 1;
+    if (!renew && !surplus && !pendingGain) return MealState::Ready;
+
+    // Re-resolve the full chain before changing anything. A new meal or
+    // reallocation during the read is picked up at the next poll instead.
+    const Arena live = currentArena();
+    MealView check{};
+    if (!arena.base || live.base != arena.base || live.size != arena.size || live.mapType != arena.mapType ||
+        !activeLead(who) || mealView(who, check) != MealState::Ready || check.owner != original.owner ||
+        check.record != original.record || check.slot != original.slot || check.meal != original.meal ||
+        check.clock != original.clock || check.pending != original.pending || check.balance != original.balance)
+        return MealState::Recheck;
+
+    // Event 2 and the food effects are left to the game. Zero is the neutral
+    // balance used by Game Modes. Leave deficits and pending losses alone.
+    const int32_t neutralStep = 0;
+    const float neutralBalance = 0.f;
+    if (surplus) {
+        if (!replaceBytes(check.record + offsetof(Record, weightChange), &check.balance, &neutralBalance,
+                          sizeof(neutralBalance))) return MealState::Recheck;
+        ++mealTrace.calories;
+    }
+    if (pendingGain) {
+        if (!replaceBytes(check.record + offsetof(Record, weightPoints), &check.pending, &neutralStep,
+                          sizeof(neutralStep))) return MealState::Recheck;
+        ++mealTrace.gains;
+    }
+    if (renew) {
+        MealEvent row{};
+        if (!loadAt(check.slot, row) || row.kind != kMealEvent || row.time != check.meal ||
+            !replaceBytes(check.slot, &row.time, &check.clock, sizeof(row.time))) return MealState::Recheck;
+        ++mealTrace.meals;
+    }
+    if (renew || (surplus && mealTrace.calories == 1) || (pendingGain && mealTrace.gains == 1) ||
+        now - mealTrace.lastReport >= 60.0) {
+        util::log("never-hungry: %s meal_age=%llds refreshed=%d balance=%.2f positive_step=%d totals=%u/%u/%u",
+                  who ? "Lucia" : "Jason", static_cast<long long>(age), int(renew), double(check.balance), int(pendingGain),
+                  mealTrace.meals, mealTrace.calories, mealTrace.gains);
+        mealTrace.lastReport = now;
+    }
+    return MealState::Ready;
+}
+} // namespace
+
+void maintainNutrition(double now, int who, unsigned mask) {
+    if (!player::state().neverHungry) {
+        noteMeal(MealState::Off, -1, now);
+        mealTrace = {};
+        return;
+    }
+    if (who < 0 || who > 1) { noteMeal(MealState::Waiting, -1, now); return; }
+    if (!(mask & (1u << who))) { noteMeal(MealState::Locating, who, now); return; }
+    noteMeal(settleMeal(who, now), who, now);
+}
 
 void forgetLocation() {
     arena = {};
@@ -329,6 +489,114 @@ bool write(int who, Skill skill, Value desired) {
     }
     Value verify;
     return read(who, skill, verify) && verify == desired;
+}
+bool readWeight(int who, int &tier) {
+    Record r;
+    uintptr_t address;
+    if (who < 0 || who > 1 || !resolve(bound[who], who, r, address))
+        return false;
+    tier = r.weight;
+    return true;
+}
+// Weight tier: the body type and the tier are one compare-and-replace over the record's two neighbouring fields, so
+// the game never sees one without the other. Weight points and the pending change are the game's own and stay. The
+// weight attribute goes with them: nothing is written unless the character's attribute can be read (a weight, 0..100),
+// and it's true only when the tier and the attribute both read back. Run again with the tier already there, it puts
+// just the attribute right.
+bool writeWeight(int who, int tier) {
+    Record r;
+    uintptr_t base;
+    const auto live = currentArena();
+    if (!arena.base || live.base != arena.base || live.size != arena.size || live.mapType != arena.mapType || who < 0 || who > 1 ||
+        tier < 0 || tier > kTopWeight || !resolve(bound[who], who, r, base))
+        return false;
+    const int id = characterId(who);
+    const int old = id >= 0 ? attribute(id, kAttrWeight) : -1;
+    static bool said[2]{};  // a lock tries again every tick: once in the log is enough
+    if (old < 0 || old > 100) {
+        if (!said[who])
+            util::log("training: %s's weight attribute can't be read (%d): weight tier left at %d", who ? "Lucia" : "Jason", old,
+                      r.weight + 1);
+        said[who] = true;
+        return false;
+    }
+    said[who] = false;
+    static_assert(offsetof(Record, weight) == offsetof(Record, body) + sizeof(int));
+    const int before[2] = {r.body, r.weight};
+    const int after[2] = {std::min(16, 4 * r.strength.level + tier), tier};
+    if ((before[0] != after[0] || before[1] != after[1]) &&
+        !replaceBytes(base + offsetof(Record, body), before, after, sizeof(before)))
+        return false;
+    setAttribute(who, id, kAttrWeight, 40 + 20 * tier);
+    int verify = -1;
+    return readWeight(who, verify) && verify == tier && attribute(id, kAttrWeight) == 40 + 20 * tier;
+}
+namespace {
+// The physique's event list (after worldsmith by worldsmithh, core/src/body.rs): physique +0x70 -> list {+0x08 array,
+// +0x10 count}, array {+0x08 capacity, events of 8 bytes from +0x28: {value, kind}}. Kind 6 dresses the body again.
+constexpr uint32_t kRedress = 6;
+struct Event {
+    uint32_t value, kind;
+};
+struct Events {
+    uintptr_t list = 0, items = 0;
+    uint32_t count = 0, capacity = 0;
+    int redress = -1;  // where the event already is
+    uintptr_t item(uint32_t i) const { return items + i * sizeof(Event); }
+};
+uintptr_t queuedOn[2]{}, queuedArena = 0;  // the physiques an event was put on, kept past forgetLocation()
+bool eventsAt(uintptr_t physique, Events &e) {
+    uintptr_t array = 0;
+    if (!loadAt(physique + 0x70, e.list) || !loadAt(e.list + 0x08, array) || !loadAt(e.list + 0x10, e.count) ||
+        !loadAt(array + 0x08, e.capacity) || !e.capacity || e.capacity > 64 || e.count > e.capacity ||
+        !arena.contains(array + 0x28, e.capacity * sizeof(Event)))
+        return false;
+    e.items = array + 0x28;
+    for (uint32_t i = 0; i < e.count; ++i) {
+        Event ev;
+        if (!loadAt(e.item(i), ev))
+            return false;
+        if (ev.kind == kRedress)
+            e.redress = int(i);
+    }
+    return true;
+}
+} // namespace
+Redress queueRedress(int who) {
+    Record r;
+    uintptr_t base;
+    Entry entry;
+    uint32_t held = 0;
+    Events e;
+    const auto live = currentArena();
+    if (!arena.base || live.base != arena.base || live.size != arena.size || live.mapType != arena.mapType || who < 0 || who > 1 ||
+        !resolve(bound[who], who, r, base) || !loadAt(bound[who].map + sizeof(MapHeader) + bound[who].slot * sizeof(Entry), entry) ||
+        !loadAt(entry.owner + sizeof(Owner), held) || !eventsAt(base - sizeof(uintptr_t), e))
+        return Redress::Failed;
+    const Event wanted{0, kRedress};
+    Event old;
+    const uint32_t at = e.redress >= 0 ? uint32_t(e.redress) : e.count;
+    if (at >= e.capacity || !loadAt(e.item(at), old) || !replaceBytes(e.item(at), &old, &wanted, sizeof(wanted)))
+        return Redress::Failed;
+    const uint32_t count = e.count + 1;  // counted only once the event itself is in place
+    if (e.redress < 0 && !replaceBytes(e.list + 0x10, &e.count, &count, sizeof(count)))
+        return Redress::Failed;
+    queuedOn[who] = base - sizeof(uintptr_t);
+    queuedArena = arena.base;
+    util::log("training: %s's body update queued (%u of %u events, held %u)", who ? "Lucia" : "Jason",
+              e.redress < 0 ? count : e.count, e.capacity, held);
+    return held ? Redress::Held : Redress::Queued;
+}
+int redressState(int who) {
+    const Arena live = currentArena();
+    if (who < 0 || who > 1 || !queuedOn[who] || !live.base || live.base != queuedArena)
+        return -1;
+    arena = live;  // forgotten during the switch; the same one is back
+    uint32_t character = 0;
+    Events e;
+    if (!loadAt(queuedOn[who] + sizeof(uintptr_t), character) || character != characters[who] || !eventsAt(queuedOn[who], e))
+        return -1;
+    return e.redress >= 0 ? 1 : 0;
 }
 bool fitness(int who, Fitness &out) {
     out = {};

@@ -16,13 +16,14 @@
 // Shapes ViceHook doesn't draw itself are built here, in units, at record time: a rounded box is a polygon (at most 64
 // points, ViceHook's limit), a circle or a ring is one or more polygons with as many sides as its size on screen needs, a
 // gradient is bands, a shadow is a few soft layers, a line through many points is lines plus round joins. Text is laid
-// out here too (wrapping, "...", the vertical alignments, shadow and outline), and Pricedown or an addon's own picture
-// font becomes one picture per letter. Clipping (clip_begin) is ViceHook's mask: a 512 x 288 grid over the window,
-// made from the clip's box on screen and kept until the box moves.
+// out here too (wrapping, "...", the vertical alignments, shadow and outline). An addon's own picture font becomes one
+// picture per letter, and Pricedown is the game's own font (gamefont.cpp). Clipping (clip_begin) is ViceHook's mask: a
+// 512 x 288 grid over the window, made from the clip's box on screen and kept until the box moves.
 //
 // The settings are kept in settings.ini: hud_enabled, hud_scale, and one hud_widget.<addon id>.<widget id> line per
 // widget the player changed (on, anchor, x, y, size %, opacity %, with the menu, in recordings).
 #include "kerosene.h"
+#include "vhx.h"
 
 #include <deque>
 #include <sstream>
@@ -106,13 +107,16 @@ bool parseLayout(const std::string& s, Layout* out) {
 }
 
 // ---- recorded drawing ------------------------------------------------------------------------------------------------
-enum class Op : uint8_t { Rect, Poly, Line, Text, Image, Glow, ClipOn, ClipOff };
+enum class Op : uint8_t { Rect, Poly, Line, Text, GameText, Image, ImagePart, Gradient, Glow, ClipOn, ClipOff };
 struct Cmd {
     Op op;
     uint8_t align = 0, font = 0;
     uint32_t color = 0;
     float a = 0, b = 0, c = 0, d = 0, e = 0;  // Rect/Image/Glow/Clip: x y w h (e: opacity, radius); Line: x0 y0 x1 y1 width; Text: x y size
-    int tex = -1;                             // Image, Glow: ViceHook's texture id
+                                              // GameText: x, baseline, cap height, letter spacing
+    float s[4] = {};                          // ImagePart: the part, x y w h in the picture's pixels. Gradient (e: radius): its line's width
+    uint32_t to = 0;                          // Gradient: the colour it ends in; align 1: left to right
+    int tex = -1;                             // Image, ImagePart, Glow: ViceHook's texture id
     uint32_t first = 0, count = 0;            // Poly: its points in Widget::pts
     std::string text;
 };
@@ -122,7 +126,7 @@ struct Mask {  // a clip's grid, kept while its box on screen is the same
     int winW = 0, winH = 0;
     std::vector<uint8_t> grid;
 };
-constexpr int kGridW = 512, kGridH = 288;
+constexpr int kGridW = 512, kGridH = 288, kPhoneGridH = 512;  // the phone's screen is twice as tall as wide
 constexpr size_t kMaxCmds = 8192, kMaxPts = 65536;
 
 struct Widget {
@@ -135,6 +139,7 @@ struct Widget {
     float w = 0, hgt = 0;   // the box now, units
     bool addonVisible = true;
     bool removed = false;
+    bool phone = false;     // not a widget: the phone's screen (g_phone)
     bool want = true;       // draw on the next frame
     bool drawn = false;     // has a recording
     bool onScreen = false;
@@ -156,6 +161,9 @@ Widget* get(Handle h) {
     Widget* w = g_widgets[h - 1].get();
     return w->removed ? nullptr : w;
 }
+
+// (API 1.4) What an addon draws on the in-game phone: recorded like a widget, but never in g_widgets, so no page lists it.
+Widget g_phone = [] { Widget w; w.phone = true; return w; }();
 
 // The widget being drawn, while its draw function runs, and how many pixels a unit is then.
 Widget* g_rec = nullptr;
@@ -234,18 +242,17 @@ const SysFont kSys[6] = {
     {1.06f, 0.917f, 0.693f, 1.136f},  // Georgia
 };
 
-// A font of pictures (Kerosene's Pricedown, or an addon's): metrics.txt ("font cap pad height baseline", "c code adv
+// A font of pictures (an addon's, font_load): metrics.txt ("font cap pad height baseline", "c code adv
 // width", "k a b adjust", in the glyphs' pixels) and one PNG per character.
 struct BFont {
-    void* owner = nullptr;  // null: Kerosene's own
+    void* owner = nullptr;
     float cap = 1, pad = 0, height = 1, baseline = 0;
     struct G { float adv = 0, width = 0; int tex = -1; } g[128];
     std::map<int, float> kern;
     bool ok = false;
 };
-std::deque<BFont> g_fonts;  // a font_load id is 256 + index; Pricedown 6 and 7 are g_pd[0] and g_pd[1]
-BFont g_pd[2];
-int g_pdState[2] = {0, 0};
+std::deque<BFont> g_fonts;  // a font_load id is 256 + index
+bool g_pdWaited = false;  // text was laid out in the menu's font because Pricedown wasn't there (yet)
 
 bool loadBFont(const std::wstring& dir, const char* prefix, BFont* f) {
     std::string text;
@@ -285,16 +292,15 @@ bool loadBFont(const std::wstring& dir, const char* prefix, BFont* f) {
     return f->ok;
 }
 const BFont* bfont(uint32_t id) {
-    if (id == KEROSENE_FONT_PRICEDOWN || id == KEROSENE_FONT_PRICEDOWN_GOLD) {
-        const int i = int(id - KEROSENE_FONT_PRICEDOWN);
-        if (!g_pdState[i]) {
-            g_pdState[i] = loadBFont(util::dataDir() + L"pricedown\\", i ? "g_" : "w_", &g_pd[i]) ? 1 : -1;
-            if (g_pdState[i] < 0) util::log("hud: Aerosine\\pricedown has no usable letters: Pricedown text uses the default font");
-        }
-        return g_pdState[i] > 0 ? &g_pd[i] : nullptr;
-    }
     if (id >= 256 && id - 256 < g_fonts.size() && g_fonts[id - 256].ok) return &g_fonts[id - 256];
     return nullptr;
+}
+// Text in one of the two Pricedowns that can be drawn in the game's own (gamefont.cpp); else it's in the default font.
+bool inPricedown(uint32_t id, const std::string& s) {
+    if (id != KEROSENE_FONT_PRICEDOWN && id != KEROSENE_FONT_PRICEDOWN_GOLD) return false;
+    if (gamefont::can(s)) return true;
+    if (!gamefont::ready()) g_pdWaited = true;
+    return false;
 }
 float bkern(const BFont& f, unsigned char a, unsigned char b) {
     auto it = f.kern.find(int(a) << 8 | int(b));
@@ -338,6 +344,10 @@ Style styleOf(const KeroTextStyleV1* s) {
 
 // Width of one line in units.
 float lineWidth(const std::string& s, const Style& st) {
+    if (inPricedown(st.font, s)) {
+        const auto gaps = std::count_if(s.begin(), s.end(), [](char c) { return c != ' ' && (c & 0xC0) != 0x80; }) - (!s.empty() && s.back() != ' ');
+        return gamefont::width(s) * st.size * 0.70f + float(gaps) * st.spacing;
+    }
     if (const BFont* f = bfont(st.font); f && asciiOnly(s)) {
         const float sc = st.size * 0.70f / f->cap;
         float px = 0;
@@ -433,7 +443,7 @@ bool room(size_t cmds = 1, size_t pts = 0) {
     if (w.cmds.size() + cmds <= kMaxCmds && w.pts.size() + pts <= kMaxPts) return true;
     if (!w.overSaid) {
         w.overSaid = true;
-        util::log("hud: %s's widget %s draws more than %zu things at once: the rest is left out", w.ownerId.c_str(), w.d.id.c_str(), kMaxCmds);
+        util::log("hud: %s's %s %s draws more than %zu things at once: the rest is left out", w.ownerId.c_str(), w.phone ? "phone app" : "widget", w.d.id.c_str(), kMaxCmds);
     }
     return false;
 }
@@ -605,6 +615,15 @@ void box(float x, float y, float w, float h, const KeroBoxStyleV1& s) {
 // One line of text at (x, top), already aligned horizontally by `align`, with its effects.
 void textLine(float x, float top, const std::string& s, const Style& st, int align) {
     if (s.empty()) return;
+    if (inPricedown(st.font, s)) {
+        Cmd c{Op::GameText};
+        c.a = x - (align == 1 ? lineWidth(s, st) * 0.5f : align == 2 ? lineWidth(s, st) : 0.f);
+        c.b = top + st.size * kSys[0].ascent, c.c = st.size * 0.70f, c.d = st.spacing;
+        c.color = (st.font == KEROSENE_FONT_PRICEDOWN_GOLD ? 0xFFD36B00u : 0xFFFFFF00u) | (st.color & 0xFF);
+        c.text = s;
+        push(std::move(c));
+        return;
+    }
     const BFont* bf = bfont(st.font);
     if (bf && asciiOnly(s)) {  // a picture font: one picture per letter
         const float sc = st.size * 0.70f / bf->cap;
@@ -678,10 +697,11 @@ const std::vector<uint8_t>& maskFor(Widget& w, size_t index, const Place& p, con
     const float r = std::clamp(c.e * p.k, 0.f, std::min(x1 - x0, y1 - y0) * 0.5f);
     if (!m.grid.empty() && m.x0 == x0 && m.y0 == y0 && m.x1 == x1 && m.y1 == y1 && m.r == r && m.winW == int(p.W) && m.winH == int(p.H))
         return m.grid;
-    m = Mask{x0, y0, x1, y1, r, int(p.W), int(p.H), std::vector<uint8_t>(size_t(kGridW) * kGridH, 0)};
-    const float cw = p.W / kGridW, ch = p.H / kGridH, cell = std::max(cw, ch);
+    const int gridH = w.phone ? kPhoneGridH : kGridH;
+    m = Mask{x0, y0, x1, y1, r, int(p.W), int(p.H), std::vector<uint8_t>(size_t(kGridW) * gridH, 0)};
+    const float cw = p.W / kGridW, ch = p.H / gridH, cell = std::max(cw, ch);
     const int gx0 = std::max(0, int((x0 - cell) / cw)), gx1 = std::min(kGridW - 1, int((x1 + cell) / cw));
-    const int gy0 = std::max(0, int((y0 - cell) / ch)), gy1 = std::min(kGridH - 1, int((y1 + cell) / ch));
+    const int gy0 = std::max(0, int((y0 - cell) / ch)), gy1 = std::min(gridH - 1, int((y1 + cell) / ch));
     for (int gy = gy0; gy <= gy1; ++gy)
         for (int gx = gx0; gx <= gx1; ++gx) {
             const float px = (gx + 0.5f) * cw, py = (gy + 0.5f) * ch;
@@ -695,9 +715,16 @@ const std::vector<uint8_t>& maskFor(Widget& w, size_t index, const Place& p, con
     return m.grid;
 }
 
+void endClip(std::vector<bool>& square) {
+    const bool own = !square.empty() && square.back();
+    if (!square.empty()) square.pop_back();
+    if (own) vhx::calls().clipEnd();
+    else if (g_vh.maskOff) g_vh.maskOff();
+}
 void replay(Widget& w, const Place& p) {
     size_t clips = 0;
     int open = 0;
+    std::vector<bool> square;  // the phone: which open clips are ViceHook's own, sharp to the pixel, and not a mask
     for (const Cmd& c : w.cmds) {
         switch (c.op) {
             case Op::Rect: {
@@ -731,26 +758,52 @@ void replay(Widget& w, const Place& p) {
                 else drawText(c.text.c_str(), fx(p, c.a), fy(p, c.b), size, fade(c.color, p.op), c.align);
                 break;
             }
+            case Op::GameText:
+                gamefont::draw(c.text, p.ox + c.a * p.k, p.oy + c.b * p.k, c.c * p.k, c.d / c.c, fade(c.color, p.op), p.W, p.H);
+                break;
             case Op::Image:
                 drawImage(c.tex, fx(p, c.a), fy(p, c.b), c.c * p.k / p.W, c.d * p.k / p.H, std::clamp(c.e * p.op, 0.f, 1.f));
                 break;
+            case Op::ImagePart:
+                if (!vhx::calls().drawImagePart) { missing("parts of images"); break; }
+                vhx::calls().drawImagePart(c.tex, c.s[0], c.s[1], c.s[2], c.s[3], fx(p, c.a), fy(p, c.b), c.c * p.k / p.W, c.d * p.k / p.H, std::clamp(c.e * p.op, 0.f, 1.f));
+                break;
+            case Op::Gradient: {
+                if (!vhx::calls().drawGradient) { missing("gradients"); break; }
+                // whole pixels, as Rect
+                const float x0 = std::round(p.ox + c.a * p.k), y0 = std::round(p.oy + c.b * p.k);
+                const float w1 = std::max(1.f, std::round(p.ox + (c.a + c.c) * p.k) - x0), h1 = std::max(1.f, std::round(p.oy + (c.b + c.d) * p.k) - y0);
+                const float line = c.s[0] > 0 ? std::max(1.f, c.s[0] * p.k) : 0;
+                vhx::calls().drawGradient(x0 / p.W, y0 / p.H, w1 / p.W, h1 / p.H, fade(c.color, p.op), fade(c.to, p.op), c.align, c.e * p.k / p.H, line / p.H);
+                break;
+            }
             case Op::Glow:
                 if (!g_vh.glow) { missing("glows"); break; }
                 if (open == 0) g_vh.glow(c.tex, fx(p, c.a), fy(p, c.b), c.c * p.k / p.W, c.d * p.k / p.H, fade(c.color, p.op));
                 break;
             case Op::ClipOn: {
+                if (w.phone) {
+                    square.push_back(c.e * p.k < 0.5f);
+                    if (square.back()) {
+                        const float x0 = std::round(p.ox + c.a * p.k), y0 = std::round(p.oy + c.b * p.k);
+                        const float x1 = std::round(p.ox + (c.a + c.c) * p.k), y1 = std::round(p.oy + (c.b + c.d) * p.k);
+                        vhx::calls().clipBegin(x0 / p.W, y0 / p.H, (x1 - x0) / p.W, (y1 - y0) / p.H);
+                        ++open;
+                        break;
+                    }
+                }
                 if (!g_vh.maskOn || !g_vh.maskOff) { missing("clipping"); break; }
                 const std::vector<uint8_t>& grid = maskFor(w, clips++, p, c);
-                g_vh.maskOn(grid.data(), kGridW, kGridH);
+                g_vh.maskOn(grid.data(), kGridW, w.phone ? kPhoneGridH : kGridH);
                 ++open;
                 break;
             }
             case Op::ClipOff:
-                if (open > 0 && g_vh.maskOff) { g_vh.maskOff(); --open; }
+                if (open > 0) { endClip(square); --open; }
                 break;
         }
     }
-    while (open-- > 0 && g_vh.maskOff) g_vh.maskOff();  // one left open ends with the widget
+    while (open-- > 0) endClip(square);  // one left open ends with the widget
 }
 
 // Where a widget is this frame: its top left in window pixels and pixels per unit.
@@ -1038,6 +1091,32 @@ void image(uint32_t tex, float x, float y, float w, float h, float opacity, uint
     c.tex = t.vh, c.a = x, c.b = y, c.c = w, c.d = h, c.e = std::clamp(opacity, 0.f, 1.f), c.color = glow;
     push(std::move(c));
 }
+void imagePart(uint32_t tex, const float src[4], float x, float y, float w, float h, float opacity) {
+    if (!g_rec || !tex || tex > g_tex.size() || !fin(x) || !fin(y) || !fin(w) || !fin(h) || !fin(opacity)) return;
+    const Tex& t = g_tex[tex - 1];
+    if (t.released || t.owner != g_rec->owner || t.vh < 0) return;
+    float sx = src[0], sy = src[1], sw = src[2], sh = src[3];
+    if (!fin(sx) || !fin(sy) || !fin(sw) || !fin(sh) || !(sw > 0) || !(sh > 0)) return;
+    if (w <= 0 && h <= 0) w = sw, h = sh;
+    else if (h <= 0) h = w * sh / sw;
+    else if (w <= 0) w = h * sw / sh;
+    // Only what's in the picture, and that in its own place.
+    const float x0 = std::max(sx, 0.f), y0 = std::max(sy, 0.f), x1 = std::min(sx + sw, float(t.w)), y1 = std::min(sy + sh, float(t.h));
+    if (!(x1 > x0) || !(y1 > y0)) return;
+    const float kx = w / sw, ky = h / sh;
+    Cmd c{Op::ImagePart};
+    c.tex = t.vh, c.e = std::clamp(opacity, 0.f, 1.f);
+    c.a = x + (x0 - sx) * kx, c.b = y + (y0 - sy) * ky, c.c = (x1 - x0) * kx, c.d = (y1 - y0) * ky;
+    c.s[0] = x0, c.s[1] = y0, c.s[2] = x1 - x0, c.s[3] = y1 - y0;
+    if (!fin(c.a) || !fin(c.b) || !fin(c.c) || !fin(c.d) || !(c.c > 0) || !(c.d > 0)) return;
+    push(std::move(c));
+}
+void gradient(float x, float y, float w, float h, uint32_t from, uint32_t to, bool across, float radius, float line) {
+    if (!g_rec || !((from | to) & 0xFF) || !fin(x) || !fin(y) || !fin(w) || !fin(h) || !fin(radius) || !fin(line) || w <= 0 || h <= 0) return;
+    Cmd c{Op::Gradient, uint8_t(across), 0, from, x, y, w, h, std::clamp(radius, 0.f, std::min(w, h) * 0.5f)};
+    c.s[0] = std::max(0.f, line), c.to = to;
+    push(std::move(c));
+}
 void clipBegin(float x, float y, float w, float h, float radius) {
     if (!g_rec || !fin(x) || !fin(y) || !fin(w) || !fin(h) || !fin(radius)) return;
     push(Cmd{Op::ClipOn, 0, 0, 0, x, y, std::max(0.f, w), std::max(0.f, h), std::max(0.f, radius)});
@@ -1046,7 +1125,7 @@ void clipEnd() {
     if (g_rec) push(Cmd{Op::ClipOff});
 }
 bool worldToUnits(const float xyz[3], float out[2]) {
-    if (!g_rec || !xyz || !out || !fin(xyz[0]) || !fin(xyz[1]) || !fin(xyz[2])) return false;
+    if (!g_rec || g_rec->phone || !xyz || !out || !fin(xyz[0]) || !fin(xyz[1]) || !fin(xyz[2])) return false;
     float sx = 0, sy = 0;
     if (!game::worldToScreen(Vector3{xyz[0], xyz[1], xyz[2]}, &sx, &sy)) return false;
     const float W = 1.f / ui::PX(1.f), H = 1.f / ui::PY(1.f);
@@ -1132,6 +1211,11 @@ void draw(double now) {
     if (!(W > 1) || !(H > 1)) return;
     const bool clean = ui::settings.cleanMode, menu = ui::isOpen();
     const Handle editing = menu && ui::currentMenu() == g_widgetPage ? g_sel : 0;
+    if (g_pdWaited && gamefont::ready()) {  // the game's Pricedown came: text laid out without it is drawn again
+        g_pdWaited = false;
+        for (auto& w : g_widgets) w->want = true;
+        g_phone.want = true;
+    }
     for (size_t i = 0; i < g_widgets.size(); ++i) {
         Widget& w = *g_widgets[i];
         w.onScreen = false;
@@ -1186,6 +1270,54 @@ void draw(double now) {
         w.sx = p.ox / W, w.sy = p.oy / H, w.sw = bw * p.k / W, w.sh = bh * p.k / H;
         w.bw = bw, w.bh = bh;
     }
+}
+
+// ---- (API 1.4) the phone's screen: addon_phone.inl says whose, and puts it there --------------------------------------
+bool phoneDraw(void* owner, const std::string& ownerId, const std::string& id, float hz, const DrawFn& fn, double now) {
+    resolve(now);
+    Widget& w = g_phone;
+    if (w.owner != owner || w.d.id != id) phoneForget(), w.owner = owner, w.ownerId = ownerId, w.d.id = id;
+    if (!w.want && w.drawn && hz > 0 && now - w.last < 1.0 / hz - 0.002 && now >= w.last) return true;
+    KeroHudFrameV1 fr{};
+    fr.size = sizeof fr;
+    fr.flags = (ui::isOpen() ? KEROSENE_FRAME_MENU_OPEN : 0u) | (ui::settings.cleanMode ? KEROSENE_FRAME_RECORDING : 0u);
+    fr.width = KEROSENE_PHONE_WIDTH, fr.height = KEROSENE_PHONE_HEIGHT, fr.scale = 1;
+    fr.window_width = 1.f / ui::PX(1.f), fr.window_height = 1.f / ui::PY(1.f);
+    fr.time = now, fr.dt = w.drawn ? std::max(0.0, now - w.last) : 0.0;
+    w.cmds.clear(), w.pts.clear(), w.want = false;
+    g_rec = &w, g_recK = 1, g_recOx = g_recOy = 0;
+    const bool ok = fn(fr);
+    g_rec = nullptr;
+    if (w.owner != owner) return false;  // removed while it drew: phoneForget has emptied it, and it may have drawn on
+    if (!ok) w.cmds.clear(), w.pts.clear();
+    w.drawn = true, w.last = now;
+    return ok;
+}
+// The app's name under its tile: a pill where the game puts its own.
+void phonePill(const std::string& name) {
+    constexpr float kSize = 26, kPad = 26, kTop = 870, kHigh = 56, kMost = KEROSENE_PHONE_WIDTH - 32;
+    phoneForget();
+    Style st;
+    st.size = kSize, st.flags = KEROSENE_TEXT_CENTER | KEROSENE_TEXT_MIDDLE;
+    const std::string s = ellipsis(name, kMost - 2 * kPad, st);
+    const float w = std::clamp(lineWidth(s, st) + 2 * kPad, 2 * kHigh, kMost), mid = KEROSENE_PHONE_WIDTH / 2.f;
+    g_rec = &g_phone, g_recK = 1;
+    pushPoly(roundRect(mid - w / 2, kTop, w, kHigh, kHigh / 2), 0x2A5CAADC);
+    text(mid, kTop + kHigh / 2, s, st);
+    g_rec = nullptr;
+}
+void phoneRedraw() { g_phone.want = true; }
+// What was recorded last, into the layer ViceHook is recording. BLACK: the whole screen, so the game's own doesn't show through.
+void phoneReplay(bool black) {
+    if (black) drawRect(0, 0, 1, 1, 0x000000FF);
+    Place p;
+    p.W = KEROSENE_PHONE_WIDTH, p.H = KEROSENE_PHONE_HEIGHT;
+    replay(g_phone, p);
+}
+void phoneForget() {
+    Widget& w = g_phone;
+    w.cmds.clear(), w.pts.clear(), w.masks.clear(), w.d.id.clear(), w.ownerId.clear();
+    w.owner = nullptr, w.want = true, w.drawn = w.overSaid = false;
 }
 
 // (API 1.3, mouse_in_hud) A point of the window (0..1) in a widget's units: 1 inside its box, 0 outside, -1 when it

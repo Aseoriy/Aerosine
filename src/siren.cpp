@@ -16,23 +16,36 @@
 //     guarded copies by vmods::parts itself, so presets and trackers got #70's speed-up too (VirtualQuery costs about
 //     3 ms a call under larp);
 //   - it builds in the simulator (the MSVC-only code is kept apart), and a refused part says how many went on.
+// 0.15.0 (Zenitharr-git's #270 and #271, and pull request #458):
+//   - the fourth part, 8B99F1D5, is the police license plate: it isn't put on any more, so the car keeps its own;
+//   - a part that goes on pushes out the one in its place (the horn). Which ones is kept per car, and Remove Police Siren takes
+//     the siren off with the game's own remove native and puts them back;
+//   - traffic stops for the car you drive while its siren is on (ViceHook's vehicleSirenTraffic, through the undo list). Any
+//     car's: the game's own check says when. It's an engine state that no native sets, so the siren must be off to remove it.
 #include "kerosene.h"
+#include "undo.h"
+#include "vhx.h"
 
 #include <algorithm>
 #include <cstring>
 
 namespace siren {
+namespace {
+constexpr uint64_t kSirenIsOn = 0x2BD8340A7E0612F6ull;   // IS_VEHICLE_SIREN_ON
+constexpr uint64_t kRemovePart = 0xBAF45734DD937C4Eull;  // (vehicle, item)
+bool sounds(const Vehicle& v) { return game::nativeOk(kSirenIsOn) && game::exists(v) && VEHICLE::IS_VEHICLE_SIREN_ON(v); }
+}  // namespace
 
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
-constexpr uint32_t kParts[] = {0x4FD248B1u, 0xE98F6CA0u, 0xECEABCD5u, 0x8B99F1D5u};
+constexpr uint32_t kParts[] = {0x4FD248B1u, 0xE98F6CA0u, 0xECEABCD5u};  // its sound, the siren, its lights
 constexpr int kCount = int(sizeof kParts / sizeof kParts[0]);
 constexpr uint32_t kHashOff = 0x20;
 constexpr uint64_t kTagAt8 = 0xFFFF;  // the low 16 bits of +0x08 of every item definition seen (the rest varies)
 constexpr size_t kChunk = 0x10000, kPerFrame = size_t(8) << 20;
 constexpr uintptr_t kNear = uintptr_t(128) << 20;  // read this far around the car's own definitions first
 constexpr size_t kMaxBlock = size_t(4) << 30;
-constexpr uint64_t kImageSize = 0x0B06D000;  // 1.0.2.1's image (vehmods.cpp checks it)
+constexpr uint64_t kImageSize = 0x0B06D000;  // 1.0.2.1's image: only a range for pointers
 
 uint64_t g_defs[kCount] = {};
 uint64_t g_imageLo = 0, g_imageHi = 0;  // the game's image: a definition's type points into it
@@ -66,6 +79,22 @@ bool isDef(uint64_t def, int i) {
 bool haveAll() {
     for (int i = 0; i < kCount; ++i) if (!isDef(g_defs[i], i)) return false;
     return true;
+}
+
+// What the siren pushed out of its place, per car: Remove Police Siren puts it back.
+// A new car's tracker goes off by itself about then (trackers.cpp), and stays off.
+constexpr uint32_t kTrackerSlot = 0x8C570222u;
+struct Pushed {
+    Vehicle v;
+    std::vector<uint32_t> parts;
+};
+std::vector<Pushed> g_pushed;
+
+bool has(const std::vector<vmods::Part>& parts, uint32_t hash) {
+    return std::any_of(parts.begin(), parts.end(), [hash](const vmods::Part& p) { return p.hash == hash; });
+}
+void waitFor(double seconds) {
+    for (const double until = util::now() + seconds; util::now() < until;) WAIT(0);
 }
 
 // The catalog way: an entry per item definition. Trusted when the catalog's entry for one of the car's own parts is the
@@ -180,34 +209,129 @@ void addTo(Vehicle v) {
         // The search waited frames: the car may be gone, or its parts changed. Read it again.
         if (!readCar(v, &in, &now)) return util::notify("Police Siren: the vehicle is gone");
     }
-    int added = 0, had = 0;
+    int added = 0, had = 0, no = 0;
     for (int i = 0; i < kCount; ++i) {
-        bool has = false;
-        for (const auto& f : now) has = has || f.hash == kParts[i];
-        if (has) { ++had; continue; }
+        if (has(now, kParts[i])) { ++had; continue; }
         if (!vmods::addPart(in, g_defs[i])) {
-            util::log("siren: the game refused %08X after %d added", kParts[i], added);
-            return util::notify(i18n::tr("Police Siren: the game refused a part (%d of 4 on)").c_str(), had + added);
+            util::log("siren: the game refused %08X", kParts[i]);
+            ++no;
+            continue;
         }
         ++added;
     }
+    vshop::forgetCar();
+    std::string out;
+    std::vector<vmods::Part> after;
+    if (added) waitFor(0.5);  // the Mod Shop looks this long after a change too
+    if (added && readCar(v, &in, &after)) {
+        g_pushed.erase(std::remove_if(g_pushed.begin(), g_pushed.end(), [](const Pushed& p) { return !game::exists(p.v); }), g_pushed.end());
+        auto at = std::find_if(g_pushed.begin(), g_pushed.end(), [&](const Pushed& p) { return p.v == v; });
+        if (at == g_pushed.end()) at = g_pushed.insert(at, {v, {}});
+        for (const vmods::Part& p : now)
+            if (const uint32_t slot = vshop::slotOf(p.hash); !has(after, p.hash) && slot != kTrackerSlot) {
+                // one from an earlier time in the same place is older than this one
+                at->parts.erase(std::remove_if(at->parts.begin(), at->parts.end(), [&](uint32_t o) { return o == p.hash || (slot && vshop::slotOf(o) == slot); }), at->parts.end());
+                at->parts.push_back(p.hash), out += util::fmt(" %08X", p.hash);
+            }
+    }
+    if (!out.empty()) util::log("siren: it took the place of%s", out.c_str());
+    if (no) return util::notify(i18n::tr("Police Siren: the game refused a part (%d of 3 on)").c_str(), had + added);
     util::log("siren: %d part(s) added, %d already on", added, had);
-    util::notify(added ? "Police siren added: the horn turns it on and off" : "This vehicle already has a siren: use the horn");
+    util::notify(added ? "Police siren added: the horn turns it on and off, and traffic stops for it" : "This vehicle already has a siren: use the horn");
+}
+
+// How many of the siren's parts it still has. -1: can't be read. -2: it's on, and without its parts nothing could turn it off.
+int takeOff(const Vehicle& v) {
+    if (sounds(v)) return -2;
+    vmods::Info in;
+    std::vector<vmods::Part> now;
+    if (!readCar(v, &in, &now)) return -1;
+    for (const uint32_t p : kParts)
+        if (has(now, p)) vh::invoke<void>(kRemovePart, v, uint64_t(p));
+    vshop::forgetCar();
+    waitFor(0.4);
+    if (!readCar(v, &in, &now)) return -1;
+    return int(std::count_if(std::begin(kParts), std::end(kParts), [&](uint32_t p) { return has(now, p); }));
+}
+void removeFrom(Vehicle v) {
+    vmods::Info in;
+    std::vector<vmods::Part> now;
+    if (!readCar(v, &in, &now)) return util::notify("Police Siren: can't read this vehicle's parts");
+    if (std::none_of(std::begin(kParts), std::end(kParts), [&](uint32_t p) { return has(now, p); })) return util::notify("This vehicle has no siren");
+    int left = takeOff(v);
+    if (left > 0) left = takeOff(v);  // some need a second time
+    if (left == -2) return util::notify("Turn the siren off with the horn first");
+    if (left < 0) return util::notify("Police Siren: the vehicle is gone");
+    const auto at = std::find_if(g_pushed.begin(), g_pushed.end(), [&](const Pushed& p) { return p.v == v; });
+    int back = 0, wanted = 0;
+    if (!left && at != g_pushed.end() && readCar(v, &in, &now)) {
+        for (const uint32_t p : at->parts) {
+            const uint32_t slot = vshop::slotOf(p);
+            if (has(now, p) || (slot && vshop::readSlot(v, slot) > 0)) continue;  // something newer is in its place
+            ++wanted;
+            uint64_t def = 0;
+            back += vmods::findItems(&p, 1, &def) && def && vmods::addPart(in, def) ? 1 : 0;
+        }
+        vshop::forgetCar();
+        g_pushed.erase(at);
+    }
+    util::log("siren: taken off, %d of its parts left, %d of %d parts it had replaced are back", left, back, wanted);
+    if (left) util::notify(i18n::tr("Remove Police Siren: %d of 3 parts wouldn't come off").c_str(), left);
+    else util::notify(wanted && back == wanted ? "Police siren removed: the horn is a horn again" : "Police siren removed");
+}
+void post(const Vehicle& v, void (*job)(Vehicle)) {
+    if (!supported()) return util::notify("Police Siren: needs game build 1.0.2.1");
+    if (g_busy) return util::notify("Police Siren: a moment, still busy");
+    g_busy = true;
+    if (!jobs::post("police siren", [v, job] { job(v); g_busy = false; })) g_busy = false;
 }
 }  // namespace
 
 bool supported() { return getGameVersion() == KEROSENE_GAME_BUILD; }
 
-void add(const Vehicle& v) {
-    if (!supported()) return util::notify("Police Siren: needs game build 1.0.2.1");
-    if (g_busy) return util::notify("Police Siren: a moment, still adding");
-    g_busy = true;
-    if (!jobs::post("police siren", [v] { addTo(v); g_busy = false; })) g_busy = false;
+void add(const Vehicle& v) { post(v, addTo); }
+void remove(const Vehicle& v) {
+    if (sounds(v)) return util::notify("Turn the siren off with the horn first");  // nothing could turn it off afterwards
+    if (!game::nativeOk(kRemovePart)) return util::notify("This game build doesn't have the mod item natives");
+    post(v, removeFrom);
 }
 
 #else  // the simulator, and builds that aren't MSVC: no game memory to read
 bool supported() { return false; }
 void add(const Vehicle&) { util::notify("Police Siren: needs game build 1.0.2.1"); }
+void remove(const Vehicle&) { util::notify("Police Siren: needs game build 1.0.2.1"); }
 #endif
+
+// ---- traffic stops for it
+namespace {
+Vehicle g_stops;  // the car it stops for
+Vehicle g_in;     // the one you were in at the last look
+Vehicle g_quiet;  // Turn Everything Off: not for this one until its siren has been off
+double g_look = 0;
+}  // namespace
+
+static void goOn() {
+    if (g_stops.valid()) undo::unset(undo::kKerosene, undo::sirenTraffic(g_stops));  // waits until the car's own siren is off
+    g_stops = {};
+}
+void trafficOff() {
+    goOn();
+    g_quiet = g_in;
+    g_look = util::now() + 1;
+}
+void tick(double now, const Vehicle& v) {
+    if (now < g_look) return;
+    g_look = now + 0.2;
+    g_in = v;
+    if (g_quiet.valid() && !sounds(g_quiet)) g_quiet = {};
+    const bool here = v.valid() && sounds(v) && VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) == game::me();
+    if (g_stops.valid() && ((here && v != g_stops) || !sounds(g_stops))) {
+        util::log("siren: traffic goes on");
+        goOn();
+    }
+    if (!here || v == g_quiet || g_stops.valid() || !vhx::ready(vhx::Feature::SirenTraffic)) return;
+    if (undo::set(undo::kKerosene, undo::sirenTraffic(v), {})) g_stops = v, util::log("siren: on, and traffic stops for it");
+    else g_look = now + 5;
+}
 
 }  // namespace siren

@@ -16,7 +16,6 @@ namespace vmods {
 
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
-constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint64_t kEntityResolveRva = 0x007BA630;  // entity* (const guid16*)
 constexpr uint64_t kVehicleResolveRva = 0x00D35050; // CVehicle* (const guid16*)
 constexpr uint64_t kModCompRva = 0x04E681D0;        // CVehicleModComponent* (uint32 ecs handle), the one VISE reads through
@@ -39,6 +38,23 @@ constexpr uint64_t kModItemSlotNative = 0xAC7E989CA0303B7Aull;   // (item) -> sl
 constexpr uint64_t kPaintRgbNative = 0xCC9674C536710C5Cull;      // (item, int* r, int* g, int* b) -> bool
 constexpr uint32_t kTraitPaint = 0x03u;
 constexpr size_t kMaxPaintCandidates = 65536;
+
+// The game's bytes at each address used here: the functions' first instructions, and for the data an instruction that
+// reads it. Each is compared before the first call.
+struct Sig { uint32_t rva; uint8_t n; uint8_t b[24]; bool entry = false; };  // entry: a function that's called from here
+const Sig kSigs[] = {
+    {uint32_t(kEntityResolveRva), 13, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8, 0x96, 0xCC, 0xC7, 0xFF, 0x48, 0x85, 0xC0}, true},
+    // the two resolvers start alike and differ in the type hash they ask for
+    {uint32_t(kEntityResolveRva) + 0x15, 11, {0xBA, 0xF1, 0xD2, 0x1D, 0x29, 0x48, 0x89, 0xF1, 0xFF, 0x50, 0x08}},
+    {uint32_t(kVehicleResolveRva), 13, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8, 0x76, 0x22, 0x70, 0xFF, 0x48, 0x85, 0xC0}, true},
+    {uint32_t(kVehicleResolveRva) + 0x15, 11, {0xBA, 0xA9, 0xAA, 0x20, 0xF8, 0x48, 0x89, 0xF1, 0xFF, 0x50, 0x08}},
+    {uint32_t(kModCompRva), 17, {0xB8, 0x11, 0x05, 0x00, 0x00, 0x48, 0x8D, 0x15, 0xD4, 0x71, 0xD5, 0x05, 0xC4, 0xE2, 0x78, 0xF7, 0xC1}, true},
+    {uint32_t(kModCompC1ERva), 20, {0x89, 0xC8, 0x25, 0x00, 0x00, 0x3E, 0x00, 0x3D, 0x00, 0x00, 0x04, 0x00, 0x75, 0x3A, 0x81, 0xE1, 0xFF, 0xFF, 0x01, 0x00}, true},
+    {uint32_t(kPartGetRva), 24, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x89,
+                                 0xCE, 0x89, 0xD1, 0x44, 0x89, 0xC7, 0xE8}, true},
+    // mov r12,[kModItemCatalogRva]; mov r13,[kItemDatabaseBaseRva]
+    {0x0381673A, 14, {0x4C, 0x8B, 0x25, 0x77, 0xD7, 0x36, 0x07, 0x4C, 0x8B, 0x2D, 0x78, 0xD7, 0x36, 0x07}},
+};
 
 using ResolveFn = uint64_t(__fastcall*)(const void*);
 using CompFn = uint64_t(__fastcall*)(uint32_t);
@@ -63,23 +79,42 @@ bool peek(uint64_t p, void* out, size_t n) {
     memcpy(out, reinterpret_cast<const void*>(p), n);
     return true;
 }
-bool executable(uint64_t rva) {
+// A function's start that another mod or the layer has hooked: a jump to code (jmp rel32, or jmp [rip+x]) over its first bytes. The game
+// goes through that hook too, and calling it from here does the same.
+bool hooked(uint64_t at) {
+    uint8_t b[6] = {};
+    if (!peek(at, b, sizeof b)) return false;
+    int32_t rel = 0;
+    uint64_t to = 0;
+    if (b[0] == 0xE9) memcpy(&rel, b + 1, 4), to = at + 5 + rel;
+    else if (b[0] == 0xFF && b[1] == 0x25) {
+        memcpy(&rel, b + 2, 4);
+        if (!peek(at + 6 + rel, &to, 8)) return false;
+    } else return false;
     MEMORY_BASIC_INFORMATION mi;
-    return VirtualQuery(reinterpret_cast<void*>(g_base + rva), &mi, sizeof(mi)) && mi.State == MEM_COMMIT &&
-           (mi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
+    return to && VirtualQuery(reinterpret_cast<void*>(to), &mi, sizeof(mi)) && mi.State == MEM_COMMIT && (mi.Protect & 0xF0);
+}
+bool sigOk(const Sig& s) {
+    uint8_t now[24] = {};
+    if (peek(g_base + s.rva, now, s.n) && memcmp(now, s.b, s.n) == 0) return true;
+    if (s.entry && s.b[0] != 0xE9 && hooked(g_base + s.rva)) {
+        util::log("vmods: the function at RVA %08X is hooked by another mod or the layer: used through it", s.rva);
+        return true;
+    }
+    util::log("vmods: locked: the bytes at RVA %08X don't match", s.rva);
+    return false;
 }
 
 bool check() {
     if (g_state) return g_state > 0;
     g_state = -1;
     g_base = reinterpret_cast<uint64_t>(getGameBase());
-    uint32_t pe = 0, stamp = 0, size = 0;
-    if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4) ||
-        !peek(g_base + pe + 0x18 + 0x38, &size, 4))
+    uint32_t pe = 0, stamp = 0;
+    if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4))
         return false;
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) return false;
-    for (uint64_t rva : {kEntityResolveRva, kVehicleResolveRva, kModCompRva, kModCompC1ERva, kPartGetRva})
-        if (!executable(rva)) return false;
+    if (stamp != KEROSENE_GAME_BUILD) return false;
+    for (const Sig& s : kSigs)
+        if (!sigOk(s)) return false;
     g_state = 1;
     return true;
 }
@@ -111,6 +146,22 @@ bool guardedPartGet(uint32_t ecs, uint32_t slot, uint32_t* out) {
 }
 }  // namespace
 
+// Surface Grip needs the current vehicle ID every tick. A full parts inspection
+// also queries the containing memory region and resolves both mod components.
+// Resolve anew, guard the single read and never retain the vehicle pointer.
+uint32_t vehicleEcs(const Entity& veh) {
+    if (!check()) return 0;
+    const uint64_t vehicle = guardedResolve(kVehicleResolveRva, veh.a, veh.b);
+    if (!pointerLike(vehicle) || (vehicle & 3)) return 0;
+    __try {
+        uint32_t ecs = 0;
+        std::memcpy(&ecs, reinterpret_cast<const void*>(vehicle + 0x9C), sizeof(ecs));
+        return ecs == UINT32_MAX ? 0 : ecs;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
 bool inspect(const Entity& veh, Info* out) {
     *out = Info{};
     if (!check()) return false;
@@ -138,6 +189,14 @@ uint32_t kit(const Info& info) {
     const uint64_t c = info.compC1E ? info.compC1E : info.comp;
     uint32_t k = 0;
     if (!check() || !c || !peek(c + 0x2E0, &k, 4)) return 0;
+    return k;
+}
+// The preset the game put on it last (+0x2E4, 0.15.0, #412): the game's own preset routine compares it with the one
+// asked for before it does anything (0x143815DCB). A street car has the one it was made from.
+uint32_t preset(const Info& info) {
+    const uint64_t c = info.compC1E ? info.compC1E : info.comp;
+    uint32_t k = 0;
+    if (!check() || !c || !peek(c + 0x2E4, &k, 4)) return 0;
     return k;
 }
 
@@ -233,6 +292,13 @@ namespace {
 constexpr uint64_t kSlotListRva = 0x03816DB0;   // (u32 ecs, List* out): the car's slots
 constexpr uint64_t kSlotPartsRva = 0x03817190;  // (u32 ecs, u32 slot, List* out): the parts for a slot
 constexpr uint64_t kListFreeRva = 0x04D9C130;   // (void* data)
+const Sig kListSigs[] = {
+    {uint32_t(kSlotListRva), 24, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x38, 0x48,
+                                  0x89, 0xD6, 0xE8, 0x88, 0x13, 0x65, 0x01}, true},
+    {uint32_t(kSlotPartsRva), 22, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x48, 0x4C,
+                                   0x89, 0xC6, 0x89, 0xD7, 0xE8}, true},
+    {uint32_t(kListFreeRva), 8, {0xE9, 0x1B, 0x00, 0x00, 0x00, 0xCC, 0xCC, 0xCC}, true},
+};
 struct GameList { uint32_t capacity, count; uint64_t data, spare[2]; };
 using SlotListFn = void(__fastcall*)(uint32_t, GameList*);
 using SlotPartsFn = void(__fastcall*)(uint32_t, uint32_t, GameList*);
@@ -240,7 +306,7 @@ using ListFreeFn = void(__fastcall*)(uint64_t);
 int g_listOk = 0;  // 0 unchecked, 1 usable, -1 not (off build, or a fault: never again this session)
 
 bool listOk() {
-    if (!g_listOk) g_listOk = check() && executable(kSlotListRva) && executable(kSlotPartsRva) && executable(kListFreeRva) ? 1 : -1;
+    if (!g_listOk) g_listOk = check() && sigOk(kListSigs[0]) && sigOk(kListSigs[1]) && sigOk(kListSigs[2]) ? 1 : -1;
     return g_listOk > 0;
 }
 
@@ -481,6 +547,7 @@ void simHooks(void (*add)(uint64_t, uint32_t), std::vector<uint32_t> (*fitted)(u
     sim().add = add;
     sim().fitted = fitted;
 }
+uint32_t vehicleEcs(const Entity&) { return 0; }  // no live vehicle in the simulator
 bool inspect(const Entity& e, Info* out) {
     *out = Info{};
     if (!sim().on) return false;
@@ -494,6 +561,7 @@ bool slot(const Info&, uint32_t, uint32_t* out) {  // the slot reader: the simul
     return false;
 }
 uint32_t kit(const Info&) { return sim().on ? sim().kit : 0; }
+uint32_t preset(const Info&) { return 0; }
 bool parts(const Info& info, std::vector<Part>* out) {
     out->clear();
     if (!sim().on || !sim().fitted) return false;
@@ -526,9 +594,10 @@ bool catalog(std::vector<CatalogItem>* out) {
     *out = sim().catalog;
     return sim().on;
 }
+// Outside the functions that return it: as a static in one, the compiler makes one of two versions of the code by chance.
+const std::vector<PaintItem> kNoPaints;
 const std::vector<PaintItem>& paints() {
-    static const std::vector<PaintItem> none;
-    return none;
+    return kNoPaints;
 }
 const PaintItem* nearestPaint(uint32_t, int, int, int) { return nullptr; }
 bool itemColour(uint32_t, uint8_t*, uint8_t*, uint8_t*) { return false; }

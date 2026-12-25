@@ -21,7 +21,7 @@
 // categories, 211 named by matching hashes; research\wardrobe\NOTES.md). The body is two layers, basetops and
 // basebottoms (a story model's bodyuppers and bodylowers, 0.10.0): never removed, and a ped without both (some models
 // wear their skin in their clothes) only loses its accessories. Underwear and swimwear come off too; hair, face, eyes, teeth, nails and every category not listed here stay.
-// Same build only (PE timestamp and image size), every routine's first bytes checked, every call and read under SEH.
+// Same build only (PE timestamp), every routine's first bytes checked, every call and read under SEH.
 //
 // 0.10.0: one piece onto any ped (NPCs, peds you spawned or became; GitHub issue #1). nvianin's path from issue #1
 // (github.com/nvianin, tested by them under larp),
@@ -48,6 +48,7 @@
 // an outfit can be saved and put back exactly, NPC pieces from the game's own packs included. Key byte 8 is
 // (gender << 4) | 1 (0x01A67930), byte 9 gets 0x04 from 0x007A0E70, byte 10 the LOD mask.
 #include "kerosene.h"
+#include "undo.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -56,6 +57,19 @@
 #include <set>
 
 namespace metaped {
+// ViceHook says when a ped is dressed, also when it's Kerosene that does it (0.15.0). It leaves its own out for 3 s, and so do we.
+namespace {
+struct Ours { uint64_t a, b; double until; };
+std::vector<Ours> g_ours;
+void note(const Ped& p) {
+    const double now = util::now();
+    g_ours.erase(std::remove_if(g_ours.begin(), g_ours.end(), [&](const Ours& o) { return o.until < now || (o.a == p.a && o.b == p.b); }), g_ours.end());
+    g_ours.push_back({p.a, p.b, now + 3});
+}
+}  // namespace
+bool dressedLately(const Entity& p) {
+    return std::any_of(g_ours.begin(), g_ours.end(), [&, now = util::now()](const Ours& o) { return o.a == p.a && o.b == p.b && o.until >= now; });
+}
 namespace {
 struct Named { uint32_t hash; const char* name; };
 // The game's script commands for one piece (0.10.0): _0x33E80177B03DA5B6 (Ped, key lo, key hi, BOOL) -> BOOL puts a loaded
@@ -166,7 +180,6 @@ std::string name(uint32_t h) {
 
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
-constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint64_t kResolveRva = 0x0526E340, kMetaRva = 0x00FE83B0, kRemoveRva = 0x027AB720;
 // Dressing a ped from its inventory, the way the game does it at 0x0384FA70 (it dresses peds there; the wardrobe is
 // read by 0x02772770):
@@ -192,9 +205,9 @@ const uint8_t kBuiltSig[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x78, 0x44, 0x8B, 0x0
 const uint8_t kCopy20Sig[] = {0x48, 0x85, 0xC9, 0x74, 0x0E, 0x8B, 0x02, 0x89, 0x01};
 const uint8_t kFailedSig[] = {0x8B, 0x09, 0xE9, 0x99, 0x92, 0xFD, 0xFF};
 const uint8_t kCopy4Sig[] = {0x48, 0x85, 0xC9, 0x74, 0x04, 0x8B, 0x02, 0x89, 0x01, 0xC3};
-const uint8_t kNopSig[] = {0xC3};
+const uint8_t kNopSig[] = {0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC};
 // The first bytes of each routine in 1.0.2.1 (a moved or patched routine is never called).
-const uint8_t kResolveSig[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8};
+const uint8_t kResolveSig[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8, 0x86, 0x8F, 0x1C, 0xFB, 0x48, 0x85};
 // One piece onto any ped (0.10.0): see the top of the file.
 constexpr uint64_t kKeyRva = 0x01A67930, kResidentRva = 0x019E4DD0, kRequestRva = 0x007A0E80;
 constexpr uint32_t kModelInfoOff = 0x20, kGenderOff = 0x264, kGenderOther = 0xF6A70676u;
@@ -316,13 +329,12 @@ bool check() {
     if (g_state) return g_state > 0;
     g_state = -1;
     g_base = reinterpret_cast<uint64_t>(getGameBase());
-    uint32_t pe = 0, stamp = 0, size = 0;
+    uint32_t pe = 0, stamp = 0;
     if (!g_base || !readable(g_base, 0x400)) { g_why = "game image not found"; return false; }
     memcpy(&pe, reinterpret_cast<const void*>(g_base + 0x3C), 4);
     if (pe < 0x40 || pe > 0x1000 || !readable(g_base + pe, 0x60)) { g_why = "game image unreadable"; return false; }
     memcpy(&stamp, reinterpret_cast<const void*>(g_base + pe + 8), 4);
-    memcpy(&size, reinterpret_cast<const void*>(g_base + pe + 0x18 + 0x38), 4);
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) { g_why = "needs game build 1.0.2.1"; return false; }
+    if (stamp != KEROSENE_GAME_BUILD) { g_why = "needs game build 1.0.2.1"; return false; }
     const bool okResolve = sameLogged("resolve", kResolveRva, kResolveSig, sizeof kResolveSig);
     const bool okMeta = sameLogged("meta", kMetaRva, kMetaSig, sizeof kMetaSig);
     const bool okRemove = sameOrDetoured("remove", kRemoveRva, kRemoveSig, sizeof kRemoveSig, 10);
@@ -651,15 +663,29 @@ bool read(const Ped& p, std::vector<uint32_t>* out, std::string* why) {
     return true;
 }
 
+// An instruction that reads the ped pool: its address, the slot mask and the flags at +0x28, as guardedDress uses them.
+constexpr uint64_t kPedPoolUseRva = 0x00077C55;
+const uint8_t kPedPoolUseSig[] = {0x4C, 0x8B, 0x05, 0xBC, 0xEC, 0xB3, 0x0A, 0x44, 0x89, 0xCA,
+                                  0x81, 0xE2, 0xFF, 0xFF, 0x01, 0x00, 0x4D, 0x8B, 0x50, 0x28};
+
+// Each of them, so the log names every one that differs.
+struct Routine { const char* name; uint64_t rva; const uint8_t* sig; size_t n; };
+bool allSame(std::initializer_list<Routine> list) {
+    bool ok = true;
+    for (const Routine& r : list) ok = sameLogged(r.name, r.rva, r.sig, r.n) && ok;
+    return ok;
+}
+
 bool canDress(std::string* why) {
     if (!check()) { if (why) *why = g_why; return false; }
     static int ok = 0;  // the routines' first bytes, checked once
     if (!ok)
-        ok = same(kNewInvRva, kNewInvSig, sizeof kNewInvSig) && same(kAttachRva, kAttachSig, sizeof kAttachSig) &&
-                     same(kFillRva, kFillSig, sizeof kFillSig) && same(kBuildRva, kBuildSig, sizeof kBuildSig) &&
-                     same(kBuiltRva, kBuiltSig, sizeof kBuiltSig) && same(kCopy20Rva, kCopy20Sig, sizeof kCopy20Sig) &&
-                     same(kFailedRva, kFailedSig, sizeof kFailedSig) && same(kCopy4Rva, kCopy4Sig, sizeof kCopy4Sig) &&
-                     same(kNopRva, kNopSig, sizeof kNopSig) && readable(g_base + kPedPoolRva, 8)
+        ok = allSame({{"new inventory", kNewInvRva, kNewInvSig, sizeof kNewInvSig}, {"attach", kAttachRva, kAttachSig, sizeof kAttachSig},
+                      {"fill", kFillRva, kFillSig, sizeof kFillSig}, {"build", kBuildRva, kBuildSig, sizeof kBuildSig},
+                      {"built", kBuiltRva, kBuiltSig, sizeof kBuiltSig}, {"copy 20", kCopy20Rva, kCopy20Sig, sizeof kCopy20Sig},
+                      {"failed", kFailedRva, kFailedSig, sizeof kFailedSig}, {"copy 4", kCopy4Rva, kCopy4Sig, sizeof kCopy4Sig},
+                      {"nop", kNopRva, kNopSig, sizeof kNopSig}, {"ped pool use", kPedPoolUseRva, kPedPoolUseSig, sizeof kPedPoolUseSig}}) &&
+                     readable(g_base + kPedPoolRva, 8)
                  ? 1 : -1;
     if (ok < 0) {
         if (why) *why = "the game's dressing routines aren't where 1.0.2.1 has them";
@@ -670,6 +696,7 @@ bool canDress(std::string* why) {
 
 bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why) {
     if (!canDress(why)) return false;
+    note(p);
     uint64_t ped = 0, meta = 0;
     if (!objects(p, &ped, &meta, why)) return false;
     std::vector<uint32_t> refs;  // {item, style 0: the item's own}
@@ -741,8 +768,8 @@ bool canWear(std::string* why) {
     if (!check()) { if (why) *why = g_why; return false; }
     static int ok = 0;
     if (!ok)
-        ok = same(kKeyRva, kKeySig, sizeof kKeySig) && same(kResidentRva, kResidentSig, sizeof kResidentSig) &&
-                     same(kRequestRva, kRequestSig, sizeof kRequestSig) && same(kRemoveItemRva, kRemoveItemSig, sizeof kRemoveItemSig) &&
+        ok = allSame({{"item key", kKeyRva, kKeySig, sizeof kKeySig}, {"resident", kResidentRva, kResidentSig, sizeof kResidentSig},
+                      {"request", kRequestRva, kRequestSig, sizeof kRequestSig}, {"remove item", kRemoveItemRva, kRemoveItemSig, sizeof kRemoveItemSig}}) &&
                      game::nativeOk(kWearNative) && game::nativeOk(kTakeOffNative)
                  ? 1 : -1;
     if (ok < 0) {
@@ -797,6 +824,7 @@ bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {
     const int n = guardedWorn(meta, buf.data(), kMaxComponents);
     if (n < 0) { if (why) *why = "its component list is unreadable"; return false; }
     out->assign(buf.begin(), buf.begin() + n);
+    undo::ownClothes(p, out);  // 0.15.0: a lead's own look, whatever an addon has put on them: Kerosene keeps what it reads here
     return true;
 }
 
@@ -831,6 +859,7 @@ int bodyGender(const Ped& p) {
 
 bool removeItem(const Ped& p, uint32_t item, std::string* why) {
     if (!canWear(why)) return false;
+    note(p);
     uint64_t ped = 0, meta = 0;
     if (!objects(p, &ped, &meta, why)) return false;
     uint32_t ecs = 0;
@@ -911,6 +940,7 @@ bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {
         if (w.item && !simKeyless.count(w.item)) { w.key.lo = w.item | (uint64_t(0x44E21C90u) << 32); w.key.hi = 0xFF0F0011u; w.key.gender = 1; w.keyAt = 0; }
         out->push_back(w);
     }
+    undo::ownClothes(p, out);  // 0.15.0
     return true;
 }
 bool rawPieces(const Ped&, std::vector<RawPiece>* out, std::string* why) { out->clear(); if (why) *why = "needs game build 1.0.2.1"; return false; }
@@ -956,10 +986,11 @@ bool requestPiece(const PieceKey& k, std::string* why) {
 
 bool wearPiece(const Ped& p, const PieceKey& k) {
     if (!k.lo || !game::exists(p)) return false;
+    note(p);
     return vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, TRUE) != FALSE;
 }
 void removePiece(const Ped& p, uint32_t item) {
-    if (item && game::exists(p)) vh::invoke<void>(kTakeOffNative, p, item);
+    if (item && game::exists(p)) note(p), vh::invoke<void>(kTakeOffNative, p, item);
 }
 bool covers(uint32_t c) { return covering(c); }
 bool bodyPart(uint32_t c) { return find(std::begin(kBody), std::end(kBody), c) != nullptr; }

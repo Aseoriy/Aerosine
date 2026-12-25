@@ -1,0 +1,88 @@
+# What each ViceHook.dll that Kerosene shipped with exports, for old_vicehook_test.cpp. From sdk/vicehook/ViceHook.def in
+# this repo's history. Each version has every call of the ones above it, plus the ones listed under it.
+# After update_vicehook.cmd: add a [version] at the end, with the calls that are new in ViceHook.def.
+
+# Kerosene 0.7.0 and 0.8.0 (9bc8461)
+[0.3.1]
+scriptRegister scriptUnregister scriptWait nativeInit nativePush64 nativeCall nativeExists keyboardHandlerRegister
+keyboardHandlerUnregister blockGameInput drawRect drawText createTexture drawImage showNotification spawnObject
+spawnVehicle spawnPed getGameVersion getHookVersion logLine getGameBase
+
+# Kerosene 0.8.1; with getPadState from the larp-support branch (a6e5aee)
+[0.3.2]
+getPadState
+
+# Kerosene 0.13.0; with createTextureFromPixels and setTexturePixels from the larp-support branch (51396bc)
+[0.10.1]
+blockGameKey keyToText getTextWidth createTextureFromPixels setTexturePixels mapMarkerAdd mapMarkerAddForEntity
+mapMarkerMove mapMarkerRemove mapMarkerName giveWeapon getVehicleParts addVehiclePart removeVehiclePart addStoryCash
+flowRun getFlowState setFlowRunning getFlowActiveNodes holdGameSaves dropHeldSaves autosaveRunning nativeWatch
+phoneAppAdd phoneAppRemove phoneAppShown getGameBuildName gameStoryKnown getNativeCount getLayerName getLogPath
+getPatterns pluginsReload unloadHandlerRegister getPluginCount getPluginInfo getHookBuild getHookKey setHookKey
+requestPluginReload setPerfLog gameInView
+
+# Kerosene 0.13.1; larp-support too (732dd89)
+[0.13.0]
+scriptRegisterAdditionalThread getPadKind getMouseState drawTextFont drawPoly drawLine beginMask endMask
+drawImageAdd preloadTextures releaseTexture eventSubscribe eventUnsubscribe eventEmit menuPageAdd menuItemAdd
+menuItemSet menuPageOpen menuRegistryVersion menuPageList menuPageInfo menuItemInfo menuItemUse menuTakeOpen
+getHookFeature memRead memWrite hookInstall hookRemove patternFind getGameImage getPluginTime rpfModInstall
+rpfModUninstall rpfModList rpfModJobState rpfModJobOutput rpfModInfo
+
+# Kerosene 0.13.5 (82374ac)
+[0.15.0]
+createFont getTextWidthFont getImageInfo drawImageFrame mapMarkerSprite mapMarkerColour mapMarkerScale mapMarkerInfo
+giveItem worldGetAll spawnPedOutfit hudObjective hudObjectiveClear hudObjectiveGet hudHint hudHintClear
+hudMessageStatus hudSubtitle hudSubtitleClear hudSubtitleCount hudNotice hudNoticeClear hudPrompt hudPromptPressed
+hudPromptShown hudPromptDelete outfitSave outfitApply outfitRelease timecycleSet timecycleClear moneyGet moneyAdd
+audioPlay audioPlayAt audioError audioStop audioVolume audioPlaying audioState presentRegister presentUnregister
+presentSeen
+
+# Kerosene 0.14.0 (3b33474)
+[0.20.0]
+drawImagePart gameAtlas gameAtlasError gameAtlasFont gameAtlasGlyph gameAtlasIcon gameAtlasIconName gameAtlasAt
+gameAtlasAtError gameAtlasAtGlyph gameAtlasAtIcon gameAtlasSdf gameAtlasSdfError gameAtlasSdfGlyph drawImagePartSdf
+pedBoneRotationSet pedBoneRotationClear pictureDictionaryLoad mapSpriteAdd mapSpriteSwap mapSpriteRestore
+uiPictureSwap uiPictureRestore itemCount itemAwardGrant shopItemAdd shopItemRemove shopItems streamFiles
+hudPromptFor textLabelSet textLabelClear textLabelGet gameImageSet timecycleVarGet timecycleVarSet timecycleVarClear
+scriptList scriptStatics scriptFunctionCall scriptNativeAs audioMove gameFn gameFieldInfo gameFieldGet gameFieldSet
+inputClaim inputRelease inputConflicts inputClaimsText
+
+# Kerosene 0.14.1 (94fc572)
+[0.27.0]
+textStyleCreate drawTextStyled drawGameText layerBegin layerEnd layerDraw layerFree drawBlur drawGradient clipBegin
+clipEnd catalogGet catalogGetError vehicleModFits vehiclePartValue thumbGet thumbGetError vehicleHandlingSet
+vehicleHandlingGet vehicleHandlingReset poolCapacity scriptSpawnCount scriptSpawnCounts radioStationAdd
+radioStationRemove radioStationIcon radioStationTune radioStationNow vehiclePlateGet vehiclePlateSet updatesState
+updatesAnswer updatesCheck updatesStatus updatesList textureSwapAdd textureSwapRemove textureReplace
+textureSwapReads pedsDressed paintNearest vehiclePaintNearest phoneHomeApps phoneHomeStatus phoneFocusedApp
+phoneScreenShow phoneScreenOpen captureScreen captureScreenState inputOwnerPush inputOwnerPop inputOwnerIsTop
+inputOwnerTop entityOwnerSet entityOwnerGet entitiesOwnedBy getPluginNeeds supportBundle
+
+# Kerosene 0.14.2 (0d799f4)
+[0.28.1]
+pedBoneTransformSet pedBoneTransformClear pauseRowAdd pauseRowRemove pauseRowInfo pedWorn pedWornRemove
+pedWornRemoveCategories pedBody pedBodySet phoneHomeGeneration
+
+# Kerosene 0.14.5 (b7c8893)
+[0.29.2]
+vehicleSirenTraffic cameraViewMode cameraViewModeSet weaponStatGet weaponStatSet weaponStatClear pedAmmo pedAmmoSet
+vehiclePedal itemInfoAdd itemInfoRemove itemInfoHas awardAdd awardRemove awardHas itemPriceAdd itemPriceRemove
+itemPriceHas vehicleWheels wardrobeItems wheelItemAdd wheelItemRemove wheelItemHas pauseRowPass alertOpen
+alertUpdate alertPoll alertState alertClose settingsSectionAdd settingsSectionRemove settingsRowAdd
+settingsRowRemove pedWornKeys pedWornEquip phoneThreads phoneMessages phoneMessageState phoneContacts phoneSims
+phoneSimThreads
+
+# Kerosene 0.15.0
+[0.31.0]
+holdGamePad animSceneMake animSceneRelease animSceneBind animSceneStart animSceneEnter animSceneState animSceneSet
+animSceneGet animSceneList phoneReminders
+
+[0.32.0]
+configGetBool configGetFloat configGetInt configGetString configGetStringIn configSet configSetIn configVersion
+configVersionIn gameState getModAside getTextHeight holdPauseSave keyIsDown modLog modLogIn pauseSavesRefused
+pedBonesSet phoneCall raycast savesBackup savesCancel savesInfo savesList savesRestore savesState turnPluginOn
+worldGetNear worldToScreen
+
+[0.33.0]
+hudTextCard hudTextCardClear hudTextCardOpened hudTextCardStatus phoneAppBadge

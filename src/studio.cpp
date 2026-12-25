@@ -13,6 +13,7 @@
 // the Studio's pages. Undo and Redo (also Ctrl+Z and Ctrl+Y on any Studio page) go back up to 50 changes; a held
 // slider is one change. A theme the Studio made says so on its first line, and Edit This Theme changes it in place.
 #include "kerosene.h"
+#include "theme_delete.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <ctime>
 #include <deque>
+#include <filesystem>
 #include <initializer_list>
 #include <map>
 #include <set>
@@ -188,15 +190,15 @@ uint32_t colourOf(const std::string& key) {
 std::string colourText(const std::string& key) {
     if (const std::string* t = keyText(key)) {
         const std::string l = util::lower(util::trim(*t));
-        if (l == "accent") return "Accent";
-        if (l == "accent2") return "Accent 2";
+        if (l == "accent") return i18n::tr("Accent");
+        if (l == "accent2") return i18n::tr("Accent 2");
     } else if (valueOf(key) == "accent") {
-        return "Accent";
+        return i18n::tr("Accent");
     }
-    if (key == "selected_arrow" && !keyText(key) && valueOf(key).empty()) return "As Arrows";
+    if (key == "selected_arrow" && !keyText(key) && valueOf(key).empty()) return i18n::tr("As Arrows");
     const uint32_t c = colourOf(key);
-    if ((c & 0xFFu) == 0 && key == "particle_color") return "Their Own";
-    return (c & 0xFFu) == 0 ? std::string("None") : hexText(c);
+    if ((c & 0xFFu) == 0 && key == "particle_color") return i18n::tr("Their Own");
+    return (c & 0xFFu) == 0 ? i18n::tr("None") : hexText(c);
 }
 
 // HSV, for the Color page and the palettes: h 0..360, s and v 0..1.
@@ -293,7 +295,10 @@ std::string freeFolder(const std::string& want) {
 }
 
 // ---- Starting and ending -------------------------------------------------------------------------------------------------
+std::string deleteTarget;
+double deleteUntil = 0;
 void endSession() {
+    deleteTarget.clear();
     if (!g_s.on) return;
     if (g_s.dirty) save();
     ui::themeOverride("", nullptr);
@@ -810,7 +815,8 @@ int g_partIdx = 0;
 // ---- Building rows -----------------------------------------------------------------------------------------------------
 Slot& slot(int page) { return g_pages[page].slots.emplace_back(); }
 std::string descOf(const std::string& desc, const std::string& key) {
-    return key.empty() ? desc : desc + (desc.empty() ? "" : "  ") + "Key: " + key + ".";
+    const std::string d = i18n::tr(desc);
+    return key.empty() ? d : d + (d.empty() ? "" : "  ") + util::fmt("Key: %s.", key.c_str());
 }
 bool hasValue(const char* needs) {
     if (!needs || !*needs) return true;
@@ -862,7 +868,8 @@ void fontRow(ui::Menu& m, int page, const std::string& key, const std::string& l
     s.i = indexOf(s.vals, now);
     if (s.i < 0 && !now.empty()) s.vals.push_back(now), labels.push_back(now), s.i = int(s.vals.size() - 1);
     if (s.i < 0) s.i = 0;
-    m.list(label, &s.i, labels, descOf(desc + " A font file in the theme's folder is listed too (Open Theme Folder).", key), [key, &s, theme] {
+    m.list(label, &s.i, labels, descOf(util::fmt("%s A font file in the theme's folder is listed too (Open Theme Folder).",
+                                                 i18n::tr(desc).c_str()), key), [key, &s, theme] {
         const std::string& v = s.vals[size_t(s.i)];
         const std::string* cur = keyText(key);
         const std::string style = cur ? styleOf(*cur) : std::string();
@@ -880,7 +887,7 @@ void fontRow(ui::Menu& m, int page, const std::string& key, const std::string& l
     const std::string style = t ? styleOf(*t) : std::string();
     st.i = indexOf(st.vals, style);
     if (st.i < 0) st.vals.push_back(style), styleLabels.push_back(style), st.i = int(st.vals.size() - 1);
-    m.list(label + " Style", &st.i, styleLabels,
+    m.list(util::fmt("%s Style", i18n::tr(label).c_str()), &st.i, styleLabels,
            descOf("How heavy, and whether italic. Weights the font doesn't have are made from the nearest (ViceHook 0.15.0 or "
                   "later; older ones draw the font as it comes).", key),
            [key, &st, theme] {
@@ -919,7 +926,7 @@ void addField(ui::Menu& m, int page, const Field& f) {
             if (az && s.f <= 0.001f) unset(key);
             else set(key, numText(s.f));
         }).noSave();
-        if (az) m.val([&s, step = f.step] { return s.f <= 0.001f ? std::string("Auto") : util::fmt(step < 1.f ? "%.1f px" : "%.0f px", s.f); });
+        if (az) m.val([&s, step = f.step] { return s.f <= 0.001f ? i18n::tr("Auto") : util::fmt(step < 1.f ? "%.1f px" : "%.0f px", s.f); });
         break;
     }
     case K::Height:
@@ -936,7 +943,7 @@ void addField(ui::Menu& m, int page, const Field& f) {
             if (az && s.f <= 0.001f) unset(key);
             else set(key, util::fmt("%.4f", s.f / k));
         }).noSave();
-        if (az) m.val([&s] { return s.f <= 0.001f ? std::string("Auto") : util::fmt("%.0f px", s.f); });
+        if (az) m.val([&s] { return s.f <= 0.001f ? i18n::tr("Auto") : util::fmt("%.0f px", s.f); });
         break;
     }
     case K::Scale: {
@@ -954,7 +961,7 @@ void addField(ui::Menu& m, int page, const Field& f) {
         s.f = std::max(f.lo, std::min(f.hi, num(key, 0.f)));
         m.real(label, &s.f, f.lo, f.hi, f.step, "%.2f s", desc, [key, &s] { set(key, util::fmt("%.2f", s.f)); })
             .noSave()
-            .val([&s] { return s.f <= 0.001f ? std::string("At Once") : util::fmt("%.2f s", s.f); });
+            .val([&s] { return s.f <= 0.001f ? i18n::tr("At Once") : util::fmt("%.2f s", s.f); });
         break;
     }
     case K::Toggle: {
@@ -995,11 +1002,13 @@ void addField(ui::Menu& m, int page, const Field& f) {
         const std::string* t = keyText(key);
         const std::string now = t ? util::trim(*t) : std::string();
         s.i = now.empty() || util::lower(now) == "none" ? 0 : indexOf(s.vals, now);
-        if (s.i < 0) s.vals.push_back(now), labels.push_back(now + " (missing)"), s.i = int(s.vals.size() - 1);
-        std::string d = pic ? desc : std::string(f.desc) + "  Left / Right picks one, Enter plays it.  Key: " + key + ".";
-        if (labels.size() == 1) d = std::string(f.desc) + (pic ? "  No pictures in the theme's folder yet: Open Theme Folder "
-                                                                 "and put some in." : "  No sounds in the theme's folder yet: "
-                                                                 "Open Theme Folder and put some in.") + "  Key: " + key + ".";
+        if (s.i < 0) s.vals.push_back(now), labels.push_back(util::fmt("%s (missing)", now.c_str())), s.i = int(s.vals.size() - 1);
+        std::string d = pic ? desc : util::fmt("%s  Left / Right picks one, Enter plays it.  Key: %s.", i18n::tr(f.desc).c_str(), key.c_str());
+        if (labels.size() == 1)
+            d = pic ? util::fmt("%s  No pictures in the theme's folder yet: Open Theme Folder and put some in.  Key: %s.",
+                                i18n::tr(f.desc).c_str(), key.c_str())
+                    : util::fmt("%s  No sounds in the theme's folder yet: Open Theme Folder and put some in.  Key: %s.",
+                                i18n::tr(f.desc).c_str(), key.c_str());
         m.list(label, &s.i, labels, d, [key, &s, pic] {
             const std::string& v = s.vals[size_t(s.i)];
             if (v.empty()) unset(key); else set(key, v);
@@ -1024,7 +1033,7 @@ void addField(ui::Menu& m, int page, const Field& f) {
         s.i = r >= 300.f ? 41 : std::max(0, std::min(40, int(std::lround(r))));
         m.integer(label, &s.i, 0, 41, 1, "%d px", desc, [key, &s] { set(key, s.i >= 41 ? "999" : util::fmt("%d", s.i)); })
             .noSave()
-            .val([&s] { return s.i == 0 ? std::string("Square") : s.i >= 41 ? std::string("Pill") : util::fmt("%d px", s.i); });
+            .val([&s] { return s.i == 0 ? i18n::tr("Square") : s.i >= 41 ? i18n::tr("Pill") : util::fmt("%d px", s.i); });
         break;
     }
     case K::Margin: {
@@ -1035,8 +1044,10 @@ void addField(ui::Menu& m, int page, const Field& f) {
         s.f2 = sp == std::string::npos ? s.f : firstNumber(util::trim(v).substr(sp + 1), s.f);
         s.f = std::max(f.lo, std::min(f.hi, s.f)), s.f2 = std::max(f.lo, std::min(f.hi, s.f2));
         auto write = [key, &s] { set(key, numText(s.f) + " " + numText(s.f2)); };
-        m.real(label + " (Sides)", &s.f, f.lo, f.hi, f.step, "%.0f px", descOf(std::string(f.desc) + " Left and right.", key), write).noSave();
-        m.real(label + " (Top and Bottom)", &s.f2, f.lo, f.hi, f.step, "%.0f px", descOf(std::string(f.desc) + " Above and below.", key), write).noSave();
+        m.real(util::fmt("%s (Sides)", i18n::tr(label).c_str()), &s.f, f.lo, f.hi, f.step, "%.0f px",
+               descOf(util::fmt("%s Left and right.", i18n::tr(f.desc).c_str()), key), write).noSave();
+        m.real(util::fmt("%s (Top and Bottom)", i18n::tr(label).c_str()), &s.f2, f.lo, f.hi, f.step, "%.0f px",
+               descOf(util::fmt("%s Above and below.", i18n::tr(f.desc).c_str()), key), write).noSave();
         break;
     }
     case K::ScreenPct:
@@ -1080,7 +1091,8 @@ void addField(ui::Menu& m, int page, const Field& f) {
             puts.push_back({"row_stripe", s.i == 1 ? "#FFFFFF06" : "#FFFFFF07"});
             many(puts);
             static const char* const kNames[] = {"Dark", "Deep Black", "Tinted", "Glass"};
-            util::toast("Colors made from your Accent (%s): Undo brings back what you had", kNames[std::max(0, std::min(3, s.i))]);
+            util::toast("Colors made from your Accent (%s): Undo brings back what you had",
+                        i18n::tr(kNames[std::max(0, std::min(3, s.i))]).c_str());
         });
         break;
     }
@@ -1223,7 +1235,7 @@ void buildPart(ui::Menu& m) {
         };
         m.integer("Corners", &s.i, 0, 41, 1, "%d px", descOf("Rounded corners (Pill: fully round).", key("radius")), write)
             .noSave()
-            .val([&s] { return s.i == 0 ? std::string("Square") : s.i >= 41 ? std::string("Pill") : util::fmt("%d px", s.i); });
+            .val([&s] { return s.i == 0 ? i18n::tr("Square") : s.i >= 41 ? i18n::tr("Pill") : util::fmt("%d px", s.i); });
         m.list("Which Corners", &s.i2, {"All Four", "Top Two", "Bottom Two", "Left Two", "Right Two"},
                descOf("Which corners are rounded.", key("radius")), write).noSave();
     }
@@ -1259,7 +1271,7 @@ void buildPart(ui::Menu& m) {
     if (has('Q')) field(key("alpha"), "Opacity", K::Percent, "Everything it draws, more or less see-through.", 0, 100, 5);
     if (p == "notify") m.action("Show a Test Notification", "Shows a notification, so you can see it as you change it.",
                                 [] { util::toast("This is how Aerosine's notifications look"); });
-    m.action(util::fmt("Reset %s", P.name), "Puts this part back to how it was when you opened the theme (Undo brings your "
+    m.action(util::fmt("Reset %s", i18n::tr(P.name).c_str()), "Puts this part back to how it was when you opened the theme (Undo brings your "
              "changes back).", [p] { resetPart(p); });
 }
 
@@ -1267,7 +1279,7 @@ void buildParts(ui::Menu& m) {
     begin(m, g_parts);
     if (notEditing(m)) return;
     for (int i = 0; i < kPartCount; ++i)
-        m.link(kParts[i].name, g_part, std::string(kParts[i].desc) + "  Its keys start with " + kParts[i].key + "_.", [i] {
+        m.link(kParts[i].name, g_part, util::fmt("%s  Its keys start with %s_.", i18n::tr(kParts[i].desc).c_str(), kParts[i].key), [i] {
             g_partIdx = i;
             ui::get(g_part).title = kParts[i].name;
         });
@@ -1309,7 +1321,8 @@ void buildColour(ui::Menu& m) {
     begin(m, g_colour);
     if (notEditing(m)) return;
     const std::string key = g_ce.key;
-    m.info("Now", descOf("What " + g_ce.label + " looks like now. Every change shows on the menu at once.", key),
+    m.info("Now", descOf(util::fmt("What %s looks like now. Every change shows on the menu at once.",
+                                   i18n::tr(g_ce.label).c_str()), key),
            [] { return colourText(g_ce.key); })
         .swatch([] { return colourOf(g_ce.key); });
     m.integer("Hue", &g_ce.h, 0, 359, 3, "%d", "The color itself, round the rainbow: red, yellow, green, cyan, blue, "
@@ -1340,12 +1353,12 @@ void buildColour(ui::Menu& m) {
     m.action("Paste Color", "The color you copied last.", [] {
         if (!g_haveClip) return util::toast("Copy a color first");
         setColour(hexText(g_clip));
-    }).swatch([] { return g_haveClip ? g_clip : 0u; }).val([] { return g_haveClip ? hexText(g_clip) : std::string("Nothing copied"); });
+    }).swatch([] { return g_haveClip ? g_clip : 0u; }).val([] { return g_haveClip ? hexText(g_clip) : i18n::tr("Nothing copied"); });
     m.action("Put It Back", "The color this was when you opened this page.", [] { setColour(hexText(g_ce.before)); })
         .swatch([] { return g_ce.before; });
     for (uint32_t c : g_recent) {
         if (c == colourOf(key)) continue;
-        m.action("Recent: " + hexText(c), "A color you picked a moment ago.", [c] { setColour(hexText(c)); }).swatch([c] { return c; });
+        m.action(util::fmt("Recent: %s", hexText(c).c_str()), "A color you picked a moment ago.", [c] { setColour(hexText(c)); }).swatch([c] { return c; });
     }
 }
 
@@ -1476,8 +1489,8 @@ void exportTheme() {
     std::string warn;
     if (!missing.empty()) warn += util::fmt(" %d file(s) it names aren't in its folder (%s).", int(missing.size()), missing[0].c_str());
     if (!notTaken.empty()) warn += util::fmt(" The Workshop won't take %s (a BMP: save it as PNG).", notTaken[0].c_str());
-    if (total > 8u * 1024u * 1024u) warn += " It's over the Workshop's 8 MB for a theme.";
-    if (files.size() > 64) warn += " It's over the Workshop's 64 files.";
+    if (total > 8u * 1024u * 1024u) warn += i18n::tr(" It's over the Workshop's 8 MB for a theme.");
+    if (files.size() > 64) warn += i18n::tr(" It's over the Workshop's 64 files.");
     util::notify("Exported Aerosine\\exports\\%s: upload it on kerosene.gg/workshop, or unzip it into a mods folder.%s", name.c_str(), warn.c_str());
 }
 void openExports() {
@@ -1491,6 +1504,59 @@ void openExports() {
 }
 
 // ---- The Theme Studio page -------------------------------------------------------------------------------------------------
+void deleteStudioTheme(const std::string& file) {
+    const auto t = ui::themeRef(ui::settings.accent);
+    if (!g_s.on || !t.folder || t.file != file || g_s.file != file || t.path != g_s.path) return;
+    const auto root = ui::themesFolder();
+    if (root.empty() || t.dir.compare(0, root.size(), root) != 0) return;
+    const auto name = t.dir.substr(root.size());
+    if (name.size() < 2 || name.back() != L'\\') return;
+    const auto leaf = name.substr(0, name.size()-1);
+    const auto src = root + leaf;
+    if (leaf.back() == L'.' || leaf.back() == L' ' || leaf.find_first_of(L"\\/:") != std::wstring::npos ||
+        t.path != src + L"\\theme.ini" || !isStudioFile(t.path)) return;
+#ifdef _WIN32
+    for (const auto& p : {src, t.path, root.substr(0, root.size()-1)}) {
+        const DWORD attr = GetFileAttributesW(p.c_str());
+        if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_REPARSE_POINT))
+            return util::notify("Can't delete a linked theme folder");
+    }
+#endif
+    const double now = util::now();
+    if (deleteTarget != file || now > deleteUntil) {
+        deleteTarget = file;
+        deleteUntil = now + 4.0;
+        return util::notify("Press again to permanently delete %s and all its files", themeName().c_str());
+    }
+    deleteTarget.clear();
+    namespace fs = std::filesystem;
+    std::error_code ec;
+#ifdef _WIN32
+    const fs::path folder(src);
+    // Reject junctions and other reparse points before removing any files.
+    for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        const DWORD attr = GetFileAttributesW(it->path().c_str());
+        if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_REPARSE_POINT))
+            return util::notify("Can't delete a linked theme folder");
+    }
+    if (ec) return util::notify("Couldn't read the theme folder");
+#else
+    const fs::path folder(simPath(src.c_str()));
+#endif
+    const themedelete::Result done = themedelete::removeTheme(folder);
+    if (done.why)
+        util::log("theme: deleting %s: %s: error %d (%s); %d file(s) left, folder %s", file.c_str(), done.whyFile.c_str(),
+                  done.why.value(), done.why.message().c_str(), done.left, done.folderLeft ? "left" : "gone");
+    if (!done.deleted) return util::notify("Couldn't delete the theme (Windows error %d). Nothing was deleted.", done.why.value());
+    g_s.dirty = false;  // Don't save pending edits back into the deleted folder.
+    endSession();
+    ui::settings.accent = ui::Settings{}.accent;
+    ui::reloadThemes();
+    settingsm::save();
+    if (done.left) util::notify("Theme deleted. Files still in use go when you next start the game.");
+    else util::notify("Theme permanently deleted");
+}
+
 void buildMain(ui::Menu& m) {
     begin(m, g_main);
     const int worn = ui::settings.accent;
@@ -1499,8 +1565,8 @@ void buildMain(ui::Menu& m) {
         m.info("You're Wearing", "The theme you have on now. Settings > Appearance > Theme picks another.", [] {
             return ui::themeRef(ui::settings.accent).name;
         });
-        m.action("Edit This Theme", "Makes your own copy of " + t.name + " in a folder of its own and puts it on: change "
-                 "anything, and it shows at once. " + t.name + " itself stays as it is.",
+        m.action("Edit This Theme", util::fmt("Makes your own copy of %s in a folder of its own and puts it on: change "
+                 "anything, and it shows at once. %s itself stays as it is.", t.name.c_str(), t.name.c_str()),
                  [] { makeTheme(ui::settings.accent, false, ""); });
         m.action("New From Blank", "A new theme from Aerosine's own look (Vice Violet), to build up from scratch.",
                  [] { makeTheme(0, true, ""); });
@@ -1508,7 +1574,7 @@ void buildMain(ui::Menu& m) {
             const ui::ThemeRef r = ui::themeRef(i);
             if (!r.folder || !isStudioFile(r.path)) continue;
             const std::string file = r.file;
-            m.action("Edit " + r.name, "A theme you made here: puts it on and opens it.", [file] { wear(file); ++g_gen; });
+            m.action(util::fmt("Edit %s", r.name.c_str()), "A theme you made here: puts it on and opens it.", [file] { wear(file); ++g_gen; });
         }
         m.info("How It Works", "Your theme is a folder in Aerosine\\themes with a theme.ini and its pictures, fonts and sounds. "
                "Every change shows at once and is saved a second later; Undo and Redo (Ctrl+Z, Ctrl+Y) go back up to 50 "
@@ -1528,9 +1594,9 @@ void buildMain(ui::Menu& m) {
     for (size_t i = 0; i < secs.size(); ++i) m.link(secs[i].title, g_sectionPages[i], secs[i].desc);
     m.link("Every Part", g_parts, "Every property of every part of the menu, one page per part: full control.");
     m.action("Undo", "Goes back one change (up to 50). Ctrl+Z on any Theme Studio page does it too.", undo)
-        .val([] { return g_s.undo.empty() ? std::string("Nothing") : util::fmt("%d", int(g_s.undo.size())); });
+        .val([] { return g_s.undo.empty() ? i18n::tr("Nothing") : util::fmt("%d", int(g_s.undo.size())); });
     m.action("Redo", "Brings back what Undo took away. Ctrl+Y on any Theme Studio page does it too.", redo)
-        .val([] { return g_s.redo.empty() ? std::string("Nothing") : util::fmt("%d", int(g_s.redo.size())); });
+        .val([] { return g_s.redo.empty() ? i18n::tr("Nothing") : util::fmt("%d", int(g_s.redo.size())); });
     m.action("Revert All Changes", "The theme as it was when you opened it here (Undo brings your changes back).", [] {
         if (g_s.keys == g_s.start) return util::toast("Nothing changed since you opened the theme");
         snapshot("");
@@ -1544,16 +1610,18 @@ void buildMain(ui::Menu& m) {
     m.action("Duplicate Theme", "A copy of this theme in a new folder, put on to change, so you can try something and keep "
              "this one as it is.", [] {
         flush();
-        makeTheme(ui::settings.accent, false, themeName() + " Copy");
+        makeTheme(ui::settings.accent, false, themeName() + i18n::tr(" Copy"));
     });
     m.action("Export as Workshop Theme", "A zip of your theme in Aerosine\\exports, laid out like a mods folder: upload it on "
              "kerosene.gg/workshop, send it to a friend, or unzip it into a mods folder. Each export is the next version "
              "(1.0.0, 1.0.1...). It also sets requires_kerosene when the theme needs this Aerosine.", exportTheme)
         .val([] { return g_lastExport; });
     m.action("Open Exports Folder", "Opens Aerosine\\exports in Windows, where Export as Workshop Theme puts its zips.", openExports);
-    m.info("Saved", "Saved a second after every change, to " + util::toUtf8(g_s.path) + ". Aerosine\\themes\\README.txt has "
-           "every key, to change the file by hand too.", [] {
-        return g_s.failed ? std::string("Couldn't save") : g_s.dirty ? std::string("Saving...") : std::string("Saved");
+    m.action("Delete This Theme", "Press twice within 4 seconds to permanently delete this theme folder and all its files. This cannot be undone.",
+             [file = g_s.file] { deleteStudioTheme(file); }).markNew("0.15.0");
+    m.info("Saved", util::fmt("Saved a second after every change, to %s. Aerosine\\themes\\README.txt has "
+           "every key, to change the file by hand too.", util::toUtf8(g_s.path).c_str()), [] {
+        return g_s.failed ? i18n::tr("Couldn't save") : g_s.dirty ? i18n::tr("Saving...") : i18n::tr("Saved");
     });
 }
 
@@ -1614,6 +1682,13 @@ void flush() {
 
 int buildMenu() {
     if (g_main >= 0) return g_main;
+    // What a deleted theme left behind because it was still in use (Delete This Theme).
+#ifdef _WIN32
+    const std::filesystem::path themes(ui::themesFolder());
+#else
+    const std::filesystem::path themes(simPath(ui::themesFolder().c_str()));
+#endif
+    if (const int n = themedelete::sweep(themes)) util::log("theme: finished deleting %d theme folder(s)", n);
     g_main = ui::create("Theme Studio");
     auto setup = [](int id, std::function<void(ui::Menu&)> fn) {
         ui::Menu& m = ui::get(id);

@@ -316,7 +316,7 @@ std::string targetOf(const Item& it, const std::string& path, bool preview = fal
 }
 bool newer(const std::string& a, const std::string& b) { return updates::newer(a, b); }
 // The Kerosene download this game runs: "victory-darner" or "larp" (the website's two zips and its listings' targets).
-const char* myTarget() { return ui::layer() == ui::Layer::Victory || ui::layer() == ui::Layer::Darner ? "victory-darner" : "larp"; }
+const char* myTarget() { return ui::layer() == ui::Layer::Larp || ui::layer() == ui::Layer::Vodka || ui::layer() == ui::Layer::Shadder ? "larp" : "victory-darner"; }
 // No targets: made for either. Only a warning: the author may just not have said.
 bool madeForThis(const Item& it) {
     return it.targets.empty() || std::find(it.targets.begin(), it.targets.end(), myTarget()) != it.targets.end();
@@ -339,7 +339,7 @@ bool compatible(const Item& it, std::string* why = nullptr) {
 bool addonPathOk(const std::string& path, std::string* why) {
     const std::string l = util::lower(path), ext = extOf(l);
     const bool top = l.find('/') == std::string::npos;
-    static const char* const kExt[] = {".asi", ".dll", ".ini", ".txt", ".json", ".png", ".bin", ".cfg", ".toml", ".lua", ".dat", ".xml", ".csv"};
+    static const char* const kExt[] = {".asi", ".dll", ".ini", ".txt", ".json", ".png", ".bin", ".cfg", ".toml", ".lua", ".dat", ".xml", ".csv", ".lsix", ".bc1"};
     bool known = false;
     for (const char* e : kExt) known = known || ext == e;
     if (!known) return *why = "a kind of file an addon may not install: " + path, false;
@@ -692,6 +692,388 @@ void saveInstalled() {
 }
 
 // =======================================================================================================================
+//  pending-actions.json (declarative game patches, external tool deps, setup prompts for external Launcher)
+// =======================================================================================================================
+std::string normalizeSlash(std::string p) {
+    for (char& c : p)
+        if (c == '\\') c = '/';
+    return p;
+}
+
+bool isAddonMetaPath(const std::string& path) {
+    const std::string l = util::lower(normalizeSlash(path));
+    return l.compare(0, 16, "kerosene/addons/") == 0 && l.size() > 27 &&
+           l.compare(l.size() - 11, 11, "/addon.json") == 0 && std::count(l.begin(), l.end(), '/') == 3;
+}
+
+// The release's addon.json files. A release has one at most (kws.mjs refuses more); the caller refuses more too.
+std::vector<std::string> findAddonMetaPaths(const Record& r) {
+    std::vector<std::string> out;
+    for (const File& f : r.files)
+        if (isAddonMetaPath(f.path)) out.push_back(f.path);
+    return out;
+}
+
+bool validMetaId(const std::string& s) {
+    if (s.empty() || s.size() > 64) return false;
+    for (unsigned char c : s)
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'))
+            return false;
+    return true;
+}
+
+bool safeRelPath(const std::string& p) {
+    if (p.empty() || p.size() > 160 || p[0] == '/' || p[0] == '\\') return false;
+    if (p.find(':') != std::string::npos || p.find('\\') != std::string::npos) return false;
+    return validPath(p);
+}
+
+std::string patchIdentityKey(const json::Value& p) {
+    const std::string kind = util::lower(p.s("kind"));
+    const std::string target = util::lower(p.s("target"));
+    if (kind == "ttpf_texture") return "ttpf:" + target + "#" + util::lower(p.s("slot"));
+    return "file:" + target;
+}
+
+bool patchesOverlap(const json::Value& a, const json::Value& b) {
+    const std::string ta = util::lower(a.s("target")), tb = util::lower(b.s("target"));
+    if (ta.empty() || ta != tb) return false;
+    const std::string ka = util::lower(a.s("kind")), kb = util::lower(b.s("kind"));
+    if (ka == "game_file" || kb == "game_file") return true;
+    return ka == "ttpf_texture" && kb == "ttpf_texture" && util::lower(a.s("slot")) == util::lower(b.s("slot"));
+}
+
+void recomputePatchConflicts(json::Value& actions) {
+    for (size_t i = 0; i < actions.arr.size(); ++i) {
+        json::Value& entry = actions.arr[i];
+        std::vector<std::string> conflicts;
+        if (entry.s("action") == "apply") {
+            const std::string id = entry.s("item_id");
+            const auto& myPatches = entry.list("game_patches");
+            for (size_t j = 0; j < actions.arr.size(); ++j) {
+                if (i == j) continue;
+                const json::Value& other = actions.arr[j];
+                if (other.s("action") != "apply") continue;
+                const std::string otherId = other.s("item_id");
+                if (otherId == id) continue;
+                bool hit = false;
+                for (const json::Value& mp : myPatches) {
+                    for (const json::Value& op : other.list("game_patches")) {
+                        if (patchesOverlap(mp, op)) {
+                            hit = true;
+                            break;
+                        }
+                    }
+                    if (hit) break;
+                }
+                if (hit && std::find(conflicts.begin(), conflicts.end(), otherId) == conflicts.end())
+                    conflicts.push_back(otherId);
+            }
+        }
+        if (!conflicts.empty()) {
+            json::Value ca = json::Value::array();
+            for (const std::string& c : conflicts) ca.arr.push_back(json::Value::string(c));
+            entry.set("conflict_with", std::move(ca));
+            util::log("workshop: %s has game_patches overlapping with %s", entry.s("item_id").c_str(), conflicts.front().c_str());
+        } else {
+            entry.set("conflict_with", json::Value::array());
+        }
+    }
+}
+
+constexpr size_t kPendingActionsMaxBytes = 1u << 20;
+constexpr size_t kAddonMetaMaxBytes = 256u << 10;
+
+bool hasDuplicateKeys(const json::Value& v) {
+    if (v.type == json::Value::Object) {
+        for (size_t i = 0; i < v.obj.size(); ++i) {
+            for (size_t j = i + 1; j < v.obj.size(); ++j)
+                if (v.obj[i].first == v.obj[j].first) return true;
+            if (hasDuplicateKeys(v.obj[i].second)) return true;
+        }
+    } else if (v.type == json::Value::Array) {
+        for (const json::Value& el : v.arr)
+            if (hasDuplicateKeys(el)) return true;
+    }
+    return false;
+}
+
+std::string clipMetaStr(const std::string& s, size_t maxBytes) {
+    if (s.size() <= maxBytes) return s;
+    size_t i = 0, lastGood = 0;
+    while (i < s.size()) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        size_t len = 1;
+        if ((c & 0x80) == 0) len = 1;
+        else if ((c & 0xE0) == 0xC0) len = 2;
+        else if ((c & 0xF0) == 0xE0) len = 3;
+        else if ((c & 0xF8) == 0xF0) len = 4;
+        if (i + len > maxBytes || i + len > s.size()) break;
+        i += len;
+        lastGood = i;
+    }
+    return s.substr(0, lastGood);
+}
+
+// Loads pending-actions.json. Returns false if the file exists on disk but couldn't be read or parsed
+// (so callers never overwrite or wipe other addons' queued work).
+bool loadPendingActions(json::Value* out) {
+    *out = json::Value::object();
+    out->set("schema", json::Value::number(1));
+    out->set("actions", json::Value::array());
+    const std::wstring path = wsDir() + L"pending-actions.json";
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return true;
+    std::string text;
+    if (!readFile(path, &text, kPendingActionsMaxBytes)) {
+        util::log("workshop: pending-actions.json exists but couldn't be read; leaving it untouched");
+        return false;
+    }
+    json::Value parsed;
+    std::string err;
+    if (!json::parse(text, &parsed, &err) || parsed.type != json::Value::Object) {
+        util::log("workshop: pending-actions.json couldn't be parsed (%s); leaving it untouched", err.c_str());
+        return false;
+    }
+    const json::Value* acts = parsed.get("actions");
+    if (!acts || acts->type != json::Value::Array) {
+        util::log("workshop: pending-actions.json missing valid actions array; leaving it untouched");
+        return false;
+    }
+    out->set("actions", *acts);
+    return true;
+}
+
+bool savePendingActions(json::Value& root) {
+    json::Value* acts = nullptr;
+    for (auto& [k, v] : root.obj)
+        if (k == "actions" && v.type == json::Value::Array) acts = &v;
+    if (!acts) return false;
+    const std::wstring path = wsDir() + L"pending-actions.json";
+    if (acts->arr.empty()) {
+        if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES && !DeleteFileW(path.c_str())) {
+            util::log("workshop: couldn't remove empty pending-actions.json");
+            return false;
+        }
+        return true;
+    }
+    recomputePatchConflicts(*acts);
+    const std::string out = json::write(root);
+    if (out.size() > kPendingActionsMaxBytes) {
+        util::log("workshop: pending-actions.json would exceed %zu bytes (%zu); refusing to save", kPendingActionsMaxBytes, out.size());
+        return false;
+    }
+    if (!writeAtomic(path, out)) {
+        util::log("workshop: couldn't write pending-actions.json");
+        return false;
+    }
+    return true;
+}
+
+// Check that a patch source path belongs to the installed release's files (either exact or relative to addon.json's folder).
+bool patchSourceInRelease(const Record& r, const std::string& metaNorm, const std::string& source) {
+    const std::string srcLower = util::lower(source);
+    const size_t slash = metaNorm.find_last_of('/');
+    const std::string baseDir = slash == std::string::npos ? std::string() : util::lower(metaNorm.substr(0, slash + 1));
+    for (const File& f : r.files) {
+        const std::string fl = util::lower(normalizeSlash(f.path));
+        if (fl == srcLower || fl == baseDir + srcLower) return true;
+    }
+    return false;
+}
+
+enum class PendingStageResult { None, Staged, Failed };
+
+PendingStageResult stagePendingActionsForInstall(const Record& r) {
+    const std::vector<std::string> metaPaths = findAddonMetaPaths(r);
+    if (metaPaths.size() > 1) {
+        util::log("workshop: %s: %zu addon.json files in one release (one at most); leaving pending-actions.json unchanged",
+                  r.id.c_str(), metaPaths.size());
+        return PendingStageResult::Failed;
+    }
+    const std::string metaRel = metaPaths.empty() ? std::string() : metaPaths.front();
+    json::Value patches = json::Value::array();
+    json::Value tools = json::Value::array();
+    json::Value prompts = json::Value::array();
+    std::string metaNorm;
+
+    // Validate and parse addon.json BEFORE touching pending-actions.json so an unreadable or invalid
+    // metadata file never converts prior declarations into restore actions or overwrites the queue.
+    if (!metaRel.empty()) {
+        metaNorm = normalizeSlash(metaRel);
+        std::string text;
+        if (!readFile(modsDir() + util::toWide(metaRel), &text, kAddonMetaMaxBytes)) {
+            util::log("workshop: %s: couldn't read %s; leaving pending-actions.json unchanged", r.id.c_str(), metaNorm.c_str());
+            return PendingStageResult::Failed;
+        }
+        json::Value meta;
+        std::string err;
+        if (!json::parse(text, &meta, &err) || meta.type != json::Value::Object || meta.n("schema", 0) != 1 ||
+            hasDuplicateKeys(meta)) {
+            util::log("workshop: %s: %s invalid (schema/JSON/duplicate keys: %s); leaving pending-actions.json unchanged",
+                      r.id.c_str(), metaNorm.c_str(), err.c_str());
+            return PendingStageResult::Failed;
+        }
+        // list() is empty for a value that isn't an array, which would read as "every patch dropped" and queue restores.
+        for (const char* key : {"game_patches", "external_tools", "setup_prompts"}) {
+            const json::Value* v = meta.get(key);
+            if (v && v->type != json::Value::Array) {
+                util::log("workshop: %s: %s: %s isn't an array; leaving pending-actions.json unchanged", r.id.c_str(),
+                          metaNorm.c_str(), key);
+                return PendingStageResult::Failed;
+            }
+        }
+        for (const json::Value& p : meta.list("game_patches")) {
+            if (patches.arr.size() >= 32 || p.type != json::Value::Object) return PendingStageResult::Failed;
+            const std::string pid = p.s("id"), kind = p.s("kind"), target = p.s("target"), source = p.s("source");
+            if (!validMetaId(pid) || (kind != "ttpf_texture" && kind != "game_file") || !safeRelPath(target) || !safeRelPath(source))
+                return PendingStageResult::Failed;
+            if (kind == "ttpf_texture" && (p.s("slot").empty() || p.s("slot").size() > 128))
+                return PendingStageResult::Failed;
+            if (!patchSourceInRelease(r, metaNorm, source)) {
+                util::log("workshop: %s: game_patch \"%s\" source \"%s\" not in release; leaving pending-actions.json unchanged",
+                          r.id.c_str(), pid.c_str(), source.c_str());
+                return PendingStageResult::Failed;
+            }
+            json::Value po = json::Value::object();
+            po.set("id", json::Value::string(pid));
+            po.set("kind", json::Value::string(kind));
+            po.set("target", json::Value::string(target));
+            po.set("source", json::Value::string(source));
+            if (kind == "ttpf_texture") po.set("slot", json::Value::string(p.s("slot")));
+            if (!p.s("description").empty()) po.set("description", json::Value::string(clipMetaStr(p.s("description"), 256)));
+            patches.arr.push_back(std::move(po));
+        }
+        for (const json::Value& t : meta.list("external_tools")) {
+            if (tools.arr.size() >= 8 || t.type != json::Value::Object) return PendingStageResult::Failed;
+            const std::string tid = util::lower(t.s("id"));
+            if (!validMetaId(tid)) return PendingStageResult::Failed;
+            json::Value to = json::Value::object();
+            to.set("id", json::Value::string(tid));
+            to.set("optional", json::Value::boolean(t.flag("optional", true)));
+            if (!t.s("reason").empty()) to.set("reason", json::Value::string(clipMetaStr(t.s("reason"), 256)));
+            tools.arr.push_back(std::move(to));
+        }
+        for (const json::Value& pr : meta.list("setup_prompts")) {
+            if (prompts.arr.size() >= 16 || pr.type != json::Value::Object) return PendingStageResult::Failed;
+            const std::string prid = pr.s("id"), kind = pr.s("kind"), label = pr.s("label");
+            if (!validMetaId(prid) || label.empty() || label.size() > 96) return PendingStageResult::Failed;
+            if (kind != "text" && kind != "image" && kind != "folder" && kind != "toggle" && kind != "choice")
+                return PendingStageResult::Failed;
+            const std::string tf = pr.s("target_file");
+            if (!tf.empty() && !safeRelPath(tf)) return PendingStageResult::Failed;
+            const std::string defVal = pr.s("default");
+            const std::string tkey = pr.s("target_key");
+            if (defVal.size() > 128 || tkey.size() > 128) return PendingStageResult::Failed;
+            json::Value pro = json::Value::object();
+            pro.set("id", json::Value::string(prid));
+            pro.set("kind", json::Value::string(kind));
+            pro.set("label", json::Value::string(label));
+            if (!defVal.empty()) pro.set("default", json::Value::string(defVal));
+            if (!tf.empty()) pro.set("target_file", json::Value::string(tf));
+            if (!tkey.empty()) pro.set("target_key", json::Value::string(tkey));
+            prompts.arr.push_back(std::move(pro));
+        }
+    }
+
+    json::Value root;
+    if (!loadPendingActions(&root)) return PendingStageResult::Failed;
+    json::Value* acts = nullptr;
+    for (auto& [k, v] : root.obj)
+        if (k == "actions" && v.type == json::Value::Array) acts = &v;
+    if (!acts) return PendingStageResult::Failed;
+
+    // Collect any prior game_patches for this item (apply or restore) so dropped targets are never lost.
+    std::vector<json::Value> priorPatches;
+    std::vector<std::string> priorKeys;
+    for (const json::Value& e : acts->arr) {
+        if (e.s("item_id") != r.id) continue;
+        for (const json::Value& p : e.list("game_patches")) {
+            const std::string k = patchIdentityKey(p);
+            if (std::find(priorKeys.begin(), priorKeys.end(), k) == priorKeys.end()) {
+                priorKeys.push_back(k);
+                priorPatches.push_back(p);
+            }
+        }
+    }
+
+    // Remove previous entries for this item before rebuilding them cleanly.
+    acts->arr.erase(std::remove_if(acts->arr.begin(), acts->arr.end(), [&](const json::Value& e) {
+        return e.s("item_id") == r.id;
+    }), acts->arr.end());
+
+    // Preserve any dropped prior game_patches in a dedicated restore entry so Setup restores their stock backups.
+    std::vector<std::string> newKeys;
+    for (const json::Value& p : patches.arr) newKeys.push_back(patchIdentityKey(p));
+    json::Value dropped = json::Value::array();
+    for (const json::Value& oldP : priorPatches) {
+        if (std::find(newKeys.begin(), newKeys.end(), patchIdentityKey(oldP)) == newKeys.end())
+            dropped.arr.push_back(oldP);
+    }
+    if (!dropped.arr.empty()) {
+        json::Value restoreEntry = json::Value::object();
+        restoreEntry.set("item_id", json::Value::string(r.id));
+        restoreEntry.set("name", json::Value::string(r.name));
+        restoreEntry.set("version", json::Value::string(r.version));
+        restoreEntry.set("action", json::Value::string("restore"));
+        restoreEntry.set("updated_at", json::Value::string(nowDate()));
+        restoreEntry.set("game_patches", std::move(dropped));
+        acts->arr.push_back(std::move(restoreEntry));
+    }
+
+    const bool hasApply = !patches.arr.empty() || !tools.arr.empty() || !prompts.arr.empty();
+    if (hasApply) {
+        json::Value entry = json::Value::object();
+        entry.set("item_id", json::Value::string(r.id));
+        entry.set("name", json::Value::string(r.name));
+        entry.set("version", json::Value::string(r.version));
+        entry.set("action", json::Value::string("apply"));
+        entry.set("addon_json", json::Value::string(metaNorm));
+        entry.set("updated_at", json::Value::string(nowDate()));
+        entry.set("game_patches", std::move(patches));
+        entry.set("external_tools", std::move(tools));
+        entry.set("setup_prompts", std::move(prompts));
+        acts->arr.push_back(std::move(entry));
+    }
+
+    if (!savePendingActions(root)) return PendingStageResult::Failed;
+    if (hasApply || !priorPatches.empty()) {
+        util::log("workshop: %s staged pending launcher actions in Aerosine\\workshop\\pending-actions.json", r.id.c_str());
+        return PendingStageResult::Staged;
+    }
+    return PendingStageResult::None;
+}
+
+bool stagePendingActionsForRemove(const Record& r) {
+    json::Value root;
+    if (!loadPendingActions(&root)) return false;
+    json::Value* acts = nullptr;
+    for (auto& [k, v] : root.obj)
+        if (k == "actions" && v.type == json::Value::Array) acts = &v;
+    if (!acts) return false;
+
+    bool changed = false;
+    for (auto it = acts->arr.begin(); it != acts->arr.end(); ) {
+        if (it->s("item_id") == r.id) {
+            changed = true;
+            if (!it->list("game_patches").empty()) {
+                it->set("action", json::Value::string("restore"));
+                it->set("updated_at", json::Value::string(nowDate()));
+                ++it;
+            } else {
+                it = acts->arr.erase(it);
+            }
+        } else {
+            ++it;
+        }
+    }
+    if (changed) {
+        if (!savePendingActions(root)) return false;
+        util::log("workshop: %s updated pending-actions.json for removal/restore", r.id.c_str());
+    }
+    return true;
+}
+
+// =======================================================================================================================
 //  lookups
 // =======================================================================================================================
 const Item* findItem(const std::string& id) {
@@ -761,14 +1143,17 @@ std::vector<std::string> addonIdsFor(const std::vector<File>& files) {
             if (f.path.find_first_of("/\\") == std::string::npos && util::lower(f.path) == util::lower(l.file)) ids.push_back(l.id);
     return ids;
 }
-// What a config file is: kept when the player changed it (an update or Remove leaves their settings alone).
+// What a config file is: kept when the player changed it (an update or Remove leaves their settings alone). path: from
+// the mods folder, as a record has it.
 bool configFile(const std::string& path) {
+    // Kerosene/addons/<folder>/addon.json is reviewed package metadata, never a player-edited config file.
+    if (isAddonMetaPath(path)) return false;
     const std::string e = extOf(util::lower(path));
     return e == ".ini" || e == ".json" || e == ".cfg" || e == ".toml" || e == ".txt" || e == ".xml";
 }
 // A settings file the player changed since the Workshop put it there (its hash isn't the recorded one). Worker thread.
 bool edited(const std::wstring& abs, const File& recorded) {
-    if (!configFile(util::toUtf8(abs)) || recorded.sha.empty()) return false;
+    if (!configFile(recorded.path) || recorded.sha.empty()) return false;
     uint8_t h[32];
     return wcrypto::sha256File(abs, h, nullptr) && wcrypto::hex(h, 32) != recorded.sha;
 }
@@ -815,6 +1200,8 @@ void applyRevocations() {
         util::log("workshop: %s %s was taken off the Workshop: %s", r.id.c_str(), r.version.c_str(), rv->reason.c_str());
         if (r.type == "addon") {
             for (const std::string& aid : addonIdsFor(r.files)) addons::switchOff(aid, "taken off the Workshop: " + rv->reason);
+            if (!stagePendingActionsForRemove(r))
+                util::log("workshop: couldn't withdraw pending setup actions for revoked addon %s", r.id.c_str());
             util::notify("Workshop: %s was taken off the Workshop and switched off (Workshop > Installed)", displayName(r.id).c_str());
         } else {
             util::notify("Workshop: the theme %s was taken off the Workshop (Workshop > Installed)", displayName(r.id).c_str());
@@ -1234,6 +1621,7 @@ void beginInstall(const Job& job) {
         r.autoUpdate = g_autoFlags.count(r.id) ? g_autoFlags[r.id] : true;
         for (const Plan::F& f : plan.files) r.files.push_back(File{f.target, f.pkg.sha, f.pkg.size});
         g_installed[r.id] = r;
+        g_revokedSaid.erase(r.id);  // another version: if this one is taken off too, that is acted on and said as well
         g_autoFlags[r.id] = r.autoUpdate;
         saveInstalled();
         // The old files kept aside go now (a loaded one stays until the next start).
@@ -1259,14 +1647,22 @@ void beginInstall(const Job& job) {
             else if (!job.quiet) util::notify("Workshop: %s updated to %s", r.name.c_str(), r.version.c_str());
         } else {
             g_reloadPending.insert(r.id);
+            const PendingStageResult stageRes = stagePendingActionsForInstall(r);
             for (const std::string& aid : addonIdsFor(r.files)) {
                 if (fresh) addons::forgetSwitch(aid);  // a copy taken over starts switched on
                 addons::updateReady(aid, r.version);
             }
-            if (!job.quiet)
+            if (!job.quiet) {
                 util::notify(ui::vhReloadable() ? "Workshop: %s %s is in place: Reload Plugins starts it (on its page)"
                                                 : "Workshop: %s %s is in place: press ViceHook's reload key (Insert) to start it",
                              r.name.c_str(), r.version.c_str());
+                if (stageRes == PendingStageResult::Staged)
+                    util::notify("Workshop: %s also asks for changes Aerosine doesn't make itself (game files, extra tools or settings): see its page on kerosene.gg", r.name.c_str());
+                else if (stageRes == PendingStageResult::Failed)
+                    util::notify("Workshop: couldn't save pending setup actions for %s (ViceHook.log)", r.name.c_str());
+            } else if (stageRes == PendingStageResult::Failed) {
+                ++g_quietFailed;
+            }
         }
         if (job.quiet) ++g_quietUpdated;
         ui::refresh();
@@ -1323,6 +1719,8 @@ void beginRemove(const Job& job) {
         g_reloadPending.erase(r.id);
         saveInstalled();
         if (r.type == "theme") ui::reloadThemes();
+        else if (!stagePendingActionsForRemove(r))
+            util::notify("Workshop: couldn't save pending restore actions for %s (ViceHook.log)", r.name.empty() ? r.id.c_str() : r.name.c_str());
         util::log("workshop: %s removed", r.id.c_str());
         util::notify("Workshop: %s removed", r.name.empty() ? r.id.c_str() : r.name.c_str());
         if (ui::currentMenu() == g_item) ui::refresh();
@@ -1696,7 +2094,7 @@ void buildBrowsePage(ui::Menu& m) {
     if (g_tag >= int(g_tagOpts.size())) g_tag = 0;
     if (tags.size() > 0)
         m.list("Tag", &g_tag, g_tagOpts, "Only what has this tag.", [] { ui::refresh(); }).noSave();
-    m.action(g_query.empty() ? "Search..." : "Search: " + g_query, "Find by name, author or tag. Empty: everything.", [] {
+    m.action(g_query.empty() ? "Search..." : util::fmt("Search: %s", g_query.c_str()), "Find by name, author or tag. Empty: everything.", [] {
         ui::textInput("Search the Workshop:", g_query, [](const std::string& s) {
             g_query = util::trim(s);
             ui::refresh();
@@ -2231,5 +2629,24 @@ bool openItem(const std::string& id) {
     if (!ui::isOpen()) ui::open();
     ui::push(g_item);
     return true;
+}
+std::string diagnosticSummary() {
+    std::string out = util::fmt("  enabled=%s installed=%zu\n", active() ? "yes" : "no", g_installed.size());
+    for (const auto& [id, r] : g_installed)
+        out += util::fmt("  - %s (%s) v%s [%s]\n", r.id.c_str(), r.name.c_str(), r.version.c_str(), r.type.c_str());
+    json::Value pending;
+    if (!loadPendingActions(&pending)) {
+        out += "  pending_launcher_actions=(unreadable pending-actions.json)\n";
+        return out;
+    }
+    const auto& acts = pending.list("actions");
+    if (!acts.empty()) {
+        out += util::fmt("  pending_launcher_actions=%zu\n", acts.size());
+        for (const json::Value& a : acts)
+            out += util::fmt("    * %s [%s] patches=%zu tools=%zu prompts=%zu\n",
+                             a.s("item_id").c_str(), a.s("action").c_str(),
+                             a.list("game_patches").size(), a.list("external_tools").size(), a.list("setup_prompts").size());
+    }
+    return out;
 }
 }  // namespace workshop

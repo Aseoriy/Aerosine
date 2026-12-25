@@ -232,6 +232,61 @@ set "KEROSENE_LARP_SEARCH=%ROOT%\nowhere"
 call :run "%ROOT%\zip-larp" /y
 call :rc 1 "L10 no larp anywhere, /y: stops"
 
+rem The larp zip without its loader (0.15.0, #408): it says what's missing, never that it's for darner.
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\Games\larp"
+mkdir "%LOCAL%\victory"
+del "%ROOT%\zip-larp\bin\xinput1_4.dll"
+call :run "%ROOT%\zip-larp" /y
+call :rc 1 "L20 larp zip without its loader: stops"
+call :missing "%LOCAL%\victory\mods\Kerosene.asi" "L20 nothing put into VIctory's folder"
+call :missing "%HOME%\Games\larp\mods\Kerosene.asi" "L20 nothing put into larp's folder"
+cmd /d /c call "%ROOT%\zip-larp\install.bat" /y /nopause > "%ROOT%\said.txt" 2>&1
+findstr /c:"a file is missing from it" "%ROOT%\said.txt" >nul && (call :pass "L20 says a file is missing") || (call :fail "L20 says a file is missing")
+findstr /i /c:"darner" "%ROOT%\said.txt" >nul && (call :fail "L20 never mentions darner") || (call :pass "L20 never mentions darner")
+call :run "%ROOT%\zip-larp" minixs /y
+call :rc 0 "L21 MiniXS needs no loader: still installs"
+call :exists "%LOCAL%\larp\mods\Kerosene.asi" "L21 Kerosene.asi in larp\mods"
+
+rem larp-more-better: no loader, whatever its version calls itself and wherever that has BUILD.txt (0.15.0), and never for another larp.
+for %%V in (063 081) do (
+  call :reset
+  call :zip_larp "%ROOT%\zip-larp"
+  call :fake_lmb%%V "%HOME%\Desktop\launchers\lmb"
+  call :run "%ROOT%\zip-larp" "%HOME%\Desktop\launchers\lmb" /y
+  call :rc 0 "L22 larp-more-better %%V named: succeeds"
+  call :same "%ROOT%\zip-larp\mods\Kerosene.asi" "%HOME%\Desktop\launchers\lmb\mods\Kerosene.asi" "L22 %%V Kerosene.asi in mods"
+  call :same "%ROOT%\zip-larp\mods\ViceHook.dll" "%HOME%\Desktop\launchers\lmb\mods\ViceHook.dll" "L22 %%V ViceHook.dll in mods"
+  call :missing "%HOME%\Desktop\launchers\lmb\bin\xinput1_4.dll" "L22 %%V no loader in bin"
+  call :has "%LOCAL%\Kerosene\installs.txt" "larp-more-better" "L22 %%V noted as larp-more-better"
+  copy /y "%ROOT%\zip-larp\bin\xinput1_4.dll" "%HOME%\Desktop\launchers\lmb\bin\xinput1_4.dll" >nul
+  call :run "%ROOT%\zip-larp" "%HOME%\Desktop\launchers\lmb\bin" /y
+  call :rc 0 "L23 %%V its bin folder named, with a loader from an earlier install: succeeds"
+  call :missing "%HOME%\Desktop\launchers\lmb\bin\xinput1_4.dll" "L23 %%V that loader moved out"
+  call :backup_has "%HOME%\Desktop\launchers\lmb" "xinput1_4.dll" "L23 %%V and saved"
+)
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_lmb081 "%HOME%\Desktop\launchers\LarpMoreBetter-0.8.1"
+set "KEROSENE_LARP_SEARCH=%HOME%\Desktop"
+call :run "%ROOT%\zip-larp" /y
+call :rc 0 "L24 larp-more-better 0.8.1 found by searching: succeeds"
+call :exists "%HOME%\Desktop\launchers\LarpMoreBetter-0.8.1\mods\Kerosene.asi" "L24 installed in its mods"
+call :missing "%HOME%\Desktop\launchers\LarpMoreBetter-0.8.1\bin\xinput1_4.dll" "L24 no loader in bin"
+
+rem Another larp with a BUILD.txt, even one that mentions larp-more-better, stays larp and gets its loader.
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larp"
+> "%HOME%\larp\BUILD.txt" echo larp 1.3.1, with fixes from larp-more-better
+> "%HOME%\larp\bin\BUILD.txt" echo larp-amd, faster than LarpMoreBetter
+> "%HOME%\larp\README.md" echo # larp, not larp-more-better
+call :run "%ROOT%\zip-larp" "%HOME%\larp" /y
+call :rc 0 "L25 another larp that mentions larp-more-better: succeeds"
+call :same "%ROOT%\zip-larp\bin\xinput1_4.dll" "%HOME%\larp\bin\xinput1_4.dll" "L25 it still gets the loader"
+call :lines "%LOCAL%\Kerosene\installs.txt" "larp-more-better" 0 "L25 not noted as larp-more-better"
+
 rem ===================================== Nerr (larp zip) =====================================
 rem Nerr-Windows-x64\runtime is laid out like larp's folder (bin\larp.exe, mods\ beside it); Nerr Launcher.exe is
 rem one folder up. Kerosene goes into runtime, whichever of the two folders is named or found.
@@ -508,6 +563,82 @@ call :run "%ROOT%\zip-vd" vodka /y
 call :rc 1 "K16 VIctory/darner zip asked for Vodka: stops"
 call :missing "%HOME%\vodka\mods" "K16 nothing installed in Vodka"
 
+rem ===================================== SHADDER (larp zip) =====================================
+rem A larp fork whose engine loads engine\mods itself. SHADDER 12's launcher sets that folder up at every Play from
+rem engine\mods-optional and its Mod Menu setting: :shadder_play does what its Shadder.exe does.
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "SH=%HOME%\Desktop\SHADDER-v12.0"
+set "KEROSENE_TEST_CLOSED=1"
+call :fake_shadder "%SH%" v12
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 0 "SH1 SHADDER 12: succeeds"
+call :same "%ROOT%\zip-larp\mods\Kerosene.asi" "%SH%\engine\mods-optional\Kerosene.asi" "SH1 its own Kerosene.asi replaced"
+call :same "%ROOT%\zip-larp\mods\ViceHook.dll" "%SH%\engine\mods-optional\ViceHook.dll" "SH1 its own ViceHook.dll replaced"
+call :has "%SH%\shadder-v12.ini" "ModMenu=kerosene" "SH1 Mod Menu is Kerosene"
+call :has "%SH%\shadder-v12.ini" "EnableWorldSmith=0" "SH1 worldsmith off"
+call :has "%SH%\shadder-v12.ini" "Resolution=2560x1440" "SH1 its other settings stay"
+call :missing "%SH%\engine\xinput1_4.dll" "SH1 no loader beside the engine"
+set "SHB="
+for /d %%D in ("%SH%\Kerosene-backup\20*") do set "SHB=%%~fD"
+call :has "%SHB%\mods-optional\Kerosene.asi" "shadder own kerosene" "SH1 its own copy is in Kerosene-backup"
+call :shadder_play "%SH%" v12
+call :same "%ROOT%\zip-larp\mods\Kerosene.asi" "%SH%\engine\mods\Kerosene.asi" "SH1 this version is there after Play"
+call :same "%ROOT%\zip-larp\mods\ViceHook.dll" "%SH%\engine\mods\ViceHook.dll" "SH1 ViceHook.dll too"
+call :missing "%SH%\engine\mods\worldsmith.dll" "SH1 worldsmith is out after Play"
+call :exists "%SH%\engine\mods\Kerosene\banner.png" "SH1 the data folder stays"
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 0 "SH1 installed again: succeeds"
+call :has "%SH%\shadder-v12.ini" "ModMenu=kerosene" "SH1 still Kerosene"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "SH=%HOME%\Desktop\SHADDER-v12.0"
+set "KEROSENE_TEST_CLOSED=1"
+call :fake_shadder "%SH%" v12
+del "%SH%\shadder-v12.ini"
+> "%SH%\shadder-v10.ini" echo Resolution=1280x720
+> "%SH%\shadder-v11.ini" echo Resolution=3840x2160
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 0 "SH2 never started, older settings there: succeeds"
+call :has "%SH%\shadder-v12.ini" "Resolution=3840x2160" "SH2 starts from the newest older settings"
+call :has "%SH%\shadder-v12.ini" "ModMenu=kerosene" "SH2 Mod Menu is Kerosene"
+call :hasnt "%SH%\shadder-v11.ini" "ModMenu" "SH2 the older file is untouched"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "SH=%HOME%\Desktop\SHADDER-v12.0"
+set "KEROSENE_TEST_CLOSED=1"
+call :fake_shadder "%SH%" v12
+del "%SH%\shadder-v12.ini"
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 0 "SH3 never started: succeeds"
+call :shadder_play "%SH%" v12
+call :same "%ROOT%\zip-larp\mods\Kerosene.asi" "%SH%\engine\mods\Kerosene.asi" "SH3 this version is there after Play"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "SH=%HOME%\Desktop\SHADDER-v10.0"
+set "KEROSENE_TEST_CLOSED=1"
+call :fake_shadder "%SH%" v10
+del "%SH%\engine\mods-optional\Kerosene.asi" "%SH%\engine\mods-optional\ViceHook.dll"
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 0 "SH4 SHADDER 10: succeeds"
+call :same "%ROOT%\zip-larp\mods\Kerosene.asi" "%SH%\engine\mods\Kerosene.asi" "SH4 Kerosene.asi in engine\mods"
+call :missing "%SH%\engine\mods-optional\Kerosene.asi" "SH4 nothing put in mods-optional"
+call :has "%SH%\shadder-v10.ini" "ModMenu=worldsmith" "SH4 its settings are untouched"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "SH=%HOME%\Desktop\SHADDER-v12.0"
+set "KEROSENE_TEST_CLOSED=1"
+call :fake_shadder "%SH%" v12
+attrib +r "%SH%\shadder-v12.ini"
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 1 "SH5 settings read only: says it failed"
+attrib -r "%SH%\shadder-v12.ini"
+
 rem ===================================== MiniXS =====================================
 rem MiniXS (a fork of larp) loads the mods in %LOCALAPPDATA%\larp\mods itself: Kerosene, ViceHook and the data folder
 rem go there, with no loader. Either zip can do it with "minixs"; the larp zip also finds it when that folder exists.
@@ -764,9 +895,9 @@ mkdir "%HOME%\Darner Data"
 set "T_DARNER_HOME=%HOME%\Darner Data"
 call :run "%ROOT%\zip-vd" darner /y
 call :rc 0 "D5 darner with DARNER_HOME: succeeds"
-call :exists "%HOME%\Darner Data\mods\Kerosene.asi" "D5 installed into DARNER_HOME\mods"
+call :exists "%LOCAL%\darner\mods\Kerosene.asi" "D5 installed into %%LOCALAPPDATA%%\darner\mods, which darner reads whatever its home is"
 call :lines "%HOME%\Darner Data\darner-settings.txt" "DARNER_MODS=1$" 1 "D5 DARNER_MODS=1 in DARNER_HOME's darner-settings.txt"
-call :missing "%LOCAL%\darner" "D5 nothing in the default darner folder"
+call :missing "%HOME%\Darner Data\mods" "D5 no mods folder in DARNER_HOME"
 
 call :reset
 call :zip_vd "%ROOT%\zip-vd"
@@ -784,9 +915,9 @@ mkdir "%LOCAL%\darner" "%HOME%\Picked Darner"
 >> "%LOCAL%\darner\folders.txt" echo DARNER_CACHE_DIR=
 call :run "%ROOT%\zip-vd" darner /y
 call :rc 0 "D7 darner folder picked in its F1 menu: succeeds"
-call :exists "%HOME%\Picked Darner\mods\Kerosene.asi" "D7 installed into the picked folder's mods"
+call :exists "%LOCAL%\darner\mods\Kerosene.asi" "D7 installed into the default folder's mods, which darner reads"
 call :lines "%HOME%\Picked Darner\darner-settings.txt" "DARNER_MODS=1$" 1 "D7 DARNER_MODS=1 in the picked folder's darner-settings.txt"
-call :missing "%LOCAL%\darner\mods" "D7 nothing in the default folder's mods"
+call :missing "%HOME%\Picked Darner\mods" "D7 no mods folder in the picked folder"
 
 call :reset
 call :zip_vd "%ROOT%\zip-vd"
@@ -803,15 +934,15 @@ call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_MENU_DLSS=quality$" 1 "
 
 call :reset
 call :zip_vd "%ROOT%\zip-vd"
-mkdir "%HOME%\Games\GTA6.Xbox.v1.0.2.1"
-> "%HOME%\Games\GTA6.Xbox.v1.0.2.1\darner.exe" echo fake darner
-> "%HOME%\Games\GTA6.Xbox.v1.0.2.1\game_scarlett_master.exe" echo fake game
-call :run "%ROOT%\zip-vd" "%HOME%\Games\GTA6.Xbox.v1.0.2.1" /y
+mkdir "%HOME%\Games\GTA6"
+> "%HOME%\Games\GTA6\darner.exe" echo fake darner
+> "%HOME%\Games\GTA6\game_scarlett_master.exe" echo fake game
+call :run "%ROOT%\zip-vd" "%HOME%\Games\GTA6" /y
 call :rc 0 "D9 the game's folder with darner.exe given: succeeds"
 call :exists "%LOCAL%\darner\mods\Kerosene.asi" "D9 installed into darner's home, where darner.exe loads mods from"
 call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_MODS=1$" 1 "D9 DARNER_MODS=1 in darner's home"
-call :missing "%HOME%\Games\GTA6.Xbox.v1.0.2.1\darner-settings.txt" "D9 nothing written into the game's folder"
-call :missing "%HOME%\Games\GTA6.Xbox.v1.0.2.1\mods" "D9 no mods folder in the game's folder"
+call :missing "%HOME%\Games\GTA6\darner-settings.txt" "D9 nothing written into the game's folder"
+call :missing "%HOME%\Games\GTA6\mods" "D9 no mods folder in the game's folder"
 
 call :reset
 call :zip_vd "%ROOT%\zip-vd"
@@ -864,9 +995,9 @@ mkdir "%HOME%\Darner Data"
 > "%HOME%\Darner Data\darner-settings.txt" echo DARNER_MENU_DLSS=quality
 call :run "%ROOT%\zip-vd" "%HOME%\Darner Data" /y
 call :rc 0 "P4 a darner home elsewhere given: succeeds"
-call :exists "%HOME%\Darner Data\mods\Kerosene.asi" "P4 installed into its mods folder"
+call :exists "%LOCAL%\darner\mods\Kerosene.asi" "P4 installed into darner's mods folder"
 call :lines "%HOME%\Darner Data\darner-settings.txt" "DARNER_MODS=1$" 1 "P4 DARNER_MODS=1 in its darner-settings.txt"
-call :missing "%LOCAL%\darner" "P4 nothing in the default darner folder"
+call :missing "%HOME%\Darner Data\mods" "P4 no mods folder in the home"
 
 call :reset
 call :zip_vd "%ROOT%\zip-vd"
@@ -1320,6 +1451,7 @@ rem ===================================== helpers ==============================
 :reset
 set "KEROSENE_LARP_SEARCH=%ROOT%\nowhere"
 set "KEROSENE_TEST_OTHER_PADS="
+set "KEROSENE_TEST_CLOSED="
 if exist "%ROOT%" rd /s /q "%ROOT%"
 mkdir "%ROOT%\local" "%ROOT%\home\Desktop" "%ROOT%\home\Downloads" "%ROOT%\home\Documents" "%ROOT%\tmp"
 set "LOCAL=%ROOT%\local"
@@ -1363,6 +1495,23 @@ exit /b 0
 mkdir "%~1\bin" 2>nul
 > "%~1\bin\larp.exe" echo fake larp
 > "%~1\series-x.cmd" echo fake
+exit /b 0
+
+:fake_lmb063
+mkdir "%~1\bin" 2>nul
+> "%~1\bin\larp.exe" echo fake larp
+> "%~1\larp-launcher.exe" echo fake launcher
+> "%~1\series-x.cmd" echo fake
+> "%~1\BUILD.txt" echo larp-more-better v0.6.3 for Windows x64
+> "%~1\README.md" echo # larp-more-better
+exit /b 0
+
+:fake_lmb081
+mkdir "%~1\bin" 2>nul
+> "%~1\bin\larp.exe" echo fake larp
+> "%~1\larp-launcher.exe" echo fake launcher
+> "%~1\bin\BUILD.txt" echo LarpMoreBetter 0.8.1 for Windows x64
+> "%~1\README.txt" echo LarpMoreBetter - Quick Start
 exit /b 0
 
 :fake_nerr
@@ -1411,6 +1560,36 @@ set "KS_OPT=%~3"
 powershell -NoProfile -NonInteractive -Command "$d=$env:KS_FD; $v=$env:KS_FV; $o=$env:KS_OPT; $names=@(('Kerosene-'+$v+'-victory-darner.zip'),('Kerosene-'+$v+'-larp.zip')); $sn='Kerosene-'+$v+'-SHA256SUMS.txt'; $lines=@(); foreach ($n in $names) { $h=(Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $d $n)).Hash.ToLower(); if ($o -eq 'bad') { $h='0'*64 }; $lines+=($h+'  '+$n) }; [IO.File]::WriteAllLines((Join-Path $d $sn),[string[]]$lines); $all=$names; if ($o -ne 'nosums') { $all+=$sn }; $as=@(); foreach ($n in $all) { $p=Join-Path $d $n; $as+=[pscustomobject]@{name=$n;size=(Get-Item -LiteralPath $p).Length;browser_download_url=$p} }; $rel=[pscustomobject]@{tag_name=('v'+$v);draft=$false;prerelease=$true;assets=$as}; $j=Join-Path $d 'github.json'; if ($o -eq 'mirror') { $j=Join-Path $d 'forgejo.json' }; $old=@(); if (Test-Path -LiteralPath $j) { $x=Get-Content -Raw -LiteralPath $j | ConvertFrom-Json; $old=@($x) }; $list=@($rel)+$old; [IO.File]::WriteAllText($j,(ConvertTo-Json -InputObject $list -Depth 5))" >nul 2>&1
 exit /b 0
 
+:fake_shadder
+rem %1 the folder, %2 v10 or v12
+mkdir "%~1\engine\mods" "%~1\engine\mods-optional"
+> "%~1\Shadder.exe" echo fake shadder launcher
+> "%~1\engine\shadder-%~2-engine.exe" echo fake shadder engine
+> "%~1\engine\mods\worldsmith.dll" echo fake worldsmith
+> "%~1\engine\mods-optional\worldsmith.dll" echo fake worldsmith
+> "%~1\engine\mods-optional\Kerosene.asi" echo shadder own kerosene
+> "%~1\engine\mods-optional\ViceHook.dll" echo shadder own vicehook
+> "%~1\shadder-%~2.ini" echo # SHADDER configuration
+>> "%~1\shadder-%~2.ini" echo Resolution=2560x1440
+>> "%~1\shadder-%~2.ini" echo EnableWorldSmith=1
+>> "%~1\shadder-%~2.ini" echo ModMenu=worldsmith
+exit /b 0
+:shadder_play
+rem What SHADDER 12's Play does to engine\mods (MainWindow.SyncWorldSmithDll). %1 the folder, %2 v12
+set "SP_O=%~1\engine\mods-optional"
+set "SP_M=%~1\engine\mods"
+findstr /b /l /c:"ModMenu=kerosene" "%~1\shadder-%~2.ini" >nul 2>&1 && goto shadder_play_k
+del "%SP_M%\ViceHook.dll" "%SP_M%\Kerosene.asi" 2>nul
+copy /y "%SP_O%\worldsmith.dll" "%SP_M%\worldsmith.dll" >nul
+exit /b 0
+:shadder_play_k
+copy /y "%SP_O%\ViceHook.dll" "%SP_M%\ViceHook.dll" >nul
+copy /y "%SP_O%\Kerosene.asi" "%SP_M%\Kerosene.asi" >nul
+del "%SP_M%\worldsmith.dll" 2>nul
+exit /b 0
+:hasnt
+findstr /l /c:"%~2" "%~1" >nul 2>&1 && (call :fail "%~3") || (call :pass "%~3")
+exit /b 0
 :run_to
 rem %1 the file for the installer's output, %2 the folder with install.bat, then its arguments
 set "OUTF=%~1"
@@ -1421,6 +1600,7 @@ shift
 setlocal
 set "LOCALAPPDATA=%LOCAL%"
 set "USERPROFILE=%HOME%"
+set "APPDATA=%HOME%\AppData\Roaming"
 set "OneDrive="
 set "DARNER_HOME=%T_DARNER_HOME%"
 cmd /d /c call "%RUNDIR%\install.bat" %1 %2 %3 /nopause > "%OUTF%" 2>&1
@@ -1438,6 +1618,7 @@ shift
 setlocal
 set "LOCALAPPDATA=%LOCAL%"
 set "USERPROFILE=%HOME%"
+set "APPDATA=%HOME%\AppData\Roaming"
 set "OneDrive="
 set "TEMP=%ROOT%\tmp"
 set "TMP=%ROOT%\tmp"
@@ -1458,6 +1639,7 @@ rem arguments (plain words: /y, victory...).
 setlocal
 set "LOCALAPPDATA=%LOCAL%"
 set "USERPROFILE=%HOME%"
+set "APPDATA=%HOME%\AppData\Roaming"
 set "OneDrive="
 set "DARNER_HOME=%T_DARNER_HOME%"
 set "RQ_REST=%*"
@@ -1475,6 +1657,7 @@ shift
 setlocal
 set "LOCALAPPDATA=%LOCAL%"
 set "USERPROFILE=%HOME%"
+set "APPDATA=%HOME%\AppData\Roaming"
 set "OneDrive="
 rem Never the tester's own darner home: only the one a test asks for.
 set "DARNER_HOME=%T_DARNER_HOME%"

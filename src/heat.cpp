@@ -39,6 +39,12 @@
 //   - the regions the last records were in are searched first, so the next heat's records turn up at once.
 //   - a request while a search runs joins it (one more search after it) instead of "still looking".
 // Clear Wanted Level (player.cpp) asks for the heat with clearAsync and goes on: it doesn't wait for the search either.
+//
+// ViceHook 0.29.0 has the heat as game fields (police.heat_tier, police.known_look.appearance / .clothing / .vehicle:
+// its heatfields.cpp walks the game's own table, no memory scan). When they're there they are used instead of the
+// search, and the search below stays as the fallback for an older ViceHook, another game build, or a field call that
+// fails (fieldPass). The fields need the script thread (they call the game's lookups): every caller here is on the UI
+// fiber, which is a script fiber. heat_tier takes 0 only (the game's own clear), a look takes 0 (hidden, kept) or 1.
 #include "kerosene.h"
 #include "heat_scan.h"
 
@@ -86,6 +92,7 @@ struct Out {
     heatscan::Stats mem;
     double secs = 0;
     int records = 0;
+    bool viaFields = false;             // answered by fieldPass, not a search
 };
 std::mutex g_mx;
 Out g_out;
@@ -183,6 +190,9 @@ int g_cleared = 0, g_top = 0;           // what the clearing did so far: records
 int g_retries = 0;                      // searches left when none is found (Clear Wanted as the stars go)
 double g_retryAt = 0;                   // when the next of them starts (0: none waiting)
 bool g_iconsReq = false;                // the switches, applied when the search ends
+bool g_fieldHeat = false;               // the last fieldPass found a heat (its records are ViceHook's: g_recs stays empty)
+int g_fieldLeft = 0;                    // the tier the fields read when a clear went on to the search (0: it didn't)
+bool g_heatUnseen = false;              // a field heat whose end no read has seen yet: a field call failed since (tick asks again)
 std::vector<std::function<void(int, int, bool)>> g_waiting;  // clearAsync's callers
 
 bool busy() { return g_searching || g_retryAt > 0 || g_clearing; }
@@ -225,7 +235,7 @@ void applyIcons() {
 
 const char* onOff(bool on) { return on ? "on" : "off"; }
 void notifyIcons() {
-    const int n = int(g_recs.size());
+    const int n = g_recs.empty() ? 1 : int(g_recs.size());  // the fields give no count of records: one heat
     util::notify(n == 1 ? "Clothing icon %s, appearance icon %s, vehicle icon %s (%d police record)"
                         : "Clothing icon %s, appearance icon %s, vehicle icon %s (%d police records)",
                  i18n::tr(onOff(g_outfitIcon)).c_str(), i18n::tr(onOff(g_faceIcon)).c_str(), i18n::tr(onOff(g_carIcon)).c_str(), n);
@@ -265,8 +275,107 @@ void take(uintptr_t r) {
     if (g_clearing) clear(r);  // kept or not
 }
 
+// ---- ViceHook 0.29.0's game fields: the heat without a memory search ------------------------------------------------
+constexpr const char* kTierField = "police.heat_tier";
+constexpr const char* kLookField[3] = {"police.known_look.appearance", "police.known_look.clothing", "police.known_look.vehicle"};
+
+// Looked up with GetProcAddress, as the other calls newer than this SDK's oldest ViceHook are (input.cpp, hud.cpp):
+// a ViceHook without them leaves the pointers null and every request goes to the memory search.
+struct FieldFns {
+    int (*info)(const char*, char*, int) = nullptr;
+    BOOL (*get)(Entity, const char*, double*) = nullptr;
+    BOOL (*set)(Entity, const char*, double) = nullptr;
+};
+const FieldFns& fieldFns() {
+    static const FieldFns f = [] {
+        FieldFns r;
+        if (HMODULE vh = GetModuleHandleW(L"ViceHook.dll")) {
+            r.info = reinterpret_cast<decltype(r.info)>(reinterpret_cast<void*>(GetProcAddress(vh, "gameFieldInfo")));
+            r.get = reinterpret_cast<decltype(r.get)>(reinterpret_cast<void*>(GetProcAddress(vh, "gameFieldGet")));
+            r.set = reinterpret_cast<decltype(r.set)>(reinterpret_cast<void*>(GetProcAddress(vh, "gameFieldSet")));
+        }
+        if (!r.info || !r.get || !r.set) r = FieldFns{};
+        return r;
+    }();
+    return f;
+}
+bool fieldGet(const char* name, double* v) { return fieldFns().get && fieldFns().get(Entity{}, name, v); }
+bool fieldSet(const char* name, double v) { return fieldFns().set && fieldFns().set(Entity{}, name, v); }
+
+// "" when the fields can be used; else why not (gameFieldInfo: -1 an older ViceHook, 0 this game build's code differs).
+std::string fieldsWhy() {
+    if (!fieldFns().info) return "this ViceHook has no game fields";
+    char what[200] = "";
+    return fieldFns().info(kTierField, what, sizeof what) == 1 ? std::string() : std::string(what[0] ? what : "gameFieldInfo gave nothing");
+}
+
+// The switches to the game: a look off is hidden (ViceHook keeps it), on is given back. False when a call fails: the
+// writes before it stand, so the switches are then read back from the game and show what it has.
+bool applyLooks() {
+    bool* const sw[3] = {&g_faceIcon, &g_outfitIcon, &g_carIcon};
+    for (int i = 0; i < 3; ++i)
+        if (!fieldSet(kLookField[i], *sw[i] ? 1.0 : 0.0)) {
+            util::log("heat: game field %s = %d failed", kLookField[i], *sw[i] ? 1 : 0);
+            for (int j = 0; j < 3; ++j) {
+                double v = 0;
+                if (fieldGet(kLookField[j], &v)) *sw[j] = v != 0;
+            }
+            return false;
+        }
+    return true;
+}
+
+// One request through the fields, standing in for one search: the clear (tier 0, the game's own) when one is asked for,
+// the heat noted for the switches; the answer is queued like a search's, so pump and finish go on as before. False:
+// the fields can't be used or a call failed, and this request goes to the memory search (the log line says which path).
+bool fieldPass() {
+    const bool had = g_fieldHeat || g_heatUnseen;  // a field heat seen before: if it has ended since, the switches go back as tick does it
+    g_fieldHeat = false;
+    g_fieldLeft = 0;
+    g_heatUnseen = had;  // kept through every "return false" below (the search can't see this heat end); dropped when the pass answers
+    const std::string why = fieldsWhy();
+    if (!why.empty()) {
+        util::log("heat: path = memory search (ViceHook game fields not usable: %s)", why.c_str());
+        return false;
+    }
+    double tier = 0;
+    if (!fieldGet(kTierField, &tier)) {
+        util::log("heat: path = memory search (gameFieldGet %s failed)", kTierField);
+        return false;
+    }
+    if (had && tier == 0) g_outfitIcon = g_faceIcon = g_carIcon = true;  // ended before tick's once-a-second check saw it
+    bool cleared = false;
+    if (g_clearing && tier > 0) {
+        if (!fieldSet(kTierField, 0.0)) {
+            util::log("heat: path = memory search (gameFieldSet %s = 0 failed)", kTierField);
+            g_fieldLeft = int(tier);
+            return false;
+        }
+        double left = 0;  // the set clears the player's record only: read back, so a clear that changed nothing isn't reported as one
+        if (!fieldGet(kTierField, &left) || left > 0) {
+            util::log("heat: path = memory search (game fields: tier %d after the game's own clear, was %d)", int(left), int(tier));
+            g_fieldLeft = int(left > 0 ? left : tier);
+            return false;
+        }
+        cleared = true;
+        ++g_cleared;
+        g_top = std::max(g_top, int(tier));
+        g_outfitIcon = g_faceIcon = g_carIcon = true;  // the heat is over: the icons are the game's again, as forgetGone does
+    }
+    g_fieldHeat = tier > 0 && !cleared;
+    util::log("heat: path = ViceHook game fields: heat tier %d%s", int(tier), cleared ? " -> 0 (cleared by the game's own clear)" : g_clearing ? " (no heat to clear)" : "");
+    std::lock_guard<std::mutex> lk(g_mx);
+    g_out = Out{};
+    g_out.gen = ++g_gen;
+    g_out.done = g_out.viaFields = true;
+    g_heatUnseen = false;
+    g_searching = true;  // pump answers it next frame
+    return true;
+}
+
 void startSearch() {
     if (g_stop) return;
+    if (fieldPass()) return;
     static const bool s_unloadHandler = util::onPluginUnload(&unloadNow);
     (void)s_unloadHandler;
     auto* o = new Order;
@@ -289,6 +398,9 @@ void finish() {
     if (g_clearing) {
         forgetGone();
         util::log("heat: %d record(s) cleared (highest heat level %d)", g_cleared, g_top);
+        double tier = 0;  // the game may take a moment to end the heat after the search's writes, so this is said in the log only
+        if (g_cleared > 0 && !g_fieldHeat && fieldsWhy().empty() && fieldGet(kTierField, &tier) && tier > 0)
+            util::log("heat: the search cleared its records and police.heat_tier still reads %d", int(tier));
         auto waiting = std::move(g_waiting);
         g_waiting.clear();
         const int cleared = g_cleared, top = g_top;
@@ -300,12 +412,15 @@ void finish() {
     if (g_iconsReq) {
         g_iconsReq = false;
         forgetGone(false);
-        if (g_recs.empty()) {
+        const bool fields = g_fieldHeat || g_heatUnseen;  // a field heat, seen by this pass or by an earlier one: ViceHook has its hidden looks
+        if (g_recs.empty() && !fields) {
             g_outfitIcon = g_faceIcon = g_carIcon = true;
             util::notify("No heat: the icons only show while the police are searching");
         } else {
-            applyIcons();
-            notifyIcons();
+            const bool refused = fields && !applyLooks();  // the switches are the game's own after a refusal
+            if (!g_recs.empty()) applyIcons();
+            if (refused) util::notify("Heat: the game refused an icon change (see ViceHook.log)");
+            else notifyIcons();
         }
     }
 }
@@ -331,9 +446,10 @@ void pump(double now) {
     for (uintptr_t r : got) take(r);
     if (!done) return;
     g_searching = false;
-    util::log("heat: searched %llu MB in memory in %.2f s (%llu MB not in memory left out): %d candidate(s), %d police record(s)",
-              (unsigned long long)(end.mem.searched >> 20), end.secs, (unsigned long long)(end.mem.left >> 20), end.mem.candidates,
-              end.records);
+    if (!end.viaFields)
+        util::log("heat: path = memory search: searched %llu MB in memory in %.2f s (%llu MB not in memory left out): %d candidate(s), %d police record(s)",
+                  (unsigned long long)(end.mem.searched >> 20), end.secs, (unsigned long long)(end.mem.left >> 20), end.mem.candidates,
+                  end.records);
     if (g_stop) return;
     if (g_again) {  // a request came during it: its records may be where this one had already been
         g_again = false;
@@ -355,7 +471,8 @@ void icons() {
     if (!supported()) { g_outfitIcon = g_faceIcon = g_carIcon = true; return; }
     if (busy()) { g_iconsReq = true; return; }  // applied when the search ends, as the switches are then
     forgetGone(false);
-    if (!g_recs.empty()) {
+    // Not while a field heat is on: ViceHook may have a look it hid, which the records here can't give back.
+    if (!g_recs.empty() && !g_fieldHeat && !g_heatUnseen) {
         applyIcons();
         notifyIcons();
         return;
@@ -391,6 +508,8 @@ void clearHeat() {
     if (!supported()) return;
     clearAsync([](int cleared, int top, bool final) {
         if (!final) return;
+        double tier = 0;  // the game's own clear didn't end it and the search took over: say what the game reads now, not "cleared"
+        if (g_fieldLeft > 0 && fieldGet(kTierField, &tier) && tier > 0) return util::notify("Heat: the game still reports heat level %d after the clear (see ViceHook.log)", int(tier));
         if (cleared > 0) util::notify(cleared == 1 ? "Heat cleared (%d police record, heat level %d)" : "Heat cleared (%d police records, heat level %d)", cleared, top);
         else util::notify("No heat to clear");
     }, 0);
@@ -403,6 +522,8 @@ void clearIdentification() {
 
 std::string levelText() {
     if (busy()) return "...";
+    double tier = 0;
+    if (fieldsWhy().empty() && fieldGet(kTierField, &tier)) return tier > 0 ? util::fmt("%d", int(tier)) : std::string("-");
     int h = 0;
     for (const Rec& r : g_recs) h = std::max(h, level(r.at));
     return h ? util::fmt("%d", h) : std::string("-");
@@ -415,6 +536,15 @@ void iconsChanged() { icons(); }
 
 void tick(double now) {  // UI fiber: the search's answers every frame; once a second, drops the records the game has ended
     pump(now);
+    if ((g_fieldHeat || g_heatUnseen) && now >= g_nextCheck && !busy()) {  // the fields' heat ended by itself: the icons are the game's again (forgetGone's job below)
+        double tier = 0;
+        if (fieldGet(kTierField, &tier) && tier == 0) {
+            g_fieldHeat = g_heatUnseen = false;
+            g_outfitIcon = g_faceIcon = g_carIcon = true;
+            if (!g_recs.empty()) applyIcons();  // records the search kept get the switches back too
+        }
+        if (g_recs.empty()) { g_nextCheck = now + 1.0; return; }  // else the search's records get their check below
+    }
     if (now < g_nextCheck || busy() || g_recs.empty()) return;
     g_nextCheck = now + 1.0;
     forgetGone();

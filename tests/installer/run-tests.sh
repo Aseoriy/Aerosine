@@ -343,6 +343,13 @@ has "$DATA/installer-larp-folder.txt" "$R" "L1 folder remembered for next time"
 says "F4" "L1 says F4"
 says "xinput1_4=n,b" "L1 the Proton DLL override tip"
 
+reset; zip_larp "$Z"; R="$GAMES/larp"; larp_dir "$R"; prefix p1; mkdir -p "$LOCAL/victory"; rm "$Z/bin/xinput1_4.dll"
+run "$Z" -y
+rc 1 "L20 larp zip without its loader (#408): stops"
+says "a file is missing from it" "L20 says a file is missing"
+missing "$LOCAL/victory/mods/Kerosene.asi" "L20 nothing put into VIctory's folder"
+missing "$R/mods/Kerosene.asi" "L20 nothing put into larp's folder"
+
 reset; zip_larp "$Z"; R="$GAMES/larp"; larp_dir "$R"; printf 'another mod' > "$R/bin/xinput1_4.dll"
 run "$Z" -y
 rc 0 "L2 another mod's xinput1_4.dll, -y: succeeds"

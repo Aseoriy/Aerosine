@@ -96,6 +96,7 @@ Area gather(float r, size_t cap, int hops) {
     };
     for (const Ped& p : game::nearbyPeds(r, int(cap))) addOnce(a.peds, p, cap);
     for (const Vehicle& v : game::nearbyVehicles(r, int(cap))) addOnce(a.vehs, v, cap);
+    // Also when those two see far (0.15.0): some traffic has no script handle until something asks for it, and isn't in them.
     for (size_t i = 0; i < a.peds.size() && hops > 0 && a.peds.size() < cap; ++i, --hops) {
         const Ped src = a.peds[i];
         if (!game::exists(src)) continue;
@@ -332,7 +333,78 @@ template <typename T>
 std::vector<std::string> names(const T& arr) { return std::vector<std::string>(std::begin(arr), std::end(arr)); }
 }  // namespace
 
+namespace {
+// ---- Mission: Auto-Skip When You Fail, Skip Cutscenes ----
+// The game's own skip inputs, pressed for you (the inputs and their timing follow worldsmith by worldsmithh; the fade and
+// give-up checks for cutscenes follow palmline by Raxu14: see release/THIRD-PARTY.txt).
+constexpr uint32_t kInputFailSkip = 0xFBD7B3E6u;      // INPUT_GAME_MENU_OPTION: the fail screen's skip button
+constexpr uint32_t kInputSkipCutscene = 0xCDC4E4E9u;  // INPUT_SKIP_CUTSCENE
+bool g_failSkip = false, g_sceneSkip = false;
+double g_failAt = 0;       // when you went down or were arrested (0: not armed)
+bool g_failFaded = false;  // the screen has gone black since
+bool g_failSpent = false;  // this time down had its 30 s (or its fail screen went): not armed again until you're up
+double g_sceneAt = 0;      // when the cutscene playing now was first seen (0: none)
+bool g_sceneLeft = false;  // it didn't skip: left alone (logged once)
+
+// Going down or being arrested arms it for 30 s. Once the screen has faded out, the skip button is pressed in pulses
+// (0.2 s of each half second, on control groups 0 and 2 in turn) until the screen fades back in or the time is up.
+// Once for each time you go down: it arms again only after you've been up and free.
+void failSkipTick(const Ped& me, double now) {
+    if (g_failAt != 0 && now - g_failAt > 30.0) { g_failAt = 0; g_failFaded = false; g_failSpent = true; }
+    if (g_failAt == 0) {
+        if (!PED::IS_PED_DEAD_OR_DYING(me, TRUE) && !PLAYER::IS_PLAYER_BEING_ARRESTED(me, TRUE)) {
+            g_failSpent = false;
+            return;
+        }
+        if (g_failSpent) return;
+        g_failAt = now;
+        util::log("mission: down or arrested, Auto-Skip armed");
+        return;
+    }
+    const bool black = CAM::IS_SCREEN_FADED_OUT() != FALSE;
+    if (!black) {
+        if (g_failFaded) { g_failAt = 0; g_failFaded = false; g_failSpent = true; }  // the screen came back: the fail screen is gone
+        return;
+    }
+    g_failFaded = true;
+    const int ms = int((now - g_failAt) * 1000.0) % 1000;
+    if (ms % 500 < 200) PAD::SET_CONTROL_VALUE_NEXT_FRAME(ms < 500 ? 0 : 2, kInputFailSkip, 1.0f);
+}
+
+// While a cutscene plays the skip is held 2 s, let go for half a second, and so on. Never on a black screen (it may be
+// loading), and no longer than 10 s: some cutscenes can't be skipped.
+void sceneSkipTick(double now) {
+    if (!AUDIO::_0x5729033625EDA6F2()) {  // IS_CUTSCENE_PLAYING
+        if (g_sceneAt != 0) util::log("mission: the cutscene ended %.1f s after the skip was first held", now - g_sceneAt);
+        g_sceneAt = 0;
+        g_sceneLeft = false;
+        return;
+    }
+    const bool black = CAM::IS_SCREEN_FADED_OUT() != FALSE;
+    if (g_sceneAt == 0) {
+        if (black) return;
+        g_sceneAt = now;
+        util::log("mission: a cutscene is playing: holding its skip");
+    }
+    const double held = now - g_sceneAt;
+    if (held >= 10.0) {
+        if (!g_sceneLeft) util::log("mission: the cutscene didn't skip in 10 s, left alone");
+        g_sceneLeft = true;
+    } else if (!black && std::fmod(held, 2.5) < 2.0) {
+        PAD::SET_CONTROL_VALUE_NEXT_FRAME(0, kInputSkipCutscene, 1.0f);
+    }
+}
+
+void skipsOff() {
+    g_failSkip = g_sceneSkip = g_failFaded = g_failSpent = g_sceneLeft = false;
+    g_failAt = g_sceneAt = 0;
+}
+}  // namespace
+
+bool pedsFlee() { return g_flee; }  // Peds Flee From You
+
 void reset() {
+    skipsOff();
     unfreezeAll();
     stopRiot();
     g_freeze = g_riot = g_flee = g_keepClear = false;
@@ -403,7 +475,12 @@ int buildWorld(int timeM) {
         .action("Reveal Map",
                 "Clears the fog from the whole pause map. Press twice: it's saved with your game and can't be "
                 "undone.",
-                [] { revealMap(); });
+                [] { revealMap(); })
+        .action("Open Nearest Vault",
+                "Opens the nearest bank vault door within 10 m of you, through the game's own door code: it swings "
+                "open as if unlocked. Stand by the vault door first. Game build 1.0.2.1 only.",
+                [] { vault::openNearest(); })
+        .markNew("0.15.0");
     restricted::addItems(id);
     return id;
 }
@@ -463,6 +540,12 @@ int buildTime() {
 int buildMission() {
     int id = ui::create("Mission", "mission");
     ui::get(id)
+        .toggle("Auto-Skip When You Fail", &g_failSkip, "When you're wasted or busted on a mission, presses the fail "
+                "screen's skip option for you.", [] { g_failAt = 0; g_failFaded = g_failSpent = false; })
+        .markNew("0.15.0")
+        .toggle("Skip Cutscenes", &g_sceneSkip, "Holds the skip for you in the game's own cutscenes. People talking "
+                "during a mission aren't one. A cutscene that hasn't skipped after 10 s is left alone.", [] { g_sceneAt = 0; g_sceneLeft = false; })
+        .markNew("0.15.0")
         .action("Force Mission Fail (Wasted)",
                 "Fails the active mission the game's way: you get wasted (God Mode turns off first) and get the "
                 "retry / skip screen. Press twice.",
@@ -487,6 +570,8 @@ int buildMission() {
 void tick(double now) {
     Ped me = game::me();
     if (!me.valid()) return;
+    if (g_failSkip) failSkipTick(me, now);
+    if (g_sceneSkip) sceneSkipTick(now);
     // Every frame. SET_TIME_SCALE is held while slowed (as ViceMenu does) and set back to 1.0 once. While the menu is
     // open, Freeze Time In Menu takes over the game speed.
     const float scale = ui::isOpen() && g_menuSpeed > 0 ? kMenuSpeeds[g_menuSpeed] : g_speed;

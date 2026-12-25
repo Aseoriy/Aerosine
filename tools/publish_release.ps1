@@ -19,7 +19,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Title,
   [Parameter(Mandatory = $true)][string]$NotesFile,
   [Parameter(Mandatory = $true)][string]$Assets,          # paths separated by ;
-  [string]$Repo = 'ACDevkit/Kerosene'                     # on GitHub
+  [string]$Repo = 'ACDevkit/Kerosene'                    # on GitHub
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,6 +33,12 @@ if (-not (Test-Path -LiteralPath $NotesFile)) { Fail "Missing the release notes:
 $NotesFile = (Resolve-Path -LiteralPath $NotesFile).Path
 $notes = [string][IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile).ProviderPath, [Text.Encoding]::UTF8)
 if (-not $files.Count) { Fail 'No files to attach (-Assets).'; exit 1 }
+# (0.15.0) A zip with an unsigned program is never published.
+$zips = @($files | Where-Object { $_ -like '*.zip' }) -join ';'
+if ($zips) {
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'check_signed.ps1') -Zips $zips | Out-Host
+  if ($LASTEXITCODE) { Fail 'Not everything in the zips is signed (above). Nothing was published.'; exit 1 }
+}
 
 # Windows PowerShell 5.1 turns a program's error output into a stopping error when it's redirected and
 # $ErrorActionPreference is Stop, so every gh call runs through this, and is judged by its exit code.
@@ -54,7 +60,13 @@ function Publish-GitHub {
     Say "  Made the release $Tag."
   } else {
     Say "  The release $Tag is already there: adding any missing files."
-    $have = @(Run { & gh release view $Tag -R $Repo --json assets -q '.assets[].name' })
+    $on = (@(Run { & gh release view $Tag -R $Repo --json assets }) -join "`n") | ConvertFrom-Json
+    $have = @($on.assets | ForEach-Object { [string]$_.name })
+    # The same names with other contents (zips made again since): players may have the published ones, so nothing is mixed.
+    foreach ($a in @($on.assets)) {
+      $f = @($files | Where-Object { [IO.Path]::GetFileName($_) -eq $a.name })[0]
+      if ($f -and $a.digest -and $a.digest -ne ('sha256:' + (Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLower())) { Fail "  $($a.name) on the release isn't the one here. Players may have it already, so nothing was replaced. For git.kerosene.gg, download the three files from the release page and give them to tools\publish_forgejo.ps1 (-Assets)."; return $false }
+    }
     $missing = @($files | Where-Object { $have -notcontains [IO.Path]::GetFileName($_) })
     if ($missing.Count) {
       Run { & gh release upload $Tag -R $Repo @missing } | Out-Host

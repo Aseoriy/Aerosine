@@ -131,7 +131,7 @@ function validPath(p) {
 
 // Where an addon's file may go in the mods folder (Kerosene's addonPathOk, src/workshop.cpp, and the website's game.ts):
 // "" when it may, else why not.
-const ADDON_EXT = ['.asi', '.dll', '.ini', '.txt', '.json', '.png', '.bin', '.cfg', '.toml', '.lua', '.dat', '.xml', '.csv'];
+const ADDON_EXT = ['.asi', '.dll', '.ini', '.txt', '.json', '.png', '.bin', '.cfg', '.toml', '.lua', '.dat', '.xml', '.csv', '.lsix', '.bc1'];
 const SYSTEM_DLLS = new Set(['version', 'winmm', 'winhttp', 'wininet', 'dinput8', 'dinput', 'dsound', 'dxgi', 'd3d9', 'd3d10', 'd3d11', 'd3d12',
   'd3dcompiler_47', 'opengl32', 'xinput1_3', 'xinput1_4', 'xinput9_1_0', 'kernel32', 'user32', 'gdi32', 'advapi32', 'ws2_32', 'bcrypt', 'crypt32',
   'ntdll', 'shell32', 'ole32', 'comctl32', 'dbghelp', 'msvcp140', 'vcruntime140', 'vcruntime140_1', 'ucrtbase', 'amd_ags_x64', 'nvapi64',
@@ -144,6 +144,139 @@ function addonPathWhy(p) {
   if (l.startsWith('kerosene/') && (!l.startsWith('kerosene/addons/') || l.split('/').length < 4)) return 'an addon\'s files in Kerosene\'s folder go in Kerosene/addons/<its folder>/';
   if (ext === '.dll' && SYSTEM_DLLS.has(l.slice(0, -4))) return 'a DLL named like one of Windows\' or the game\'s';
   return '';
+}
+
+function validMetaId(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(id);
+}
+// Reject duplicate object keys in JSON so JS validation and Kerosene's C++ json.cpp always interpret the same fields.
+function findDuplicateJsonKey(text) {
+  let i = 0;
+  const n = text.length;
+  const ws = () => { while (i < n && /[ \t\r\n]/.test(text[i])) i++; };
+  const readStr = () => {
+    const start = i++;
+    while (i < n) {
+      if (text[i] === '\\') { i += 2; continue; }
+      if (text[i] === '"') { i++; return JSON.parse(text.slice(start, i)); }
+      i++;
+    }
+    return '';
+  };
+  const scanValue = () => {
+    ws();
+    if (i >= n) return null;
+    const c = text[i];
+    if (c === '{') {
+      i++;
+      const keys = new Set();
+      ws();
+      if (text[i] === '}') { i++; return null; }
+      while (i < n) {
+        ws();
+        if (text[i] !== '"') break;
+        const k = readStr();
+        if (keys.has(k)) return k;
+        keys.add(k);
+        ws();
+        if (text[i] === ':') i++;
+        const dup = scanValue();
+        if (dup !== null) return dup;
+        ws();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i] === '}') { i++; break; }
+        break;
+      }
+      return null;
+    }
+    if (c === '[') {
+      i++;
+      ws();
+      if (text[i] === ']') { i++; return null; }
+      while (i < n) {
+        const dup = scanValue();
+        if (dup !== null) return dup;
+        ws();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i] === ']') { i++; break; }
+        break;
+      }
+      return null;
+    }
+    if (c === '"') { readStr(); return null; }
+    while (i < n && !/[ \t\r\n,}\]]/.test(text[i])) i++;
+    return null;
+  };
+  return scanValue();
+}
+// What JSON.parse takes and Kerosene's json.cpp doesn't: half a surrogate pair, a number out of range, more than 64 levels.
+function gameCantRead(v, depth = 0) {
+  if (depth > 64) return 'nested more than 64 levels deep';
+  if (typeof v === 'string') return /\p{Surrogate}/u.test(v) ? 'half of a surrogate pair (\\uD800 to \\uDFFF) in a text' : '';
+  if (typeof v === 'number') return Number.isFinite(v) ? '' : 'a number out of range';
+  if (!v || typeof v !== 'object') return '';
+  for (const [k, x] of Object.entries(v)) {
+    const why = gameCantRead(k) || gameCantRead(x, depth + 1);
+    if (why) return why;
+  }
+  return '';
+}
+// Checks an addon.json; true when it asks for anything (a patch, a tool or a prompt).
+function checkAddonMeta(text, file, have, review) {
+  const clean = text.replace(/^\uFEFF/, '');
+  let meta;
+  try { meta = JSON.parse(clean); } catch (e) { fail(`${file} isn't valid JSON: ${e.message}`); }
+  const dup = findDuplicateJsonKey(clean);
+  if (dup !== null) fail(`${file}: duplicate JSON key "${dup}"`);
+  const unread = gameCantRead(meta);
+  if (unread) fail(`${file}: Kerosene can't read it: ${unread}`);
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) fail(`${file} must be a JSON object`);
+  if (meta.schema !== 1) fail(`${file}: schema must be 1`);
+  const baseDir = file.slice(0, file.lastIndexOf('/') + 1).toLowerCase();
+  if (meta.game_patches !== undefined) {
+    if (!Array.isArray(meta.game_patches) || meta.game_patches.length > 32) fail(`${file}: game_patches must be an array of at most 32 items`);
+    for (const p of meta.game_patches) {
+      if (!p || typeof p !== 'object') fail(`${file}: each game_patches entry must be an object`);
+      if (!validMetaId(p.id)) fail(`${file}: game_patches entry has invalid id "${p.id}"`);
+      if (p.kind !== 'ttpf_texture' && p.kind !== 'game_file') fail(`${file}: game_patches "${p.id}" kind must be "ttpf_texture" or "game_file"`);
+      if (!validPath(p.target) || p.target.includes('\\') || p.target.includes(':')) fail(`${file}: game_patches "${p.id}" has invalid target "${p.target}"`);
+      if (!validPath(p.source) || p.source.includes('\\') || p.source.includes(':')) fail(`${file}: game_patches "${p.id}" has invalid source "${p.source}"`);
+      if (p.kind === 'ttpf_texture' && (typeof p.slot !== 'string' || !p.slot.trim() || Buffer.byteLength(p.slot, 'utf8') > 128))
+        fail(`${file}: game_patches "${p.id}" (ttpf_texture) needs a non-empty slot name (at most 128 UTF-8 bytes)`);
+      if (p.description !== undefined && (typeof p.description !== 'string' || Buffer.byteLength(p.description, 'utf8') > 256))
+        fail(`${file}: game_patches "${p.id}" description must be a string of at most 256 UTF-8 bytes`);
+      const srcLower = p.source.toLowerCase();
+      if (!have.has(srcLower) && !have.has(baseDir + srcLower))
+        fail(`${file}: game_patches "${p.id}" source "${p.source}" isn't in the upload`);
+      review.push(`requests game patch (${p.kind}): ${p.target}${p.slot ? ` [${p.slot}]` : ''} from ${p.source}`);
+    }
+  }
+  if (meta.external_tools !== undefined) {
+    if (!Array.isArray(meta.external_tools) || meta.external_tools.length > 8) fail(`${file}: external_tools must be an array of at most 8 items`);
+    for (const t of meta.external_tools) {
+      if (!t || typeof t !== 'object' || !validMetaId(t.id)) fail(`${file}: each external_tools entry needs a valid id`);
+      if (t.reason !== undefined && (typeof t.reason !== 'string' || Buffer.byteLength(t.reason, 'utf8') > 256))
+        fail(`${file}: external_tools "${t.id}" reason must be a string of at most 256 UTF-8 bytes`);
+      review.push(`declares ${t.optional === false ? 'required' : 'optional'} external tool: ${t.id}${t.reason ? ` (${t.reason})` : ''}`);
+    }
+  }
+  if (meta.setup_prompts !== undefined) {
+    if (!Array.isArray(meta.setup_prompts) || meta.setup_prompts.length > 16) fail(`${file}: setup_prompts must be an array of at most 16 items`);
+    for (const pr of meta.setup_prompts) {
+      if (!pr || typeof pr !== 'object' || !validMetaId(pr.id)) fail(`${file}: each setup_prompts entry needs a valid id`);
+      if (!['text', 'image', 'folder', 'toggle', 'choice'].includes(pr.kind))
+        fail(`${file}: setup_prompts "${pr.id}" kind must be text, image, folder, toggle or choice`);
+      if (typeof pr.label !== 'string' || !pr.label.trim() || Buffer.byteLength(pr.label, 'utf8') > 96)
+        fail(`${file}: setup_prompts "${pr.id}" needs a label (1..96 UTF-8 bytes)`);
+      if (pr.default !== undefined && (typeof pr.default !== 'string' || Buffer.byteLength(pr.default, 'utf8') > 128))
+        fail(`${file}: setup_prompts "${pr.id}" default must be a string of at most 128 UTF-8 bytes`);
+      if (pr.target_key !== undefined && (typeof pr.target_key !== 'string' || Buffer.byteLength(pr.target_key, 'utf8') > 128))
+        fail(`${file}: setup_prompts "${pr.id}" target_key must be a string of at most 128 UTF-8 bytes`);
+      if (pr.target_file !== undefined && (!validPath(pr.target_file) || pr.target_file.includes('\\') || pr.target_file.includes(':')))
+        fail(`${file}: setup_prompts "${pr.id}" has invalid target_file "${pr.target_file}"`);
+    }
+  }
+  return ['game_patches', 'external_tools', 'setup_prompts'].some((k) => meta[k]?.length);
 }
 
 // ---- PNG: dimensions, and a full read (every chunk's CRC; the image data inflates) -------------------------------------
@@ -186,6 +319,7 @@ const THEME_PART_NAMES = [...THEME.parts, ...Object.keys(THEME.aliases)];
 const IMAGE_KEYS = ['logo_image', 'banner_image', 'background_image', 'selection_image', 'description_image', 'footer_image', 'particle_image'];
 const FILE_VALUE = /\.(png|jpe?g|gif|bmp|ttf|otf|ttc|wav|mp3)$/i;  // a value that names a file in the theme's folder
 const STYLE_ENGINE = '0.13.5';  // the first Kerosene that reads <part>_<property> keys
+const DATA_EXT_KEROSENE = '0.15.0-alpha';  // the first Kerosene that takes .lsix and .bc1 files and reads addon.json (0.15.0 would shut its alpha out)
 // A key's part and property (the longest part name that leaves a property), or null.
 function themePartKey(k) {
   let best = null;
@@ -491,7 +625,7 @@ async function cmdAdd(storeDir, folder, opt) {
   let total = 0;
   const have = new Set(files.map((f) => f.path.toLowerCase()));
   const review = [];
-  let manifest = null, api = Number(meta.api ?? 0), requires = [];
+  let manifest = null, api = Number(meta.api ?? 0), requires = [], usesNewDataExt = false, addonMeta = '', addonAsks = false;
   for (const f of files) {
     if (!validPath(f.path)) fail(`${f.path}: a path Kerosene won't accept (plain names, at most 5 folders deep)`);
     if (seen.has(f.path.toLowerCase())) fail(`${f.path} twice (Windows doesn't tell upper and lower case apart)`);
@@ -499,6 +633,7 @@ async function cmdAdd(storeDir, folder, opt) {
     f.buf = fs.readFileSync(f.src);
     total += f.buf.length;
     const ext = path.extname(f.path).toLowerCase();
+    if (type === 'addon' && (ext === '.lsix' || ext === '.bc1')) usesNewDataExt = true;
     if (type === 'theme') {
       const why = themeFileProblem(f.path, f.buf);
       if (why) fail(`${f.path}: ${why}`);
@@ -537,11 +672,25 @@ async function cmdAdd(storeDir, folder, opt) {
       review.push(...reviewNotes(pe));
     } else if (ext === '.txt' || ext === '.ini' || ext === '.json') {
       if (f.buf.includes(0)) fail(`${f.path} isn't a text file`);
-      if (ext === '.json') { try { JSON.parse(f.buf.toString('utf8')); } catch { fail(`${f.path} isn't valid JSON`); } }
+      if (ext === '.json') {
+        const text = f.buf.toString('utf8');
+        try { JSON.parse(text.replace(/^\uFEFF/, '')); } catch { fail(`${f.path} isn't valid JSON`); }
+        const lowerPath = f.path.toLowerCase();
+        if (type === 'addon' && lowerPath.startsWith('kerosene/addons/') && lowerPath.endsWith('/addon.json') && lowerPath.split('/').length === 4) {
+          if (addonMeta) fail(`${addonMeta} and ${f.path}: an addon has one addon.json at most`);
+          addonMeta = f.path;
+          if (f.buf.length > (256 << 10)) fail(`${f.path} is ${(f.buf.length / 1024).toFixed(0)} KB: addon.json is at most 256 KB`);
+          addonAsks = checkAddonMeta(text, f.path, have, review);
+        }
+      }
     }
   }
   if (total > (type === 'theme' ? LIMITS.themeBytes : LIMITS.addonBytes)) fail(`the upload is ${(total / 1048576).toFixed(1)} MB: a ${type} is at most ${(type === 'theme' ? LIMITS.themeBytes : LIMITS.addonBytes) >> 20} MB`);
   if (api > ADDON_API_MINOR) fail(`it needs addon API 1.${api}; this Kerosene has 1.${ADDON_API_MINOR}`);
+  if (usesNewDataExt) {
+    warnings.push(`uses .lsix/.bc1 files: Kerosene builds before ${DATA_EXT_KEROSENE} skip items with these extensions when reading the catalog`);
+  }
+  if ((usesNewDataExt || addonAsks) && (!meta.min_kerosene || cmpVersion(meta.min_kerosene, DATA_EXT_KEROSENE) < 0)) meta.min_kerosene = DATA_EXT_KEROSENE;
 
   let thumb = '';
   if (thumbRel) {

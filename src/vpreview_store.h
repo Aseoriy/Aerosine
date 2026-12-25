@@ -48,4 +48,17 @@ std::wstring largestStoreOf(const std::vector<std::wstring>& dirs, SizeOf sizeOf
     return best;
 }
 
+// 0.15.0 (Yannam-Builds' #381): the game's root folder, with a closing backslash, from its store's path; "" when the path
+// isn't <root>\data\ttdb\ui\ttdb_ui.ttpf.
+inline std::wstring gameDirFromStore(const std::wstring& store) {
+    const std::wstring suffix = L"\\data\\ttdb\\ui\\ttdb_ui.ttpf";
+    if (store.size() <= suffix.size()) return {};
+    const size_t root = store.size() - suffix.size();
+    for (size_t i = 0; i < suffix.size(); ++i) {
+        const wchar_t c = store[root + i];
+        if ((c >= L'A' && c <= L'Z' ? wchar_t(c + 32) : c) != suffix[i]) return {};
+    }
+    return store.substr(0, root + 1);
+}
+
 }  // namespace vpreview

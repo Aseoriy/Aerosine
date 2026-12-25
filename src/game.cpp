@@ -9,6 +9,8 @@
 //  * Every native call is guarded by ViceHook (a fault is caught and returns zeros), so probing a native
 //    whose layout is unknown cannot crash the game, but results are always validated before use.
 #include "kerosene.h"
+#include "entities.h"
+#include "undo.h"
 
 #include <memory>
 
@@ -178,7 +180,7 @@ static Ped storyPedNow(uint32_t hash) {
 }
 static bool leadsKnown() { return persRecord(kJason).valid() || persRecord(kLucia).valid(); }
 // 1 Jason, 0 Lucia, -1 neither, by the ped the game has for each and by the ped's own record.
-static int leadOf(const Ped& p) {
+int leadOf(const Ped& p) {
     if (!exists(p)) return -1;
     if (storyPedNow(kJason) == p) return 1;
     if (storyPedNow(kLucia) == p) return 0;
@@ -825,6 +827,7 @@ const char* npcRefused(const Ped& p) {
 
 static bool playAsNpcImpl(const Ped& p);
 bool playAsNpc(const Ped& p) {
+    undo::ownClothesBack();  // 0.15.0: what addons put on the lead comes off first
     failsafe::beforeChange("Play as Nearest NPC");  // 0.12.0: the lead's restore point, before their first change
     const uint64_t before = modelOf(me());
     const bool ok = playAsNpcImpl(p);
@@ -871,6 +874,7 @@ static bool playAsNpcImpl(const Ped& p) {
 static bool restoreOriginalImpl(std::string* why);
 static bool setPlayerModelImpl(uint64_t k);
 bool setPlayerModel(uint64_t k) {
+    undo::ownClothesBack();  // 0.15.0: what addons put on the lead comes off first
     failsafe::beforeChange("a model change");  // 0.12.0: the lead's restore point, before their first change
     const uint64_t before = modelOf(me());
     const bool ok = setPlayerModelImpl(k);
@@ -1286,6 +1290,7 @@ static void remember(const Entity& e) {
     if (g_ours.size() >= 256)
         g_ours.erase(std::remove_if(g_ours.begin(), g_ours.end(), [](const Entity& o) { return !exists(o); }), g_ours.end());
     if (g_ours.size() < 512) g_ours.push_back(e);
+    entities::mark(e, "kerosene");  // for other mods. An addon's gets the addon's id (addons.cpp)
 }
 bool spawnedByKerosene(const Entity& e) {
     for (const Entity& o : g_ours)
@@ -1499,71 +1504,72 @@ bool scanManaged(Fill fill, Accept accept) {
 }
 }  // namespace
 
-std::vector<Ped> nearbyPeds(float radius, int max) {
-    std::vector<Ped> out;
-    Ped self = me();
-    if (!self.valid()) return out;
-    Vector3 c = coords(self);
-    auto accept = [&](const Entity& e) {
-        if ((int)out.size() >= max || e == self) return false;
-        for (const Ped& o : out)
-            if (o == e) return false;
-        if (!ENTITY::DOES_ENTITY_EXIST(e) || !ENTITY::IS_ENTITY_A_PED(e) || PED::IS_PED_A_PLAYER(e)) return false;
-        if (dist(coords(e), c) > radius) return false;
-        out.push_back(e);
-        return true;
+// (0.15.0, #162) Everyone the game has loaded (entities.cpp), nearest first. The game's own short list is still read: it has who
+// came since the last look at the whole one, and it's all there is on a ViceHook that can't give the whole one.
+// In the whole list are also those nobody can see: the ones the game has ready for a mission, and your own character while you
+// are somebody else. They're left alone, unless the short list has them too.
+namespace {
+template <typename Scan, typename Ring, typename Fits>
+std::vector<Entity> nearby(int kind, float radius, int max, const Scan& scan, const Ring& ring, const Fits& fits) {
+    const Vector3 c = coords(me());
+    std::vector<std::pair<float, Entity>> found;
+    const auto accept = [&](const Entity& e, bool hiddenToo) {
+        for (const auto& o : found)
+            if (o.second == e) return;
+        if (!ENTITY::DOES_ENTITY_EXIST(e)) return;
+        const float d = dist(coords(e), c);
+        if (d <= radius && fits(e) && (hiddenToo || ENTITY::IS_ENTITY_VISIBLE(e))) found.push_back({d, e});
     };
-    bool managed = nativeOk(id::GET_PED_NEARBY_PEDS) &&
-                   scanManaged([&](Any buf) { PED::GET_PED_NEARBY_PEDS(self, buf, -1); }, accept);
-    // Ring sampling only when the game's list can't be read at all. An empty list is an answer, not a failure:
-    // the GET_CLOSEST_* natives fault while the world is still loading (GET_CLOSEST_VEHICLE, 2026-12-05).
-    if (!managed) {
-        // Ring sampling: the closest ped to 9 points around the player.
+    const bool listed = scan([&](const Entity& e) { accept(e, true); });
+    if (const std::vector<entities::Seen>* all = entities::all(kind)) {
+        const float reach = radius + entities::moved(kind);
+        for (const entities::Seen& s : *all)
+            if (dist(s.at, c) <= reach) accept(s.e, false);
+    } else if (!listed) {
+        // Ring sampling only when neither list can be read. An empty one is an answer, not a failure: the GET_CLOSEST_* natives
+        // fault while the world is still loading (GET_CLOSEST_VEHICLE, 2026-12-05).
         const float r = radius * 0.6f;
-        for (int i = -1; i < 8 && (int)out.size() < max; ++i) {
+        for (int i = -1; i < 8 && int(found.size()) < max; ++i) {
             Vector3 p = c;
             if (i >= 0) { p.x += r * std::cos(i * 0.785398f); p.y += r * std::sin(i * 0.785398f); }
-            Entity found;
-            if (PED::GET_CLOSEST_PED(p, radius * 0.5f, TRUE, TRUE, reinterpret_cast<Any>(&found), FALSE, FALSE, FALSE, FALSE))
-                accept(found);
+            const Entity e = ring(p);
+            if (e.valid()) accept(e, true);
         }
     }
-    // Nearest first, each ped's distance read once (0.12.1: the sort read two positions per comparison).
-    std::vector<std::pair<float, Ped>> byDist;
-    byDist.reserve(out.size());
-    for (const Ped& p : out) byDist.push_back({dist(coords(p), c), p});
-    std::stable_sort(byDist.begin(), byDist.end(), [](const std::pair<float, Ped>& a, const std::pair<float, Ped>& b) { return a.first < b.first; });
-    for (size_t i = 0; i < out.size(); ++i) out[i] = byDist[i].second;
+    std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    if (found.size() > size_t(std::max(0, max))) found.resize(size_t(std::max(0, max)));
+    std::vector<Entity> out;
+    out.reserve(found.size());
+    for (const auto& f : found) out.push_back(f.second);
     return out;
+}
+}  // namespace
+
+std::vector<Ped> nearbyPeds(float radius, int max) {
+    const Ped self = me();
+    if (!self.valid()) return {};
+    const Ped base = basePed();
+    const std::vector<Entity> found = nearby(
+        VH_WORLD_PEDS, radius, max,
+        [&](const auto& take) { return nativeOk(id::GET_PED_NEARBY_PEDS) && scanManaged([&](Any buf) { PED::GET_PED_NEARBY_PEDS(self, buf, -1); }, take); },
+        [&](Vector3 p) {
+            Entity e;
+            return PED::GET_CLOSEST_PED(p, radius * 0.5f, TRUE, TRUE, reinterpret_cast<Any>(&e), FALSE, FALSE, FALSE, FALSE) ? e : Entity{};
+        },
+        [&](const Entity& e) { return e != self && e != base && ENTITY::IS_ENTITY_A_PED(e) && !PED::IS_PED_A_PLAYER(e); });
+    return {found.begin(), found.end()};
 }
 
 std::vector<Vehicle> nearbyVehicles(float radius, int max) {
-    std::vector<Vehicle> out;
-    Ped self = me();
-    if (!self.valid()) return out;
-    Vector3 c = coords(self);
-    Vehicle mine = vehicle();
-    auto accept = [&](const Entity& e) {
-        if ((int)out.size() >= max || e == mine) return false;
-        for (const Vehicle& o : out)
-            if (o == e) return false;
-        if (!ENTITY::DOES_ENTITY_EXIST(e) || !ENTITY::IS_ENTITY_A_VEHICLE(e)) return false;
-        if (dist(coords(e), c) > radius) return false;
-        out.push_back(e);
-        return true;
-    };
-    bool managed = nativeOk(id::GET_PED_NEARBY_VEHICLES) &&
-                   scanManaged([&](Any buf) { PED::GET_PED_NEARBY_VEHICLES(self, buf); }, accept);
-    if (!managed) {  // see nearbyPeds: GET_CLOSEST_VEHICLE faulted (0xC0000005) on load, 2026-12-05
-        const float r = radius * 0.6f;
-        for (int i = -1; i < 8 && (int)out.size() < max; ++i) {
-            Vector3 p = c;
-            if (i >= 0) { p.x += r * std::cos(i * 0.785398f); p.y += r * std::sin(i * 0.785398f); }
-            // 70: the flags ViceMenu passes (tested in game, 2026-11-30).
-            accept(VEHICLE::GET_CLOSEST_VEHICLE(p, radius * 0.5f, 0, 70));
-        }
-    }
-    return out;
+    const Ped self = me();
+    if (!self.valid()) return {};
+    const Vehicle mine = vehicle();
+    const std::vector<Entity> found = nearby(
+        VH_WORLD_VEHICLES, radius, max,
+        [&](const auto& take) { return nativeOk(id::GET_PED_NEARBY_VEHICLES) && scanManaged([&](Any buf) { PED::GET_PED_NEARBY_VEHICLES(self, buf); }, take); },
+        [&](Vector3 p) { return Entity(VEHICLE::GET_CLOSEST_VEHICLE(p, radius * 0.5f, 0, 70)); },  // 70: the flags ViceMenu passes (tested in game, 2026-11-30)
+        [&](const Entity& e) { return e != mine && ENTITY::IS_ENTITY_A_VEHICLE(e); });
+    return {found.begin(), found.end()};
 }
 
 // The game's nearby list of any ped (what its AI knows is around it): the same managed array nearbyPeds reads for

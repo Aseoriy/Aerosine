@@ -15,7 +15,10 @@ namespace vshop_stock {
 // Off: what's on now and wasn't before, in a slot Kerosene changed or in no slot the game names (a part added there by
 // the game's add, which no slot read shows). On: what was on before and isn't now, in such a slot too. A slot Kerosene
 // never changed (a paint from another page, a part the game put on itself) stays as it is. Each part once.
-struct Plan { std::vector<uint32_t> off, on; };
+// 0.15.0 (#363, #395): but a part the car had before that's gone from such a slot, with nothing in its place, goes back
+// on (dropped, in on too): the game can take one off by itself when another part changes, and nothing put it back or
+// said so.
+struct Plan { std::vector<uint32_t> off, on, dropped; };
 template <class SlotOf>
 Plan plan(const std::vector<uint32_t>& now, const std::vector<uint32_t>& saved, SlotOf slotOf, const std::set<uint32_t>& touched) {
     Plan p;
@@ -28,8 +31,14 @@ Plan plan(const std::vector<uint32_t>& now, const std::vector<uint32_t>& saved, 
     for (uint32_t id : now)
         if (id && !wasOn.count(id) && ours(id) && seen.insert(id).second) p.off.push_back(id);
     seen.clear();
-    for (uint32_t id : saved)
-        if (id && !isNow.count(id) && ours(id) && seen.insert(id).second) p.on.push_back(id);
+    std::set<uint32_t> filled;  // the slots with a part in them now
+    for (uint32_t id : now)
+        if (id) filled.insert(slotOf(id));
+    for (uint32_t id : saved) {
+        if (!id || isNow.count(id) || (!ours(id) && filled.count(slotOf(id))) || !seen.insert(id).second) continue;
+        p.on.push_back(id);
+        if (!ours(id)) p.dropped.push_back(id);
+    }
     return p;
 }
 

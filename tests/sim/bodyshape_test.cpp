@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 void bodyshapeTest(int& pass, int& fail, void (*frames)(int)) {
 #define CHECK(cond, ...) do { if (cond) { ++pass; printf("  PASS  "); } else { ++fail; printf("  FAIL  "); } printf(__VA_ARGS__); printf("\n"); } while (0)
@@ -106,6 +107,64 @@ void bodyshapeTest(int& pass, int& fail, void (*frames)(int)) {
     { int moved = 0; ui::push(chest); for (auto& it : ui::get(chest).items) if (it.f && *it.f != 0.f) ++moved; ui::pop();
       CHECK(moved >= 3, "Random Body moves the sliders (%d on the chest page)", moved); }
     ui::get(root).items[row(root, "Reset Everything")].fn();
+
+    // Body Presets: each one marks itself and only itself, stays inside the sliders' limits, and leaves face, fit and
+    // bounce alone; a slider moved by hand clears the mark; the other character keeps their own body.
+    const int presets = ui::get(root).items[row(root, "Body Presets")].target;
+    ui::push(face); ui::push(eyes);
+    *ui::get(eyes).items[row(eyes, "Eye Size")].f = 40.f;
+    ui::pop(); ui::pop();
+    ui::push(fit); *ui::get(fit).items[row(fit, "Clothes at the Chest")].f = 2.f; ui::pop();
+    ui::push(bounce); *ui::get(bounce).items[row(bounce, "Breast Bounce")].f = 30.f; ui::pop();
+    std::vector<std::string> names;
+    ui::push(presets);
+    for (auto& it : ui::get(presets).items) if (it.fn) names.push_back(it.label);
+    ui::pop();
+    CHECK(names.size() == 12, "Body Presets lists twelve body types (%d)", int(names.size()));
+    auto activeNow = [&] {
+        std::string out;
+        ui::push(presets);
+        for (auto& it : ui::get(presets).items) if (it.value && it.value() == "Active") out += (out.empty() ? "" : "|") + it.label;
+        ui::pop();
+        return out;
+    };
+    const int pages[] = {chest, ui::get(root).items[row(root, "Belly & Waist")].target, ui::get(root).items[row(root, "Hips & Butt")].target,
+                         ui::get(root).items[row(root, "Legs")].target, ui::get(root).items[row(root, "Arms & Shoulders")].target,
+                         ui::get(root).items[row(root, "Back & Neck")].target};
+    CHECK(activeNow().empty(), "the character's own body: no preset is marked");
+    bool marked = true, limits = true;
+    for (const std::string& n : names) {
+        ui::push(presets); ui::get(presets).items[row(presets, n.c_str())].fn(); ui::pop();
+        marked = marked && activeNow() == n;
+        for (int p : pages) {
+            ui::push(p);
+            for (auto& it : ui::get(p).items) if (it.f) limits = limits && *it.f >= it.fmin && *it.f <= it.fmax;
+            ui::pop();
+        }
+        ui::refresh();
+        auto& size = ui::get(root).items[row(root, "Body Size")];
+        limits = limits && *size.f >= size.fmin && *size.f <= size.fmax;
+    }
+    CHECK(marked, "each preset marks itself Active, and nothing else");
+    CHECK(limits, "every preset stays inside the sliders' own limits");
+    ui::push(face); ui::push(eyes);
+    const float eye = *ui::get(eyes).items[row(eyes, "Eye Size")].f;
+    ui::pop(); ui::pop();
+    ui::push(fit); const float fitNow = *ui::get(fit).items[row(fit, "Clothes at the Chest")].f; ui::pop();
+    ui::push(bounce); const float bounceNow = *ui::get(bounce).items[row(bounce, "Breast Bounce")].f; ui::pop();
+    CHECK(eye == 40.f && fitNow == 2.f && bounceNow == 30.f, "presets leave face, clothes fit and bounce alone");
+    bodyshape::simSet(true, 0);
+    ui::refresh();
+    CHECK(activeNow().empty(), "switching to Jason: his page marks nothing");
+    ui::push(presets); ui::get(presets).items[row(presets, "Slim")].fn(); ui::pop();
+    CHECK(activeNow() == "Slim", "Slim on Jason is marked for him");
+    bodyshape::simSet(true, 1);
+    ui::refresh();
+    CHECK(activeNow() == "Strongman", "and Lucia still has hers (%s)", activeNow().c_str());
+    ui::push(chest); { auto& cf = ui::get(chest).items[row(chest, "Chest Fat")]; *cf.f += 5.f; cf.fn(); } ui::pop();
+    CHECK(activeNow().empty(), "moving a slider by hand clears the mark");
+    bodyshape::resetAll();
+    ui::refresh();
     frames(150);
     bodyshape::simSet(false, 1);
     ui::pop(); ui::pop();

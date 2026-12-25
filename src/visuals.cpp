@@ -28,6 +28,7 @@
 #include "core.h"
 #include "engine.h"
 
+namespace shots { void rows(ui::Menu& m); }  // shots.cpp: Take Screenshot
 #include <algorithm>
 #include <map>
 
@@ -320,6 +321,9 @@ void prune(std::vector<Handle>& v, Vec3 at, float r) {
 }
 
 void discover(const Handle& me, Vec3 at, float pedR, float vehR) {
+    // (0.15.0) First everyone ViceHook can list. The search below goes on: some traffic isn't in that list.
+    if (pedR > 0) for (const Handle& p : engine::world::nearbyPeds(pedR, int(kKnownCap))) addUnique(g_knownPeds, p);
+    if (vehR > 0) for (const Handle& v : engine::world::nearbyVehicles(vehR, int(kKnownCap))) addUnique(g_knownVehs, v);
     if (pedR > 0) for (const Handle& p : engine::world::pedsNear(me, 128)) addUnique(g_knownPeds, p);
     if (vehR > 0) for (const Handle& v : engine::world::vehiclesNear(me, 128)) addUnique(g_knownVehs, v);
     const size_t n = g_knownPeds.size();
@@ -1365,6 +1369,8 @@ int buildMenu() {
         .info("Clean Recording Mode", "Hides everything Aerosine draws (menu closed). Switch it with its hotkey or in Creator & Freecam.",
               [] { return i18n::tr(ui::settings.cleanMode ? "On" : "Off") + "  (" + ui::keyName(ui::hotkey(ui::Hotkey::CleanMode)) + ")"; });
 
+    shots::rows(ui::get(recM));  // 0.15.0 (#305)
+
     const int id = ui::create("Visuals");
     ui::get(id)
         .link("Ped ESP", pedM, "Boxes, type, name, distance, health and tracers over the peds you choose.")
@@ -1374,7 +1380,7 @@ int buildMenu() {
         .link("Radar", radarM, "Peds and vehicles on the game's own minimap as blips, and Aerosine's overlay radar.")
         .link("Info Panel", infoM, "Coordinates, heading, speed, game time, FPS.")
         .link("Colours & Style", styleM, "Colours by type, text size, thickness, opacity.")
-        .link("Recording & Capture", recM, "Hide From Capture, and visuals in Clean Recording Mode.")
+        .link("Recording & Capture", recM, "Take Screenshot, Hide From Capture, and visuals in Clean Recording Mode.")
         .action("Turn All Visuals Off", "Switches every visual off (your settings stay).", [] {
             const bool cap = S.hideCapture;
             reset();

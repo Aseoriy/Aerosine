@@ -162,8 +162,8 @@ bool padTaken(int combo, const Hotkey* self, std::string* why) {
         return true;
     }
     for (const auto& o : g_keys)
-        if (!o->removed && o.get() != self && o->now.pad == combo) {
-            *why = util::fmt(i18n::tr("%s is %s's %s").c_str(), ui::padComboName(combo).c_str(), o->ownerName.c_str(), o->d.name.c_str());
+        if (!o->removed && o.get() != self && ui::padCombosClash(o->now.pad, combo)) {
+            *why = util::fmt(i18n::tr("%s is %s's %s").c_str(), ui::padComboName(o->now.pad).c_str(), o->ownerName.c_str(), o->d.name.c_str());
             return true;
         }
     return false;
@@ -398,7 +398,7 @@ std::string valueText(uint32_t h) {
     const Hotkey* k = get(h);
     if (!k) return "-";
     if (g_waiting == h && ui::capturingKey())
-        return i18n::tr(ui::captureLonePad() ? "Hold one, press another" : "Key or 2 pad buttons...");
+        return i18n::tr(ui::captureLonePad() ? "Hold one, press another" : "Key or 1-2 pad buttons...");
     std::string out = k->now.key ? keyText(k->now.key, k->now.mods) : std::string();
     if (k->now.pad) out += (out.empty() ? "" : " / ") + padText(k->now.pad, true);
     if (out.empty()) out = "-";
@@ -478,8 +478,8 @@ bool keyUsed(int vk, int mods, std::string* who) {
 bool padUsed(int combo, std::string* who) {
     if (combo <= 0) return false;
     for (const auto& k : g_keys)
-        if (!k->removed && k->now.pad == combo) {
-            if (who) *who = util::fmt(i18n::tr("%s is %s's %s").c_str(), ui::padComboName(combo).c_str(), k->ownerName.c_str(), k->d.name.c_str());
+        if (!k->removed && ui::padCombosClash(k->now.pad, combo)) {  // the same, or one button of the other alone
+            if (who) *who = util::fmt(i18n::tr("%s is %s's %s").c_str(), ui::padComboName(k->now.pad).c_str(), k->ownerName.c_str(), k->d.name.c_str());
             return true;
         }
     return false;
@@ -568,9 +568,9 @@ std::string inputName(int key, int mods, int pad) {
 }
 
 // ---- each frame ----------------------------------------------------------------------------------------------------------
+void beginFrame() { ++g_frame; }
 void tick(double now) {
     g_now = now;
-    ++g_frame;
     g_quiet = ui::textInputActive() || ui::capturingKey();
     for (int k = 0; k < 256; ++k) {
         g_prev[k] = g_cur[k];
@@ -629,6 +629,7 @@ void tick(double now) {
             // Kerosene's own hotkey on the same key or combo (its automatic keys can move after "Reset Hotkeys"): its,
             // not both
             if (byKey && settingsm::hotkeyUses(vk, nullptr)) byKey = false;
+            if (byKey && noclip::ownsKey(vk)) byKey = false;  // the noclip speed keys, while flying
             bool byPad = !byKey && pads && ui::padComboPressed(k.now.pad);
             if (byPad && settingsm::hotkeyUsesPad(k.now.pad, nullptr)) byPad = false;
             if (byKey || byPad) {
@@ -638,7 +639,8 @@ void tick(double now) {
                 events.push_back({k.h, uint32_t(KEROSENE_HOTKEY_DOWN)});
             }
         } else {
-            const bool still = k.byPad ? ui::padComboHeld(k.now.pad) : (k.now.key && g_cur[k.now.key]);
+            // (a key held as Noclip starts, on a speed key, is let go: Noclip's from then on)
+            const bool still = k.byPad ? ui::padComboHeld(k.now.pad) : (k.now.key && g_cur[k.now.key] && !noclip::ownsKey(k.now.key));
             if (!still) {
                 letGo(k, events);
             } else {

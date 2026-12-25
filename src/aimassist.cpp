@@ -128,7 +128,7 @@ void scan(double now, Handle me) {
         c.lawOrGang = m && lawOrGangCategory(m->category);
         g_candidates.push_back(c);
     };
-    const std::vector<Handle> around = eng::world::nearbyPeds(float(g_maxDist), kMaxCandidates);
+    const std::vector<Handle> around = eng::world::nearbyPeds(float(g_maxDist), 4 * kMaxCandidates);  // the dead and animals among them don't count
     for (const Handle& p : around) add(p, true);
     // Your own nearby list is short (about 16 people). When it's full, the lists of the farthest few on it reach further.
     if (around.size() >= 12)

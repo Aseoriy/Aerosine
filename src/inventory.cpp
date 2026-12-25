@@ -56,7 +56,7 @@ bool rootOf(int inv, uint64_t root[2]) {
 namespace {
 struct NodeCache {
     int inv = 0;
-    uint32_t who = 0;  // the ped's persistent story character (0xE14D40F7F7B2B95D: Jason or Lucia)
+    int who = -1;  // the lead whose node it is (game::leadOf)
     uint32_t slot = 0;
     uint64_t g[2] = {};
     bool ok = false;
@@ -64,8 +64,10 @@ struct NodeCache {
 NodeCache g_node;
 }  // namespace
 bool characterNode(const Ped& p, int inv, uint64_t out[2]) {
-    const uint32_t who = uint32_t(vh::invoke<int>(0xE14D40F7F7B2B95Dull, p));
-    if (g_node.ok && g_node.inv == inv && g_node.who == who) {
+    // 0.15.0 (#413): kept per lead. It was kept by a native that answers 0 for either lead in most of the game, so a
+    // switch from Jason to Lucia in one inventory kept Jason's node.
+    const int who = game::leadOf(p);
+    if (who >= 0 && g_node.ok && g_node.inv == inv && g_node.who == who) {
         PartRec r;
         if (recOf(inv, g_node.g, &r) && r.item() == kCharacterItem && r.slot() == g_node.slot) {
             out[0] = g_node.g[0], out[1] = g_node.g[1];
@@ -86,8 +88,8 @@ bool characterNode(const Ped& p, int inv, uint64_t out[2]) {
         PartRec k;
         if (!childOf(inv, root, i, &k) || k.item() != kCharacterItem) continue;
         if (!any || k.slot() == want) { memcpy(out, k.b, 16); any = true; }
-        if (known && k.slot() == want) {  // only a sure answer is kept
-            g_node = NodeCache{inv, who, k.slot(), {out[0], out[1]}, true};
+        if (known && k.slot() == want) {
+            if (who >= 0) g_node = NodeCache{inv, who, k.slot(), {out[0], out[1]}, true};  // only a sure answer is kept
             return true;
         }
     }

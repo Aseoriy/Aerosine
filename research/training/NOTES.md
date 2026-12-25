@@ -23,6 +23,8 @@ the VM arena (base at image + 0xABCE178, size at image + 0xABCE1B0, at most 64 M
 | +0x00 | character hash (0x072B3FF4 Jason, 0xD058819F Lucia) |
 | +0x04 | body type: 4 x strength + weight (0..15); Lucia's special strength is type 16 at any weight |
 | +0x08 | weight tier 0..3 |
+| +0x0C | pending weight step (-1, 0 or +1) |
+| +0x10 | calorie balance (float, -50 to 125) |
 | +0x14 | strength {level, points, completed workouts} |
 | +0x20 | cardio {level, points, completed workouts} |
 | +0x2C | focus {level, points} |
@@ -54,14 +56,40 @@ on the character and, for the lead you play, on the live ped. A lock that puts b
 the same way. Not yet checked in game (0.12.0): whether the ped's maximum health follows rank 30 at once or at the
 next spawn.
 
+## Never Hungry (#274)
+
+[Game Modes](https://leonidapedia.wiki/code/programs/gamemodes) checks elapsed simulation time in `1F9369` and
+`22454C`. Event 9 records the last meal. Hunger starts after 100,800 seconds (28 game hours) and affects recovery.
+Event 8 tracks sleep separately. The food handlers `2BA9A4` and `2D7EC5` also change the calorie balance. Event 2
+settles weight changes (`255C96` / `263EC7` and `0BB5BD` / `1256D7`).
+
+Player > Health & Abilities > Never Hungry uses the active lead's simulation time (owner +0x60). The event list
+at physique +0x70 must have exactly one meal with a timestamp matching the owner's cached value (+0x7C).
+After 12 game hours the option refreshes that entry, leaving headroom for time skips. The game updates the
+hunger status itself. A suspended simulation (+0x58) or an unverified record skips the entire update.
+
+Only a positive balance and a pending +1 are cleared. Deficits, pending losses, current weight, sleep and food
+effects are left alone. A gain already applied before a poll stays applied. Switching off stops further writes.
+
+## The visible body without a reload (after worldsmith by worldsmithh, core/src/body.rs)
+
+The game builds the body when it dresses the character. physique +0x70 points to a list {+0x08 array, +0x10 count}, the
+array holds {+0x08 capacity, 8-byte events {value, kind} from +0x28}. Event kind 6 is "dress again" (waking up uses it);
+the owner's +0x58 is not zero while the game holds the body (a mission), and then the event waits. Update Body Now queues
+the event and starts a switch to yourself in place (0x0D8AD85198086247; 64 bytes: from, to, model, 0, heading, indoors, 0),
+stopped at stage 7 (state 0xCED1E23992A1AA21, stop 0xF96536DD12A0B022). ViceHook.log says `body update handled` when the
+event left the list. Checked in game (2026-12-21).
+
 ## Search cost
 
-The record is searched for only while a Training Levels page is open or a lock is on: up to 64 MiB of the arena, 1 MiB
+The search runs for an open Training Levels page, a lock or Never Hungry. It covers up to 64 MiB of the arena, 1 MiB
 a step, at most every 30 ms, then two seconds between full passes when nothing was found. Once found, it's re-checked
-through the map (a few small reads) every 0.75 s. Before 0.12.0 the search also ran with every page closed and no lock.
+through the map every 0.75 s, or every 0.25 s when Never Hungry has an active character.
 
 ## Simulator
 
 `tests/sim/training_test.cpp` builds a fake arena (map, owners, records, an ambiguous second owner) and runs two
 sessions on one Kerosene folder (`KEROSENE_SIM_TRAINING=1`, then `=2`): levels, workouts, points, locks kept across a
 restart, Lucia's special body, the rewards on the character and the ped, Max Out Training, and an idle search.
+The first session also checks Never Hungry with a duplicate meal, a paused simulation, a surplus and a deficit.
+It compares the whole fixture to catch changes to unrelated fields.

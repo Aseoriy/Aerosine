@@ -56,6 +56,12 @@ int main() {
           L"H:\\G\\pack\\core\\data\\ttdb\\ui\\ttdb_ui.ttpf");
     check("climbing alone finds only the layer there",
           vpreview::largestStoreUnder(L"H:\\G\\pack\\core_restofworld", splitSize), L"H:\\G\\pack\\core_restofworld\\data\\ttdb\\ui\\ttdb_ui.ttpf");
+    // 0.15.0 (#381): the game's root folder from its store's path (get_game_dir)
+    check("the game's root folder", vpreview::gameDirFromStore(own), L"G:\\Game\\");
+    check("upper case", vpreview::gameDirFromStore(L"G:\\GAME\\DATA\\TTDB\\UI\\TTDB_UI.TTPF"), L"G:\\GAME\\");
+    check("another file is no root", vpreview::gameDirFromStore(L"C:\\Temp\\test.ttpf"), L"");
+    check("no store, no root", vpreview::gameDirFromStore(L""), L"");
+    check("a folder that only ends alike", vpreview::gameDirFromStore(L"G:\\Game\\olddata\\ttdb\\ui\\ttdb_ui.ttpf"), L"");
     if (!failures) std::printf("vpreview_store_test: all passed\n");
     return failures ? 1 : 0;
 }

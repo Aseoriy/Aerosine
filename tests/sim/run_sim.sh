@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 VICEHOOK=${VICEHOOK:-../../../vicehook}
 python3 gen_native_db.py "$VICEHOOK/data/natives-1794606036.json"
-g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include sim.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp workshop_test.cpp hud_test.cpp input_test.cpp events_test.cpp apitest_test.cpp services_test.cpp theme_test.cpp ../../src/*.cpp -o sim -ldl
+g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include sim.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp workshop_test.cpp hud_test.cpp input_test.cpp noclip_test.cpp events_test.cpp apitest_test.cpp services_test.cpp theme_test.cpp ../../src/*.cpp -o sim -ldl
 # Super Punch's hit rules (0.14.0, codeApe-7's #227): 1,440 approach angles on four vehicle lengths, damage sources,
 # stale flags, body contact, grapples, slaps and riding.
 g++ -std=c++17 -O1 -I"$VICEHOOK/sdk/inc" -I../../src punch_rules_test.cpp -o punch_rules_test && ./punch_rules_test
@@ -40,6 +40,12 @@ tap_test=$(mktemp)
 trap 'rm -f -- "$tap_test"' 0
 g++ -std=c++17 -O2 -Wall -Wextra -Werror ../tap_rescue_test.cpp -o "$tap_test" && "$tap_test"
 )
+# A number row's Left, Right and Enter with any range an addon gives it (0.15.0).
+(
+step_test=$(mktemp)
+trap 'rm -f -- "$step_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../row_step_test.cpp -o "$step_test" && "$step_test"
+)
 # The d-pad keeps to the direction pressed first (0.14.5, #386): a roll onto Right while Down is held doesn't page.
 (
 axis_test=$(mktemp)
@@ -58,6 +64,72 @@ parts_test=$(mktemp)
 trap 'rm -f -- "$parts_test"' 0
 g++ -std=c++17 -O2 -Wall -Wextra -Werror ../wear_parts_test.cpp -o "$parts_test" && "$parts_test"
 )
+# Delete This Theme on real folders (0.15.0, #315), and what it finishes at the next start.
+(
+theme_test=$(mktemp)
+trap 'rm -f -- "$theme_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../theme_delete_test.cpp -o "$theme_test" && "$theme_test"
+)
+# Saved loadouts of any length, and the ones 0.14.5 cut read back (0.15.0, #413).
+(
+loadouts_test=$(mktemp)
+trap 'rm -f -- "$loadouts_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../saved_loadouts_test.cpp -o "$loadouts_test" && "$loadouts_test"
+)
+# Which base part a gun wears, a unique variant hiding its parts (0.15.0, #413).
+(
+base_test=$(mktemp)
+trap 'rm -f -- "$base_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../gun_base_test.cpp -o "$base_test" && "$base_test"
+)
+# The Main Menu under every page, so Back always leads out (0.15.0, #411).
+(
+stack_test=$(mktemp)
+trap 'rm -f -- "$stack_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../menu_stack_test.cpp -o "$stack_test" && "$stack_test"
+)
+# A plane's boosts: off with the brake, back with the throttle (0.15.0, #404, #353).
+(
+plane_test=$(mktemp)
+trap 'rm -f -- "$plane_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../plane_boost_test.cpp -o "$plane_test" && "$plane_test"
+)
+# Everyone Ignores You: whose reactions are blocked, who is calmed (0.15.0, #409).
+(
+ignore_test=$(mktemp)
+trap 'rm -f -- "$ignore_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../ignore_you_test.cpp -o "$ignore_test" && "$ignore_test"
+)
+# Which pieces the game's purchase is tried for, and what a whole build dropped (0.15.0, #406, #407).
+(
+rules_test=$(mktemp)
+trap 'rm -f -- "$rules_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../wardrobe_rules_test.cpp -o "$rules_test" && "$rules_test"
+)
+# A window message going round between Kerosene's procedure and an overlay's (0.15.0, #385).
+(
+chain_test=$(mktemp)
+trap 'rm -f -- "$chain_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../window_chain_test.cpp -o "$chain_test" && "$chain_test"
+)
+# Whose a left click in Spooner Mode is (0.15.0).
+(
+claim_test=$(mktemp)
+trap 'rm -f -- "$claim_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../click_claim_test.cpp -o "$claim_test" && "$claim_test"
+)
+# Turning a camera with the mouse where the layer doesn't (0.15.0).
+(
+turn_test=$(mktemp)
+trap 'rm -f -- "$turn_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../mouse_turn_test.cpp -o "$turn_test" && "$turn_test"
+)
+# How Kerosene's cameras move, the same at every frame rate (0.15.0).
+(
+motion_test=$(mktemp)
+trap 'rm -f -- "$motion_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../camera_motion_test.cpp -o "$motion_test" && "$motion_test"
+)
 # Picture cards for animals, weapons, items and props (0.14.2, #151): the tables, and with KEROSENE_SIM_TTPF every picture.
 (
 pic_test=$(mktemp)
@@ -66,6 +138,14 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror ../picture_keys_test.cpp ../../src/ttpf
 )
 rm -rf run && mkdir -p run/mods/Kerosene && cp -r ../../data/* run/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run/" ./sim
+# Always Shoeless (#194), with a clean wardrobe and menu settings.
+(
+shoeless_run=$(mktemp -d)
+trap 'rm -rf -- "$shoeless_run"' 0
+mkdir -p "$shoeless_run/mods/Kerosene"
+cp -r ../../data/. "$shoeless_run/mods/Kerosene/"
+KEROSENE_SIM_ROOT="$shoeless_run/" KEROSENE_SIM_SHOELESS=1 ./sim
+)
 # Two sessions in a fresh trainer folder, including saved per-character lock targets.
 (
 training_run=$(mktemp -d)
@@ -139,7 +219,7 @@ KEROSENE_SIM_ROOT="$PWD/run_quick/" KEROSENE_SIM_QUICK=2 ./sim
 # Ground. Then the same with Snow on the Ground built in, as a lab build has it (-DKEROSENE_SNOW_GROUND: the snow cover settings).
 rm -rf run_wfix && mkdir -p run_wfix/mods/Kerosene && cp -r ../../data/* run_wfix/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_wfix/" KEROSENE_SIM_WFIX=1 ./sim
-g++ -std=c++17 -O1 -w -DKEROSENE_SNOW_GROUND -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include sim.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp workshop_test.cpp hud_test.cpp input_test.cpp events_test.cpp apitest_test.cpp services_test.cpp theme_test.cpp ../../src/*.cpp -o sim_ground
+g++ -std=c++17 -O1 -w -DKEROSENE_SNOW_GROUND -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include sim.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp workshop_test.cpp hud_test.cpp input_test.cpp noclip_test.cpp events_test.cpp apitest_test.cpp services_test.cpp theme_test.cpp ../../src/*.cpp -o sim_ground
 rm -rf run_wfix && mkdir -p run_wfix/mods/Kerosene && cp -r ../../data/* run_wfix/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_wfix/" KEROSENE_SIM_WFIX=1 ./sim_ground
 rm -rf run_wfix sim_ground
@@ -195,6 +275,10 @@ KEROSENE_SIM_ROOT="$PWD/run_pad/" KEROSENE_SIM_PAD=1 ./sim
 rm -rf run_keybinds && mkdir -p run_keybinds/mods/Kerosene && cp -r ../../data/* run_keybinds/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_keybinds/" KEROSENE_SIM_KEYBINDS=1 ./sim
 KEROSENE_SIM_ROOT="$PWD/run_keybinds/" KEROSENE_SIM_KEYBINDS=2 ./sim
+# Num + / Num - in Noclip (#171).
+rm -rf run_noclip && mkdir -p run_noclip/mods/Kerosene && cp -r ../../data/* run_noclip/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_noclip/" KEROSENE_SIM_NOCLIP=1 ./sim
+rm -rf run_noclip
 # The update check (0.11.0): what the servers answer, and what the menu does with it.
 for m in newer:v99.0.0-alpha same:v0.11.0-alpha older:v0.10.2-alpha none: junk:latest off:v99.0.0-alpha; do
   rm -rf run_update && mkdir -p run_update/mods/Kerosene && cp -r ../../data/* run_update/mods/Kerosene/

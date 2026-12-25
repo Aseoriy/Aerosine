@@ -67,3 +67,6 @@ research/vicerpf-src/
 tests/sim/native_db.inc
 # a menu dump the simulator writes when run from tests/sim (docs/menu.json is the one kept)
 tests/sim/menu.json
+# Raw tables read from the game: kept on your own PC (tools/re/README.md says how to make them)
+tools/re/wardrobe_audit/npc_kit_items.json
+tools/re/wardrobe_audit/flags.json

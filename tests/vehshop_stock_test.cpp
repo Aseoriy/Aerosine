@@ -46,6 +46,13 @@ int main() {
     auto selfSlot = [](uint32_t id) { return id; };  // the slot native gives the item back: not a part's slot
     CHECK(vshop_stock::plan({loose}, {}, selfSlot, {}).off.size() == 1, "a part the slot native gives back counts as slotless");
 
+    // 0.15.0 (#363, #395): the rims changed, and the game took the tires (a slot Kerosene never changed) off with them.
+    const vshop_stock::Plan lost = vshop_stock::plan({newRim, paintNew}, {stockRim, forcedTireF, paintOld}, slotOf, {kRims});
+    CHECK(has(lost.on, forcedTireF) && has(lost.on, stockRim) && lost.on.size() == 2, "a part the game took off goes back on too");
+    CHECK(lost.dropped.size() == 1 && lost.dropped[0] == forcedTireF, "and is said to be one the game took off");
+    CHECK(!has(lost.on, paintOld) && !has(lost.off, paintNew), "a paint changed elsewhere still stays");
+    CHECK(p.dropped.empty() && none.dropped.empty() && same.dropped.empty(), "nothing dropped: none said");
+
     using vshop_stock::plainName;
     CHECK(plainName("00~case_lower~s~case_end~ Classic Six Rims") == "00s Classic Six Rims", "00s Classic Six Rims");
     CHECK(plainName("Vapid 90~case_lower~S~case_end~ Sport Rims") == "Vapid 90s Sport Rims", "the text between in lower case");

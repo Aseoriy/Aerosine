@@ -1,6 +1,6 @@
 @echo off
-rem Builds APITest.asi and APITestPartner.asi (double-click, or run it from a prompt). Copy both next to Kerosene.asi in
-rem the mods folder, then open Addons > API Test > Run All Automatic Tests. It needs only include\kerosene_addon.h.
+rem Builds APITest.asi, APITestPartner.asi and APITestOld1, 2 and 3.asi (double-click, or run it from a prompt). Copy all five next to
+rem Kerosene.asi in the mods folder, then open Addons > API Test > Run All Automatic Tests. It needs include\kerosene_addon.h.
 setlocal
 cd /d "%~dp0"
 echo %CMDCMDLINE% | findstr /I /C:"/c " >nul && set "PAUSE_AT_END=1"
@@ -23,8 +23,13 @@ cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /I..\..\include api_test_addo
 if errorlevel 1 goto fail
 cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /DAPITEST_PARTNER /I..\..\include api_test_addon.cpp /Fe:APITestPartner.asi /link /NOLOGO
 if errorlevel 1 goto fail
-del api_test_addon.obj APITest.exp APITest.lib APITestPartner.exp APITestPartner.lib 2>nul
-echo Built APITest.asi and APITestPartner.asi: copy both next to Kerosene.asi
+rem The same small addon three times, each with the header of an older Kerosene: API 1.1, 1.2 and 1.3.
+for %%V in (1 2 3) do (
+  cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Iold_api\1.%%V old_addon.cpp /Fe:APITestOld%%V.asi /link /NOLOGO
+  if errorlevel 1 goto fail
+)
+del api_test_addon.obj old_addon.obj APITest*.exp APITest*.lib 2>nul
+echo Built APITest.asi, APITestPartner.asi and APITestOld1, 2 and 3.asi: copy all five next to Kerosene.asi
 goto done
 :fail
 echo Build stopped.

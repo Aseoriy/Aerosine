@@ -58,6 +58,7 @@
 //    the look goes back on after the load. The pause menu's own save isn't held (ViceHook can't): a save made there is
 //    put right by the repair at the next start.
 #include "kerosene.h"
+#include "undo.h"
 
 #include <algorithm>
 #include <ctime>
@@ -431,6 +432,7 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     }
     util::log("failsafe: restoring %s from %s (%s)", whoName(w), s.empty() ? "no restore point (their own look only)" : golden ? "the first good point" : "the latest point",
               s.empty() ? "-" : when(s).c_str());
+    undo::playerDresses();  // 0.15.0: no addon's clothes over it
     wardrobe::stayUndressedOff("you restored your character");
     wearlook::standDown();
     struct NotKept { NotKept() { wardrobe::recordHeld(false); } ~NotKept() { wardrobe::recordHeld(true); } } notKept;
@@ -789,6 +791,7 @@ void beforeChange(const char* what) {
 }
 
 bool* repairAuto() { load(); return &g_auto; }
+bool restoring() { return g_restoring; }
 bool savesHeld() { return g_holding || g_saveStep == 1; }
 void testHoldModel(bool on) { load(); g_holdModel = on; }
 void testAuto(bool on) { load(); g_auto = on; g_autoNext = 0; g_autoDone[0] = g_autoDone[1] = 0; g_autoSaid[0] = g_autoSaid[1] = false; }

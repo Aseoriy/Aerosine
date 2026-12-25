@@ -2,7 +2,8 @@
 
 *The translation system and the Simplified Chinese translation are by [xuanwoa](https://github.com/xuanwoa)
 ([pull request #15](https://github.com/ACDevkit/Kerosene/pull/15), 0.10.0). The Chinese for everything 0.12.0 added is by
-[ReSerendipity](https://github.com/ReSerendipity) ([pull request #189](https://github.com/ACDevkit/Kerosene/pull/189), 0.12.1).*
+[ReSerendipity](https://github.com/ReSerendipity) ([pull request #189](https://github.com/ACDevkit/Kerosene/pull/189), 0.12.1). 924 more Chinese texts are by
+[Coalmeow](https://github.com/Coalmeow) ([pull request #402](https://github.com/ACDevkit/Kerosene/pull/402), 0.15.0).*
 
 This guide describes how to maintain Kerosene's in-game translations. It is for human contributors and translation
 agents working on locale files, not for translating the game's own files or identifiers.
@@ -18,9 +19,9 @@ The locale files are in `data/locales/`:
   (German), `it-IT.ini` (Italian, 0.14.1), `pl-PL.ini` (Polish, 0.12.1), `es-MX.ini` (Latin American Spanish), `pt-BR.ini` (Brazilian Portuguese),
   `ru-RU.ini` (Russian), `tr-TR.ini` (Turkish), `ko-KR.ini` (Korean, 0.14.2).
 
-0.14.2: every language has all of the menu's texts. Those that were still in English (about 13,900) were translated
+In 0.14.2 every language had all of the menu's texts: those that were still in English (about 13,900) were translated
 by Claude (AI) from the English, with each file's own terms; each file marks them under a
-`# 0.14.2: the texts that were still in English, translated by Claude (AI)` line. Corrections are welcome, the same way
+`# 0.14.2: the texts that were still in English, translated by Claude (AI)` line. Texts that came later show in English until somebody translates them. Corrections are welcome, the same way
 as any translation. Short HUD labels whose translation is much longer than the English (BRK, STALL, PASS...) and a few
 key names stay in English on purpose.
 
@@ -96,6 +97,9 @@ The main domains are:
 - `name.ped.*`: ped/model display names. The model identifier is not translated.
 - `name.location.*`: location display names keyed by stable location ID.
 - `name.weapon.0X...`: weapon display names keyed by weapon hash.
+- `name.weapon_desc.0X...` and `name.weapon_shop.<English>`: Kerosene's own line about each weapon and the names of the
+  shops with a unique variant (0.15.0). Change them in `tools/re/weapon_lines.json`, then run
+  `python tools/re/weapon_lines.py`. Never use the game's own descriptions here.
 - `name.animation.0X...`: animation display names keyed by animation hash.
 - `name.wardrobe_item.0X...`: wardrobe item display names keyed by item hash.
 

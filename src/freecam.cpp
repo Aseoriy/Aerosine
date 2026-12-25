@@ -11,6 +11,7 @@
 // camera keeps turning with the mouse; the freecam follows its rotation changes. Pad sticks and triggers
 // are read through util::padState. 0.12.0: the game gets none of the pad while flying (pads::keepCameraPad), so your
 // frozen character no longer walks on the spot with the left stick, and the right stick turns the freecam itself.
+#include "camera_motion.h"
 #include "kerosene.h"
 
 namespace freecam {
@@ -25,15 +26,12 @@ double g_verifyAt = 0;
 Vector3 g_pos, g_start;
 float g_yaw = 0, g_pitch = 0;  // degrees
 float g_speed = 1.0f, g_fov = 60.f;
+cammotion::Rig g_rig;  // 0.15.0: even steps, soft starts and stops (camera_motion.h)
 Vector3 g_lastGpRot;
 bool g_haveGpRot = false;
 player::State g_preGhost;
 const wchar_t* kStateFile = L"state.ini";
 
-float stick(SHORT v) {
-    float f = float(v) / 32767.f;
-    return std::fabs(f) < 0.18f ? 0.f : f;
-}
 // A look stick (0.12.0): past the dead zone, rescaled to 0..1 and curved, so small moves aim finely.
 float lookStick(SHORT v) {
     const float f = std::clamp(float(v) / 32767.f, -1.f, 1.f), a = std::fabs(f);
@@ -109,6 +107,7 @@ void start() {
     g_yaw = toDeg(gr.z);
     g_pitch = toDeg(gr.x);
     g_haveGpRot = false;
+    g_rig = {};
     g_hashes.clear();
     util::Ini ini;
     ini.load(util::dataDir() + L"settings.ini");
@@ -126,6 +125,9 @@ void start() {
 
 void stop() {
     Ped p = game::me();
+    camfeel::report("freecam", g_rig, g_ownRightStick ? spooner::mouseSource() : "through the game's camera");
+    float mx = 0.f, my = 0.f;
+    spooner::mouseTurn(false, false, 0.f, g_fov, &mx, &my);  // the cursor is let go
     if (g_mode == SCRIPTCAM) {
         destroyCam();
         STREAMING::CLEAR_FOCUS();
@@ -142,23 +144,26 @@ void stop() {
 }
 
 void move(float dt) {
-    // Look: follow the gameplay camera's rotation changes (mouse / right stick), plus arrow keys.
+    // Look: the mouse's own counts where they reach Kerosene, else the gameplay camera's rotation changes; the arrow keys.
     Vector3 gr = CAM::GET_GAMEPLAY_CAM_ROT(2);
+    float gy = 0.f, gp = 0.f, yaw = 0.f, pitch = 0.f, mx = 0.f, my = 0.f;
     if (g_haveGpRot) {
-        g_yaw += wrap180(toDeg(gr.z) - toDeg(g_lastGpRot.z));
-        g_pitch += toDeg(gr.x) - toDeg(g_lastGpRot.x);
+        gy = wrap180(toDeg(gr.z) - toDeg(g_lastGpRot.z));
+        gp = toDeg(gr.x) - toDeg(g_lastGpRot.x);
     }
     g_lastGpRot = gr;
     g_haveGpRot = true;
+    if (!g_ownRightStick || !spooner::mouseTurn(!ui::isOpen(), true, (std::fabs(gy) + std::fabs(gp)) * 0.01745329252f, g_fov, &mx, &my))
+        yaw += gy, pitch += gp;
+    yaw -= mx * 57.2957795f;
+    pitch -= my * 57.2957795f;
     if (!ui::isOpen()) {
         float turn = 90.f * dt;
-        if (ui::keyDown(VK_LEFT)) g_yaw += turn;
-        if (ui::keyDown(VK_RIGHT)) g_yaw -= turn;
-        if (ui::keyDown(VK_UP)) g_pitch += turn;
-        if (ui::keyDown(VK_DOWN)) g_pitch -= turn;
+        if (ui::keyDown(VK_LEFT)) yaw += turn;
+        if (ui::keyDown(VK_RIGHT)) yaw -= turn;
+        if (ui::keyDown(VK_UP)) pitch += turn;
+        if (ui::keyDown(VK_DOWN)) pitch -= turn;
     }
-    g_yaw = wrap180(g_yaw);
-    g_pitch = std::max(-89.f, std::min(89.f, g_pitch));
 
     // Move
     float fwd = 0, side = 0, up = 0;
@@ -167,36 +172,48 @@ void move(float dt) {
         fwd += (ui::keyDown('W') ? 1.f : 0.f) - (ui::keyDown('S') ? 1.f : 0.f);
         side += (ui::keyDown('D') ? 1.f : 0.f) - (ui::keyDown('A') ? 1.f : 0.f);
         up += ((ui::keyDown(VK_SPACE) || ui::keyDown('E')) ? 1.f : 0.f) - ((ui::keyDown(VK_CONTROL) || ui::keyDown('Q')) ? 1.f : 0.f);
-        if (ui::keyDown('Z')) g_fov = std::max(10.f, g_fov - 40.f * dt);
-        if (ui::keyDown('X')) g_fov = std::min(120.f, g_fov + 40.f * dt);
     }
+    const float zoom = typing ? 0.f : (ui::keyDown('X') ? 40.f : 0.f) - (ui::keyDown('Z') ? 40.f : 0.f);
+    if (const float d = g_rig.zoom.step(zoom, dt, 0.12f)) g_fov = std::clamp(g_fov + d, 10.f, 120.f);
     util::Pad pad;
     if (util::padState(&pad)) {
-        fwd += stick(pad.ly);
-        side += stick(pad.lx);
+        float px, py;
+        cammotion::stick(float(pad.lx) / 32767.f, float(pad.ly) / 32767.f, 0.16f, &px, &py);
+        fwd += py;
+        side += px;
         up += float(pad.rightTrigger) / 255.f - float(pad.leftTrigger) / 255.f;
         if (g_ownRightStick) {  // turn faster the wider the view
-            const float k = g_fov / 60.f;
-            g_yaw = wrap180(g_yaw - lookStick(pad.rx) * 150.f * k * dt);
-            g_pitch = std::max(-89.f, std::min(89.f, g_pitch + lookStick(pad.ry) * 100.f * k * dt));
+            const float k = g_fov / 60.f * camfeel::stick() * dt;
+            yaw -= lookStick(pad.rx) * 150.f * k;
+            pitch += lookStick(pad.ry) * 100.f * k;
         }
+    }
+    const float tau = cammotion::lookTau(camfeel::smoothing());
+    g_rig.yaw.add(yaw);
+    g_rig.pitch.add(pitch);
+    g_yaw = wrap180(g_yaw + g_rig.yaw.step(dt, tau, 0.0005f));
+    g_pitch += g_rig.pitch.step(dt, tau, 0.0005f);
+    if (std::fabs(g_pitch) > 89.f) {
+        g_pitch = std::clamp(g_pitch, -89.f, 89.f);
+        g_rig.pitch.clear();
     }
     fwd = std::max(-1.f, std::min(1.f, fwd));
     side = std::max(-1.f, std::min(1.f, side));
     up = std::max(-1.f, std::min(1.f, up));
     float mult = (ui::keyDown(VK_SHIFT) ? 4.f : 1.f) * (ui::keyDown(VK_MENU) ? 0.25f : 1.f);
-    float v = 10.f * g_speed * mult * dt;
+    const float v = 10.f * g_speed * mult, ft = cammotion::flyTau(camfeel::smoothing());
     const float k = 0.01745329252f;
     Vector3 f = game::vec(-std::sin(g_yaw * k) * std::cos(g_pitch * k), std::cos(g_yaw * k) * std::cos(g_pitch * k), std::sin(g_pitch * k));
     Vector3 r = game::vec(std::cos(g_yaw * k), std::sin(g_yaw * k), 0.f);
-    g_pos.x += (f.x * fwd + r.x * side) * v;
-    g_pos.y += (f.y * fwd + r.y * side) * v;
-    g_pos.z += (f.z * fwd + up) * v;
+    g_pos.x += g_rig.x.step((f.x * fwd + r.x * side) * v, dt, ft);
+    g_pos.y += g_rig.y.step((f.y * fwd + r.y * side) * v, dt, ft);
+    g_pos.z += g_rig.z.step((f.z * fwd + up) * v, dt, ft);
 }
 }  // namespace
 
 bool active() { return g_mode != OFF; }
 bool ghostOn() { return g_ghost; }
+bool ghostTurnedIgnoreOn() { return g_ghost && !g_preGhost.everyoneIgnore; }
 bool position(Vector3* out) {
     if (g_mode == OFF) return false;
     *out = g_mode == NOCLIP ? game::coords(game::me()) : g_pos;
@@ -255,7 +272,9 @@ int buildMenu() {
                 "mouse look, Z / X zoom. Pad: sticks and triggers.")
         .noSave()
         .real("Flight Speed", &g_speed, 0.1f, 10.0f, 0.1f, "%.1fx", "Base speed 10 m/s times this. Hold to scroll fast.")
-        .real("FOV", &g_fov, 10.f, 120.f, 1.f, "%.0f\xC2\xB0", "Freecam field of view (Z / X while flying).")
+        .real("FOV", &g_fov, 10.f, 120.f, 1.f, "%.0f\xC2\xB0", "Freecam field of view (Z / X while flying).");
+    camfeel::rows(ui::get(id));
+    ui::get(id)
         .action("Move Player to Camera", "Teleport your character to where the camera is.", [] {
             Vector3 p;
             if (!position(&p)) return util::notify("Freecam is off");
@@ -287,7 +306,13 @@ void tick(double now, float dt) {
     pads::keepCameraPad(g_mode == SCRIPTCAM);
     g_ownRightStick = g_mode == SCRIPTCAM && pads::cameraPadKept();
     ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
-    move(dt);
+    const float step = g_rig.step(dt);  // 0.15.0: even steps
+    if (g_mode == SCRIPTCAM) {
+        const Vector3 rc = CAM::GET_FINAL_RENDERED_CAM_COORD();
+        g_rig.shown.seen(rc.x, rc.y, rc.z);
+    }
+    move(step);
+    g_rig.shown.set(g_pos.x, g_pos.y, g_pos.z);
 
     if (g_mode == SCRIPTCAM) {
         applyCam();

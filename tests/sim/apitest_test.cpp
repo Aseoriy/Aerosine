@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <deque>
 #include <fstream>
@@ -30,7 +31,6 @@ namespace apitest_main {
 #undef AT_PARTNER_ID
 #undef AT_ID
 #undef AT_NAME
-#undef HAS
 #undef INFO_ROW
 #define APITEST_PARTNER 1
 namespace apitest_partner {
@@ -109,7 +109,7 @@ bool apitestTest(WsHarness& h) {
         for (const M::Result& r : M::g_res)
             if (r.status == "FAIL") { ++fails; printf("    FAIL  [%s] %s  -- %s\n", r.section.c_str(), r.name.c_str(), r.detail.c_str()); }
             else if (r.status == "SKIP") printf("    skip  [%s] %s  -- %s\n", r.section.c_str(), r.name.c_str(), r.detail.c_str());
-        h.check(fails == 0 && M::g_pass > 300, util::fmt("%s run: %d passed, %d failed, %d skipped", which, M::g_pass, M::g_fail, M::g_skip));
+        h.check(fails == 0 && M::g_pass > 500, util::fmt("%s run: %d passed, %d failed, %d skipped", which, M::g_pass, M::g_fail, M::g_skip));
     };
     run("first");
     if (getenv("KEROSENE_SIM_APITEST_INFO"))
@@ -118,7 +118,7 @@ bool apitestTest(WsHarness& h) {
     std::ifstream rf(h.root + "mods/Kerosene/addons/kerosene.apitest/results.txt");
     std::stringstream rs;
     rs << rf.rdbuf();
-    h.check(rs.str().find("PASS  table has json_quote") != std::string::npos, "results.txt written, with every check");
+    h.check(rs.str().find("PASS  json_quote") != std::string::npos, "results.txt written, with every call of the API");
 
     printf("-- by hand: game events, hotkeys, widgets\n");
     h.playerDead(true);

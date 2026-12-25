@@ -129,6 +129,13 @@ Clear Area flags (MIT) - oakboat/gta6master (src/game_features.cpp, src/world_fe
   trainer), and Pedestrian Density also holds the ambient ped density native 0x1DF591DA54F2AAC0 as gta6master does.
   Aerosine's code (src/world.cpp) is its own. https://github.com/oakboat/gta6master
 
+Open Nearest Vault (CC BY-NC-ND 4.0, used as research only) - OpenVault by S3RAPH-1M
+  World > Open Nearest Vault follows its findings for game build 1.0.2.1: the two model hashes of the bank vault doors
+  (0x88F8E77793317CE0, 0xEE9320A659DC5F42), where the game keeps its objects and their positions, and which of the
+  game's door routines open a locked door and in what order (each lock layer unlocked, an override, the door swung
+  away and set fully open). No OpenVault code is included; Kerosene's code (src/vault.cpp) is its own.
+  https://github.com/S3RAPH-1M/OpenVault
+
 Character Looks method (GPL-3.0-or-later) - Sweet-Victory/protagonist-swap-mod (alpha 2.0, source/src/wears.rs)
   Character Looks (pull request #26, by dschmidt10) follows its finding of which game routines put a ped into one of
   its model's looks, and in which order, for game build 1.0.2.1: the default look (RVA 0x5B56080), the outfit record
@@ -203,6 +210,17 @@ Armour Vest - worldsmith by worldsmithh (GPL-3.0-or-later)
   vest is on. Only that call and its argument are used; Aerosine's code (src/player.cpp) is its own.
   https://github.com/worldsmithh/WorldSmithTrainerVI
 
+Always Clean - worldsmith by worldsmithh (core/src/toggles.rs, GPL-3.0-or-later)
+  The natives that take the dirt, mud, interior dirt, water and decals off a vehicle, and their order, follow worldsmith.
+  Kerosene's code (src/vehicles.cpp) is its own. https://github.com/worldsmithh/WorldSmithTrainerVI
+
+Auto-Skip When You Fail and Skip Cutscenes - worldsmith by worldsmithh (core/src/mission.rs, core/src/toggles.rs) and
+  palmline by Raxu14 (toggles.rs), both GPL-3.0-or-later
+  The game inputs to press (INPUT_GAME_MENU_OPTION, INPUT_SKIP_CUTSCENE), the native that tells a cutscene is playing and
+  the press timing follow worldsmith; not pressing on a black screen and giving up after 10 s follow palmline. Kerosene's
+  code (src/world.cpp) is its own.
+  https://github.com/worldsmithh/WorldSmithTrainerVI, https://github.com/Raxu14/palmline
+
 Objects (Spawn by Hash, 0.12.0) - ViceHook's spawning notes, with ScriptHook VI's (CC BY 4.0)
   Objects are created the way ViceHook's spawnObject creates them (https://github.com/ACDevkit/vicehook, docs/SPAWNING.md:
   the object create task 0x5A67CA801EB43EC7 and VI_CREATE_OBJECT_ASYNC's cells), which builds on ScriptHook VI's
@@ -214,7 +232,8 @@ Training Levels: muscle and weight - worldsmith by worldsmithh (core/src/body.rs
   0x5BEA2E0B99571F5A, the stats worldsmith documents; strength changes set the muscle with 0xC9441974E6FA0BD7, which
   Syarx found for Aerosine (github.com/Syarx, pull request #100). Max health (30), max stamina (31) and the +10 per
   level are codeApe-7's research (pull request #160), checked against the 1.0.2.1 Game Modes and Shared script
-  listings on leonidapedia.wiki. Only those numbers are used; no worldsmith code is included, and Aerosine's code
+  listings on leonidapedia.wiki. Update Body Now takes its method from worldsmith by worldsmithh too: the redress
+  event on the character's physique, then a character switch in place. No worldsmith code is included, and Aerosine's code
   (src/training_data.cpp, src/training_menu.cpp, from Daniel210191's pull request #134) is its own.
   https://github.com/worldsmithh/WorldSmithTrainerVI
 

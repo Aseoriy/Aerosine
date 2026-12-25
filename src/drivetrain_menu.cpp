@@ -111,7 +111,7 @@ void transfer(bool writing) {
 }
 auto numberEntry(const char* label, int* target, int lo, int hi) {
     return [=] {
-        ui::textInput(util::fmt("%s (%d - %d)", label, lo, hi), std::to_string(*target), [=](const std::string& text) {
+        ui::textInput(util::fmt("%s (%d - %d)", i18n::tr(label).c_str(), lo, hi), std::to_string(*target), [=](const std::string& text) {
             int d = 0;
             auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), d);
             if (error != std::errc{} || end != text.data() + text.size() || d < lo || d > hi) {
@@ -124,7 +124,7 @@ auto numberEntry(const char* label, int* target, int lo, int hi) {
     };
 }
 void value(ui::Menu& m, const char* label, int* target, int lo, int hi, int step, const char* fmt, const char* description) {
-    m.integer(label, target, lo, hi, step, fmt, std::string(description) + " Left/right adjusts. Select to enter a value.", save);
+    m.integer(label, target, lo, hi, step, fmt, i18n::tr(description) + i18n::tr(" Left/right adjusts. Select to enter a value."), save);
     m.onEnter(numberEntry(label, target, lo, hi));
 }
 struct RpmRow {
@@ -425,8 +425,8 @@ int buildMenu() {
         save();
     });
     main.action("Select Neutral", "Disengage the current gear.", [] { requestedNeutral = true; })
-        .info("Status", "Active vehicle or reason for being inactive.", [] { return std::string(status()); });
-    sounds.info("Emitter", "In-car exhaust audio status.", [] { return std::string(soundState()); });
+        .info("Status", "Active vehicle or reason for being inactive.", [] { return i18n::tr(status()); });
+    sounds.info("Emitter", "In-car exhaust audio status.", [] { return i18n::tr(soundState()); });
     manual.action("Restart Engine", "Select neutral and restart a stalled engine.", [] { requestedRestart = true; });
     for (auto* page : {&up, &down, &launch, &sounds})
         page->action("Preview One Pop", "Play one exhaust pop on the current vehicle.", preview);
@@ -435,7 +435,7 @@ int buildMenu() {
               "Fit upgrades by vehicle and license plate. Local settings only. No cash charge.")
         .action("High / Low Range", "Shift the range on an equipped vehicle.", [] { rangeButton(1); })
         .action("Toggle Splitter", "Select the other half gear.", [] { rangeButton(2); });
-    equipment.info("Installed", "Saved locally by model and plate.", [] { return std::string(drive::equipment()); });
+    equipment.info("Installed", "Saved locally by model and plate.", [] { return i18n::tr(drive::equipment()); });
     const char* labels[] = {"Restore Stock Gearbox", "Fit Low Range",  "Fit Splitter",
                             "Fit Range & Splitter",  "Fit Jake Brake", "Restore Stock Engine Brake"};
     for (int i = 0; i < 6; ++i)

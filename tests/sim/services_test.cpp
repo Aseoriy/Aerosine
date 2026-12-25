@@ -200,6 +200,13 @@ bool servicesTest(WsHarness& h) {
     simVhExports()["eventEmit"] = reinterpret_cast<FARPROC>(&busEmit);
     simSetHookVersion(0x000E01);  // ViceHook 0.14.1: plugins and Lua mods can call services (kerosene.call)
     h.attach();
+    // 0.15.0: Kerosene's own services answer Lua mods with no addon there at all
+    h.frames(2);
+    h.check(keroSubs("kerosene.call") == 1, "with no addon at all, Kerosene listens to kerosene.call");
+    busEmit("kerosene.call", "{\"service\":\"kerosene.paths\",\"reply\":\"lua.first\"}");
+    busTick(), h.frames(2), busTick();
+    h.check(busLast("lua.first") && busLast("lua.first")->second.find("\"result\":0") != std::string::npos && busLast("lua.first")->second.find("tools_dir") != std::string::npos,
+            "and a Lua mod gets the folders from kerosene.paths");
     auto logged = [&](const std::string& s, size_t from) { for (size_t i = from; i < h.logs->size(); ++i) if ((*h.logs)[i].find(s) != std::string::npos) return true; return false; };
     auto loggedTimes = [&](const std::string& s, size_t from) { int c = 0; for (size_t i = from; i < h.logs->size(); ++i) c += (*h.logs)[i].find(s) != std::string::npos; return c; };
     auto noted = [&](const std::string& s, size_t from) { for (size_t i = from; i < h.notes->size(); ++i) if ((*h.notes)[i].find(s) != std::string::npos) return true; return false; };
@@ -431,8 +438,11 @@ bool servicesTest(WsHarness& h) {
     h.check(app.api->addon_info(app.ctx, "kerosene", &st) == KEROSENE_OK && std::string(st.version) == KEROSENE_VERSION_STRING, "kerosene: Kerosene itself");
     h.check(app.api->addon_info(app.ctx, "io.nowhere.lib", &st) == KEROSENE_NOT_FOUND, "one that isn't installed: NOT_FOUND");
     got = reply(app, "kerosene.version", nullptr, &r);
-    h.check(r == KEROSENE_OK && got.find("\"api\":\"1.3\"") != std::string::npos && got.find(KEROSENE_VERSION_STRING) != std::string::npos,
+    h.check(r == KEROSENE_OK && got.find(util::fmt("\"api\":\"1.%u\"", KEROSENE_ADDON_ABI_MINOR)) != std::string::npos && got.find(KEROSENE_VERSION_STRING) != std::string::npos,
             util::fmt("kerosene.version (%s)", got.c_str()));
+    got = reply(app, "kerosene.paths", nullptr, &r);
+    h.check(r == KEROSENE_OK && got.find("\"tools_dir\":") != std::string::npos && got.find("\"game_dir\":") != std::string::npos,
+            util::fmt("kerosene.paths (%s)", got.c_str()));
     got = reply(app, "kerosene.addons", nullptr, &r);
     h.check(got.find("{\"id\":\"test.app\",\"name\":\"App\",\"version\":\"1.0\",\"state\":\"running\",\"requires\":[\"test.lib >= 1.2\",\"? test.extra\"]}") != std::string::npos &&
                 got.find("\"id\":\"test.missing\"") != std::string::npos && got.find("\"state\":\"waiting\",\"why\":\"Needs io.nowhere.lib") != std::string::npos,
@@ -480,7 +490,7 @@ bool servicesTest(WsHarness& h) {
     ticks(2);
     h.check(busLast("lua.none") && busLast("lua.none")->second == "{\"service\":\"no.such\",\"result\":10,\"reply\":null,\"id\":null}",
             "one nobody offers: result 10 (KEROSENE_NOT_FOUND)");
-    h.check(busLast("lua.ver") && busLast("lua.ver")->second.find("\"api\":\"1.3\"") != std::string::npos, "the built-in kerosene.version too");
+    h.check(busLast("lua.ver") && busLast("lua.ver")->second.find(util::fmt("\"api\":\"1.%u\"", KEROSENE_ADDON_ABI_MINOR)) != std::string::npos, "the built-in kerosene.version too");
     h.check(!busLast("player_died") && logged("can't be a reply's name", l1) && logged("kerosene.call: not a JSON object", l1),
             "a reply named as a game event, or a call that isn't an object: refused, logged");
 

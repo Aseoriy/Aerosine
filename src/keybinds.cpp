@@ -154,7 +154,7 @@ bool padTaken(int combo, int except, std::string* why) {
     if (settingsm::hotkeyUsesPad(combo, why)) return true;
     if (input::padUsed(combo, why)) return true;  // an addon's hotkey (0.13.5)
     for (size_t i = 0; i < g_binds.size(); ++i)
-        if (int(i) != except && g_binds[i].pad == combo) {
+        if (int(i) != except && ui::padCombosClash(g_binds[i].pad, combo)) {
             *why = util::fmt(i18n::tr("%s already runs %s").c_str(), padText(g_binds[i]).c_str(), describe(g_binds[i]).c_str());
             return true;
         }
@@ -225,6 +225,9 @@ void startAdd() {
         if (menu == g_menu || menu == g_editMenu) return util::notify("Key Bindings' own rows can't be bound");
         if (!ui::runnable(it) || it.key.empty())
             return util::notify("%s can't be bound: it only shows something", it.label.c_str());
+        // 0.15.0 (#411): a key on such a row opened its page and waited for a key each time, instead of doing what it says.
+        if (it.hotkeyRow >= 0) return util::notify("%s is a hotkey: press Enter on its row and pick the key there", it.label.c_str());
+        if (!it.offWhy.empty()) return util::notify("%s: %s", it.label.c_str(), it.offWhy.c_str());  // 0.15.0: off, and why
         if (it.badge == ui::Badge::NA) return util::notify("%s: not available in this game build", it.label.c_str());
         Binding b;
         b.page = ui::pageName(menu);
@@ -257,7 +260,7 @@ int padCombos(int* out, int max) {
 bool padUsed(int combo, std::string* who) {
     if (combo <= 0) return false;
     for (const Binding& b : g_binds)
-        if (b.pad == combo) {
+        if (ui::padCombosClash(b.pad, combo)) {
             if (who) *who = util::fmt(i18n::tr("%s runs %s").c_str(), padText(b).c_str(), describe(b).c_str());
             return true;
         }
@@ -328,7 +331,7 @@ int buildMenu() {
                  [] { startAdd(); })
             .val([] {
                 if (ui::pickingRow()) return i18n::tr("Pick a row...");
-                if (g_waitRow >= 0 && g_edit < 0 && ui::capturingKey()) return i18n::tr("Key or 2 pad buttons...");
+                if (g_waitRow >= 0 && g_edit < 0 && ui::capturingKey()) return i18n::tr("Key or 1-2 pad buttons...");
                 return util::fmt("%zu / %d", g_binds.size(), kMax);
             });
         for (size_t i = 0; i < g_binds.size(); ++i) {
@@ -360,7 +363,7 @@ int buildMenu() {
                  "key. Right clears it.",
                  [] { if (valid(g_edit)) askKey(g_edit, 0, Binding()); })
             .val([] {
-                if (g_waitRow == 0 && ui::capturingKey()) return i18n::tr("Key or 2 pad buttons...");
+                if (g_waitRow == 0 && ui::capturingKey()) return i18n::tr("Key or 1-2 pad buttons...");
                 if (!valid(g_edit)) return std::string();
                 const std::string k = keyText(g_binds[size_t(g_edit)]);
                 return k.empty() ? std::string("-") : k;
@@ -395,7 +398,7 @@ int buildMenu() {
                  [] { if (valid(g_edit)) askKey(g_edit, 1, Binding()); })
             .val([] {
                 if (g_waitRow == 1 && ui::capturingKey())
-                    return i18n::tr(ui::captureLonePad() ? "Hold one, press another" : "Key or 2 pad buttons...");
+                    return i18n::tr(ui::captureLonePad() ? "Hold one, press another" : "Key or 1-2 pad buttons...");
                 if (!valid(g_edit)) return std::string();
                 const std::string p = padText(g_binds[size_t(g_edit)]);
                 return p.empty() ? std::string("-") : p;
@@ -471,11 +474,11 @@ void tick(double) {
     for (size_t i = 0; i < g_binds.size() && run < 0; ++i) {
         const Binding& b = g_binds[i];
         if (!canRun(b)) continue;
-        if ((b.vk && ui::keyPressed(b.vk) && ui::keyMods(b.vk) == b.mods) || (b.pad && ui::padComboPressed(b.pad))) run = int(i);
+        if ((b.vk && !noclip::ownsKey(b.vk) && ui::keyPressed(b.vk) && ui::keyMods(b.vk) == b.mods) || (b.pad && ui::padComboPressed(b.pad))) run = int(i);
     }
     for (size_t i = 0; i < g_binds.size() && run < 0; ++i) {
         const Binding& b = g_binds[i];
-        if (!canRun(b) || !b.vk || b.mods || !ui::keyPressed(b.vk)) continue;
+        if (!canRun(b) || !b.vk || b.mods || noclip::ownsKey(b.vk) || !ui::keyPressed(b.vk)) continue;
         const int held = ui::keyMods(b.vk);
         bool other = false;  // a binding for exactly the modifiers held (not runnable now): that press is its, not this one's
         for (const Binding& o : g_binds) other = other || (o.vk == b.vk && o.mods == held);
@@ -486,6 +489,8 @@ void tick(double) {
     const auto at = locate(b);
     util::log("keybinds: %s -> %s%s", inputText(b).c_str(), describe(b).c_str(), at.first < 0 ? " (not in the menu now)" : "");
     if (at.first < 0) return util::notify("%s: %s isn't in the menu now", inputText(b).c_str(), describe(b).c_str());
+    // 0.15.0 (#411): one saved before on Open / Close Menu opens the menu, as its name says, not the page to change its key.
+    if (ui::get(at.first).items[size_t(at.second)].hotkeyRow == int(ui::Hotkey::Menu)) return ui::open();
     ui::runRow(at.first, at.second);
 }
 

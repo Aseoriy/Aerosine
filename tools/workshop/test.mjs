@@ -139,6 +139,77 @@ try {
   bad('a7', { 'workshop.json': JSON.stringify({ ...addonMeta, version: '1.0.1' }), 'Hello.asi': dll(), 'sub/Other.asi': dll() }, 'an .asi in a folder');
   bad('a8', { 'workshop.json': JSON.stringify({ ...addonMeta, version: '1.0.1' }), 'Hello.asi': dll({ requires: ['io.x >= soon'] }) }, 'a requirement Kerosene can\'t read');
   bad('a9', { 'workshop.json': JSON.stringify({ ...addonMeta, version: '1.0.1' }), 'Hello.asi': dll({ requires: ['test.hello-addon'] }) }, 'a requirement on itself');
+  // Data extensions (.lsix, .bc1) and declarative addon.json metadata (game_patches, external_tools, setup_prompts)
+  const metaAddon = folder(path.join(up, 'meta-addon'), {
+    'workshop.json': JSON.stringify({ ...addonMeta, id: 'test.meta-addon', name: 'Meta Addon', version: '1.0.0' }),
+    'MetaAddon.asi': dll({ manifest: { id: 'test.meta-addon', name: 'Meta Addon', version: '1.0.0', api: 4 } }),
+    'Kerosene/addons/meta/index.lsix': Buffer.from([1, 2, 3, 4]),
+    'Kerosene/addons/meta/icon.bc1': Buffer.from([5, 6, 7, 8]),
+    'Kerosene/addons/meta/addon.json': JSON.stringify({
+      schema: 1,
+      game_patches: [{ id: 'radio-icon', kind: 'ttpf_texture', target: 'data/ttdb/ui/ttdb_ui.ttpf', slot: 'RADIO_STATION_WKTT', source: 'icon.bc1' }],
+      external_tools: [{ id: 'ffmpeg', optional: true, reason: 'Audio decoding' }],
+      setup_prompts: [{ id: 'station_name', kind: 'text', label: 'Station Name', default: 'ViceWave', target_file: 'station.ini', target_key: 'name' }],
+    }),
+  });
+  r = kws('add', store, metaAddon);
+  check(r.ok && /requests game patch \(ttpf_texture\)/.test(r.out) && /declares optional external tool: ffmpeg/.test(r.out),
+    'an addon with .lsix, .bc1 and valid addon.json is accepted and noted for review');
+  const metaDb = JSON.parse(fs.readFileSync(path.join(store, 'db.json'), 'utf8')).items['test.meta-addon'];
+  check(metaDb && metaDb.versions['1.0.0'].min_kerosene === '0.15.0-alpha', '... and it needs Kerosene 0.15.0-alpha, the first that takes those files');
+  bad('a10', {
+    'workshop.json': JSON.stringify({ ...addonMeta, id: 'test.bad-meta', version: '1.0.0' }),
+    'Bad.asi': dll({ manifest: { id: 'test.bad-meta', name: 'Bad', version: '1.0.0', api: 4 } }),
+    'Kerosene/addons/bad/addon.json': JSON.stringify({ schema: 1, game_patches: [{ id: 'p1', kind: 'game_file', target: '../escape.bin', source: 'a.dat' }], }),
+    'Kerosene/addons/bad/a.dat': 'x',
+  }, 'addon.json with path traversal in target');
+  bad('a11', {
+    'workshop.json': JSON.stringify({ ...addonMeta, id: 'test.bad-meta2', version: '1.0.0' }),
+    'Bad2.asi': dll({ manifest: { id: 'test.bad-meta2', name: 'Bad2', version: '1.0.0', api: 4 } }),
+    'Kerosene/addons/bad2/addon.json': JSON.stringify({ schema: 1, game_patches: [{ id: 'p1', kind: 'ttpf_texture', target: 'data/ttdb/ui/ttdb_ui.ttpf', slot: 'SLOT_A', source: 'missing.bc1' }] }),
+  }, 'addon.json naming a patch source not in the upload');
+  bad('a12', {
+    'workshop.json': JSON.stringify({ ...addonMeta, id: 'test.bad-meta3', version: '1.0.0' }),
+    'Bad3.asi': dll({ manifest: { id: 'test.bad-meta3', name: 'Bad3', version: '1.0.0', api: 4 } }),
+    'Kerosene/addons/bad3/addon.json': '{"schema":1,"game_patches":[{"id":"p1","kind":"game_file","target":"data/a.bin","source":"a.dat"}],"game_patches":[]}',
+    'Kerosene/addons/bad3/a.dat': 'x',
+  }, 'addon.json with duplicate JSON keys');
+  bad('a13', {
+    'workshop.json': JSON.stringify({ ...addonMeta, id: 'test.bad-meta4', version: '1.0.0' }),
+    'Bad4.asi': dll({ manifest: { id: 'test.bad-meta4', name: 'Bad4', version: '1.0.0', api: 4 } }),
+    'Kerosene/addons/bad4/addon.json': '{"schema":1}' + ' '.repeat(256 * 1024),
+  }, 'addon.json exceeding the 256 KB runtime limit');
+  bad('a14', {
+    'workshop.json': JSON.stringify({ ...addonMeta, id: 'test.bad-meta5', version: '1.0.0' }),
+    'Bad5.asi': dll({ manifest: { id: 'test.bad-meta5', name: 'Bad5', version: '1.0.0', api: 4 } }),
+    'Kerosene/addons/one/addon.json': '{"schema":1}',
+    'Kerosene/addons/two/addon.json': '{"schema":1}',
+  }, 'two addon.json files in one upload');
+  for (const [n, key] of ['game_patches', 'external_tools', 'setup_prompts'].entries())
+    bad(`a${15 + n}`, {
+      'workshop.json': JSON.stringify({ ...addonMeta, id: `test.bad-meta${6 + n}`, version: '1.0.0' }),
+      'Bad.asi': dll({ manifest: { id: `test.bad-meta${6 + n}`, name: 'Bad', version: '1.0.0', api: 4 } }),
+      'Kerosene/addons/bad/addon.json': JSON.stringify({ schema: 1, [key]: {} }),
+    }, `addon.json whose ${key} isn't an array`);
+  for (const [n, json, why] of [
+    [18, '{"schema":1,"setup_prompts":[{"id":"a","kind":"text","label":"\\uD800"}]}', 'half a surrogate pair'],
+    [19, '{"schema":1,"extra":' + '['.repeat(70) + ']'.repeat(70) + '}', '70 levels of nesting'],
+    [20, '{"schema":1.5}', 'a schema that isn\'t 1'],
+  ])
+    bad(`a${n}`, {
+      'workshop.json': JSON.stringify({ ...addonMeta, id: `test.unread${n}`, version: '1.0.0' }),
+      'Bad.asi': dll({ manifest: { id: `test.unread${n}`, name: 'Bad', version: '1.0.0', api: 4 } }),
+      'Kerosene/addons/bad/addon.json': json,
+    }, `addon.json with ${why}, which the game can't read`);
+  for (const [id, json, want] of [['test.asks', { schema: 1, external_tools: [{ id: 'ffmpeg' }] }, '0.15.0-alpha'], ['test.asks-nothing', { schema: 1 }, '']]) {
+    r = kws('add', store, folder(path.join(up, id), {
+      'workshop.json': JSON.stringify({ ...addonMeta, id, name: id, version: '1.0.0' }),
+      'Asks.asi': dll({ manifest: { id, name: id, version: '1.0.0', api: 3 } }),
+      'Kerosene/addons/asks/addon.json': JSON.stringify(json),
+    }));
+    const got = r.ok && (JSON.parse(fs.readFileSync(path.join(store, 'db.json'), 'utf8')).items[id].versions['1.0.0'].min_kerosene ?? '');
+    check(r.ok && got === want, want ? 'an addon.json that asks for something needs 0.15.0-alpha, on API 1.3 too' : '... and one that asks for nothing needs no version');
+  }
   check(!kws('review', store, 'test.hello-addon', '1.0.0', '--approve').ok, 'an addon can\'t be approved before it\'s scanned');
   check(kws('review', store, 'test.hello-addon', '1.0.0', '--approve', '--without-scan', '--by', 'tester').ok, '... unless the reviewer says so');
 

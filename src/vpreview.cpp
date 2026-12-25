@@ -59,6 +59,9 @@ bool g_started = false;
 constexpr double kIdle = 20.0;  // the thread ends after this long with nothing asked (as pads.cpp's reader does)
 std::string g_storeWhy;  // why there are no pictures at all ("" while it works)
 bool g_storeOpen = false;
+std::wstring g_gameDir;  // cached game root folder (with closing backslash), from findStore()
+double g_gameDirChecked = -1e9;
+bool g_gameDirLooking = false;  // its thread runs (g_lock)
 std::deque<std::string> g_queue;  // models to decode, newest first
 std::map<std::string, Entry> g_entries;
 Slot g_slots[kSlots];
@@ -274,6 +277,10 @@ void openStoreIfDue() {
         const bool ok = !path.empty() && ttpf::open(path, &why);
         std::lock_guard<std::mutex> lk(g_lock);
         g_storeOpen = ok;
+        if (!path.empty()) {
+            const std::wstring root = gameDirFromStore(path);
+            if (!root.empty()) g_gameDir = root;
+        }
         g_storeWhy = path.empty() ? "The game's picture file wasn't found (ViceHook.log says where Aerosine looked)" : ok ? "" : why;
         if (!ok)  // asked again on the next pictures wanted after kLookAgain (the game may not have its files open yet)
             for (auto& [model, e] : g_entries)
@@ -594,5 +601,53 @@ void shutdown() {
         g_stop = true;
     }
     g_cv.notify_all();
+}
+// 0.15.0 (#381): the game's folder, for addons (get_game_dir) and the diagnostic report. Looking for it goes through every
+// file the game has open, which can take long or block (openFileDirs), so it never runs on the caller's thread, the
+// game's own: "" until the thread has found it, and again for kLookAgain after a search that found nothing.
+void lookForGameDir() {
+    const std::wstring root = gameDirFromStore(findStore(nullptr));
+    std::lock_guard<std::mutex> lk(g_lock);
+    if (!root.empty()) g_gameDir = root;
+    g_gameDirLooking = false;
+}
+#if defined(_WIN32) && defined(_MSC_VER)
+DWORD WINAPI gameDirThread(LPVOID self) {  // holds its own reference to Kerosene.asi, as threadMain does
+    lookForGameDir();
+    FreeLibraryAndExitThread(static_cast<HMODULE>(self), 0);
+    return 0;
+}
+bool startGameDirThread() {
+    HMODULE self = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&gameDirThread), &self)) return false;
+    HANDLE t = CreateThread(nullptr, 256 * 1024, gameDirThread, self, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+    if (!t) {
+        FreeLibrary(self);
+        return false;
+    }
+    CloseHandle(t);
+    return true;
+}
+#else  // the simulator
+bool startGameDirThread() {
+    std::thread(lookForGameDir).detach();
+    return true;
+}
+#endif
+std::wstring gameFolder() {
+    std::lock_guard<std::mutex> lk(g_lock);
+    if (!g_gameDir.empty() || g_gameDirLooking || g_stop || util::now() - g_gameDirChecked < kLookAgain) return g_gameDir;
+    g_gameDirChecked = util::now();
+    g_gameDirLooking = startGameDirThread();  // it waits for g_lock before it writes
+    return {};
+}
+bool lookForPictures() {
+    std::lock_guard<std::mutex> lk(g_lock);
+    if (!g_storeOpen && util::now() - g_lookedAt.load() > kLookAgain) ensureThread();
+    return g_storeOpen;
+}
+bool gameFolderLooking() {
+    std::lock_guard<std::mutex> lk(g_lock);
+    return g_gameDirLooking;
 }
 }  // namespace vpreview

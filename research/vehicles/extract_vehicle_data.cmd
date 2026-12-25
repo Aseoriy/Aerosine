@@ -3,7 +3,7 @@ rem Kerosene research (0.9.2): the game's vehicle definitions, for every variant
 rem Reads your game folder with vicerpf (read only) and writes research\vehicles\. Takes a few minutes.
 setlocal
 cd /d "%~dp0"
-set "GAME=C:\Games\GTA6.Xbox.v1.0.2.1"
+if not defined GAME set "GAME=C:\Games\GTA6"
 set "EXE=%~dp0..\vicerpf-src\target\release\vicerpf.exe"
 if not exist "%EXE%" (echo vicerpf.exe not found: run research\find_scripts.cmd once to build it. & pause & exit /b 1)
 if not exist "%GAME%" (echo Game folder not found: edit GAME in this file. & pause & exit /b 1)

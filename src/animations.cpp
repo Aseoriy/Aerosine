@@ -45,7 +45,7 @@ std::vector<Ped> targets() {
     else {
         std::vector<Ped> around = game::nearbyPeds(25.f, 32);
         for (const Ped& p : around) {
-            if (p == me || !PED::IS_PED_HUMAN(p)) continue;
+            if (p == me || !PED::IS_PED_HUMAN(p) || PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE)) continue;
             out.push_back(p);
             if (g_target == 1) break;
         }
@@ -65,7 +65,7 @@ void stop() {
     if (g_target == 0) TASK::CLEAR_PED_TASKS(me, TRUE, FALSE);
     else
         for (const Ped& p : game::nearbyPeds(25.f, 32))
-            if (p != me) TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);
+            if (p != me && !PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE)) TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);
 }
 
 // 0.12.1: a search matches the name and group as the menu shows them too, not only the English (in Polish, Chinese

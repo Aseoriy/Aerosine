@@ -8,6 +8,11 @@
 #include "aero_filter_kits.h"
 #include "aero_road.h"
 #include "drivetrain.h"
+#include "surface_grip.h"
+#include "vhx.h"
+#include "workshop.h"
+
+#include <ctime>
 
 extern bool g_unloaded;  // main.cpp
 
@@ -16,6 +21,252 @@ namespace {
 std::wstring path() { return util::dataDir() + L"settings.ini"; }
 int g_waiting = -1;  // the hotkey waiting for a key press (Settings > Hotkeys), or -1
 int g_languageChoice = 0;
+
+// Read the last maxBytes of a log file without failing if another module has it open for writing.
+std::string readLogTail(const std::wstring& filePath, size_t maxBytes, bool* found) {
+    if (found) *found = false;
+#if defined(_WIN32) && defined(_MSC_VER)
+    HANDLE h = CreateFileW(filePath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return {};
+    if (found) *found = true;
+    LARGE_INTEGER sz{};
+    if (!GetFileSizeEx(h, &sz) || sz.QuadPart <= 0) {
+        CloseHandle(h);
+        return {};
+    }
+    const uint64_t total = static_cast<uint64_t>(sz.QuadPart);
+    const bool truncated = total > maxBytes;
+    const uint64_t toRead = truncated ? maxBytes : total;
+    if (truncated) {
+        LARGE_INTEGER off{};
+        off.QuadPart = static_cast<LONGLONG>(total - toRead);
+        SetFilePointerEx(h, off, nullptr, FILE_BEGIN);
+    }
+    std::string buf(static_cast<size_t>(toRead), '\0');
+    DWORD got = 0;
+    if (!ReadFile(h, &buf[0], static_cast<DWORD>(toRead), &got, nullptr)) {
+        CloseHandle(h);
+        return {};
+    }
+    CloseHandle(h);
+    buf.resize(got);
+    if (truncated) {
+        const size_t nl = buf.find('\n');
+        if (nl != std::string::npos && nl + 1 < buf.size()) buf.erase(0, nl + 1);
+        return util::fmt("... (truncated: showing last %zu KB of %llu KB)\n", buf.size() / 1024,
+                         static_cast<unsigned long long>(total / 1024)) + buf;
+    }
+    return buf;
+#else
+    FILE* f = _wfopen(filePath.c_str(), L"rb");
+    if (!f) return {};
+    if (found) *found = true;
+    fseek(f, 0, SEEK_END);
+    const long total = ftell(f);
+    if (total <= 0) {
+        fclose(f);
+        return {};
+    }
+    const bool truncated = static_cast<size_t>(total) > maxBytes;
+    const size_t toRead = truncated ? maxBytes : static_cast<size_t>(total);
+    if (truncated) fseek(f, total - static_cast<long>(toRead), SEEK_SET);
+    else fseek(f, 0, SEEK_SET);
+    std::string buf(toRead, '\0');
+    buf.resize(fread(&buf[0], 1, toRead, f));
+    fclose(f);
+    return buf;
+#endif
+}
+
+// Resolve the active Windows Desktop (via dynamic SHGetKnownFolderPath so we need no static shell32/ole32 link),
+// falling back to %USERPROFILE%\Desktop, %OneDrive%\Desktop, or mods\Kerosene\.
+std::wstring diagnosticExportDir(bool* isDesktop) {
+    if (isDesktop) *isDesktop = false;
+#if defined(_WIN32) && defined(_MSC_VER)
+    auto dirExists = [](const std::wstring& d) {
+        const DWORD a = GetFileAttributesW(d.c_str());
+        return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    };
+    struct RawGuid { uint32_t d1; uint16_t d2, d3; uint8_t d4[8]; };
+    static const RawGuid kFolderDesktop = {0xB4BFCC3Au, 0xDB2Cu, 0x424Cu, {0xB0, 0x29, 0x7F, 0xE9, 0x9A, 0x87, 0xC6, 0x41}};
+    using GetKnownFn = long(WINAPI*)(const RawGuid*, DWORD, HANDLE, wchar_t**);
+    using FreeFn = void(WINAPI*)(void*);
+    HMODULE sh = LoadLibraryW(L"shell32.dll");
+    HMODULE ole = LoadLibraryW(L"ole32.dll");
+    if (sh && ole) {
+        auto getKnown = reinterpret_cast<GetKnownFn>(reinterpret_cast<void*>(GetProcAddress(sh, "SHGetKnownFolderPath")));
+        auto freeMem = reinterpret_cast<FreeFn>(reinterpret_cast<void*>(GetProcAddress(ole, "CoTaskMemFree")));
+        if (getKnown && freeMem) {
+            wchar_t* raw = nullptr;
+            if (getKnown(&kFolderDesktop, 0, nullptr, &raw) >= 0 && raw && *raw) {
+                std::wstring d(raw);
+                freeMem(raw);
+                while (!d.empty() && (d.back() == L'\\' || d.back() == L'/')) d.pop_back();
+                if (dirExists(d)) {
+                    FreeLibrary(ole);
+                    FreeLibrary(sh);
+                    if (isDesktop) *isDesktop = true;
+                    return d + L"\\";
+                }
+            } else if (raw) {
+                freeMem(raw);
+            }
+        }
+    }
+    if (ole) FreeLibrary(ole);
+    if (sh) FreeLibrary(sh);
+    wchar_t buf[2048] = {};
+    for (const wchar_t* env : {L"USERPROFILE", L"OneDrive"}) {
+        const DWORD n = GetEnvironmentVariableW(env, buf, 2047);
+        if (n > 0 && n < 2047) {
+            std::wstring d(buf, n);
+            while (!d.empty() && (d.back() == L'\\' || d.back() == L'/')) d.pop_back();
+            d += L"\\Desktop";
+            if (dirExists(d)) {
+                if (isDesktop) *isDesktop = true;
+                return d + L"\\";
+            }
+        }
+    }
+#endif
+    return util::dataDir();
+}
+
+void exportDiagnosticLog() {
+    if (!jobs::post("Export Diagnostic Log", [] {
+            std::time_t now = std::time(nullptr);
+            std::tm tm{};
+#ifdef _WIN32
+            localtime_s(&tm, &now);
+#else
+            localtime_r(&now, &tm);
+#endif
+            char stamp[32] = {};
+            std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tm);
+            char iso[32] = {};
+            std::strftime(iso, sizeof(iso), "%Y-%m-%d %H:%M:%S", &tm);
+
+            const uint32_t gv = getGameVersion();
+            const uint32_t vh = getHookVersion();
+            const std::wstring mods = util::moduleDir();
+            const std::wstring data = util::dataDir();
+            const std::wstring tools = data + L"tools\\";
+            for (int i = 0; i < 50 && vpreview::gameFolder().empty() && vpreview::gameFolderLooking(); ++i) WAIT(100);  // at most 5 s
+            const std::wstring game = vpreview::gameFolder();
+
+            std::string report;
+            report.reserve(32768);
+            report += "=== Aerosine Diagnostic Report ===\n";
+            report += util::fmt("Generated:    %s\n", iso);
+            report += util::fmt("Aerosine:     v%s (Kerosene " KEROSENE_VERSION_STRING ", Addon API %u.%u)\n", AEROSINE_VERSION_STRING,
+                                KEROSENE_ADDON_ABI_MAJOR, KEROSENE_ADDON_ABI_MINOR);
+            report += util::fmt("Game Build:   %u (%s)\n", gv, gv == KEROSENE_GAME_BUILD ? KEROSENE_GAME_BUILD_STR " OK" : "untested");
+            report += util::fmt("ViceHook:     %u.%u.%u\n", (vh >> 16) & 0xFF, (vh >> 8) & 0xFF, vh & 0xFF);
+            report += util::fmt("Layer:        %s\n", ui::layerName());
+            report += util::fmt("Wine/Proton:  %s (Gamescope: %s)\n", wine::detected() ? "yes" : "no",
+                                wine::gamescope() ? "yes" : "no");
+            report += util::fmt("One Copy:     %s\n", instance::status().c_str());
+            report += util::fmt("Spawning:     %s\n", vspawn::status().c_str());
+            report += "\n=== ViceHook Features ===\n";
+            report += vhx::report();
+            report += "\n=== Paths ===\n";
+            report += "Mods:         " + util::toUtf8(mods) + "\n";
+            report += "Data:         " + util::toUtf8(data) + "\n";
+            report += "Tools:        " + util::toUtf8(tools) + "\n";
+            report += "Game:         " + (game.empty() ? std::string("(not detected)") : util::toUtf8(game)) + "\n";
+            report += "\n=== Addons ===\n";
+            report += addons::diagnosticSummary();
+            report += "\n=== Workshop ===\n";
+            report += workshop::diagnosticSummary();
+
+            auto parentOf = [](std::wstring d) {
+                while (!d.empty() && (d.back() == L'\\' || d.back() == L'/')) d.pop_back();
+                const size_t s = d.find_last_of(L"\\/");
+                return s == std::wstring::npos ? std::wstring() : d.substr(0, s + 1);
+            };
+            const std::wstring parent = parentOf(mods);
+            constexpr size_t kTailBytes = 256u * 1024u;
+            const std::pair<const char*, std::wstring> logs[] = {
+                {"ViceHook.log", mods + L"ViceHook.log"},
+                {"ViceHook.log (parent)", parent.empty() ? L"" : parent + L"ViceHook.log"},
+                {"vise.log", mods + L"vise.log"},
+                {"vise.log (parent)", parent.empty() ? L"" : parent + L"vise.log"},
+            };
+            bool anyLog = false;
+            for (const auto& [label, logPath] : logs) {
+                if (logPath.empty()) continue;
+                bool found = false;
+                std::string tail = readLogTail(logPath, kTailBytes, &found);
+                if (!found) continue;
+                anyLog = true;
+                report += util::fmt("\n=== %s (%s) ===\n", label, util::toUtf8(logPath).c_str());
+                report += tail;
+                if (!report.empty() && report.back() != '\n') report += '\n';
+            }
+            if (!anyLog) report += "\n=== Logs ===\n  (no ViceHook.log or vise.log found next to Aerosine.asi)\n";
+
+            bool onDesktop = false;
+            const std::wstring outDir = diagnosticExportDir(&onDesktop);
+            auto tryWriteIn = [&](const std::wstring& dir, std::string* savedName, std::wstring* savedPath) {
+                std::string name = util::fmt("Aerosine-Diagnostic-%s.txt", stamp);
+                std::wstring p = dir + util::toWide(name);
+                for (int seq = 2; util::fileExists(p) && seq < 100; ++seq) {
+                    name = util::fmt("Aerosine-Diagnostic-%s-%d.txt", stamp, seq);
+                    p = dir + util::toWide(name);
+                }
+                if (!util::writeFile(p, report)) return false;
+                *savedName = std::move(name);
+                *savedPath = std::move(p);
+                return true;
+            };
+            std::string fileName;
+            std::wstring outPath;
+            bool ok = tryWriteIn(outDir, &fileName, &outPath);
+            if (!ok && onDesktop) {
+                onDesktop = false;
+                ok = tryWriteIn(util::dataDir(), &fileName, &outPath);
+            }
+            if (ok) {
+                util::log("diagnostic report exported to %s", util::toUtf8(outPath).c_str());
+                util::toast(onDesktop ? "Diagnostic log saved to Desktop: %s" : "Diagnostic log saved to Aerosine folder: %s",
+                            fileName.c_str());
+            } else {
+                util::notify("Couldn't export diagnostic log (ViceHook.log)");
+            }
+        })) {
+        util::notify("Couldn't queue diagnostic log export (worker busy)");
+    }
+}
+
+// Diagnostics > ViceHook Features (0.15.0): what the newer ViceHook calls (vhx.h) give Kerosene here, what's off first, with
+// why. Built when it's opened.
+void buildVhxPage(ui::Menu& m) {
+    using vhx::Feature;
+    using vhx::State;
+    std::vector<Feature> order;
+    for (State s : {State::OldViceHook, State::NotThisGame, State::Ready})
+        for (int i = 0; i < int(Feature::Count); ++i)
+            if (vhx::state(Feature(i)) == s) order.push_back(Feature(i));
+
+    // What to do comes first. One update fixes every row an older ViceHook turns off: the newest version any of them needs.
+    std::string what = "Everything Aerosine uses from ViceHook is ready.";
+    const State worst = vhx::state(order.front());
+    if (worst == State::OldViceHook) {
+        Feature most = order.front();
+        for (Feature f : order)
+            if (vhx::state(f) == State::OldViceHook && vhx::needs(f) > vhx::needs(most)) most = f;
+        what = i18n::tr("Some features are off.") + " " + vhx::why(most);
+    } else if (worst == State::NotThisGame) {
+        what = "ViceHook can't do some things in this game version yet. Nothing is wrong with your files.";
+    }
+    m.info("Ready to Use", what, [] { return util::fmt("%d of %d", vhx::readyCount(), int(Feature::Count)); });
+    for (Feature f : order) {
+        const State s = vhx::state(f);
+        m.info(vhx::name(f), s == State::Ready ? "Your ViceHook.dll has this." : vhx::why(f),
+               [s] { return i18n::tr(s == State::Ready ? "ready" : "off"); });
+    }
+}
 
 struct NativeCheck { const char* feature; const char* name; uint64_t id; };
 // The natives each feature group stands on, checked with nativeExists in the running game.
@@ -67,7 +318,7 @@ static void bindPad(ui::Hotkey h, int combo) {
         return ui::refresh();
     }
     for (int j = 0; j < int(ui::Hotkey::Count); ++j) {
-        if (j == int(h) || ui::padCombo(ui::Hotkey(j)) != combo) continue;
+        if (j == int(h) || !ui::padCombosClash(ui::padCombo(ui::Hotkey(j)), combo)) continue;
         util::notify("%s is already %s: change that one first", name.c_str(), i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
         return ui::refresh();
     }
@@ -193,7 +444,8 @@ void rebindHotkey(ui::Hotkey h) {
         save();
         if (moved >= 0)
             util::notify("%s: %s (%s moves to %s)", i18n::tr(ui::hotkeyLabel(h)).c_str(), ui::keyName(vk).c_str(),
-                         i18n::tr(ui::hotkeyLabel(ui::Hotkey(moved))).c_str(), ui::keyName(ui::hotkey(ui::Hotkey(moved))).c_str());
+                         i18n::tr(ui::hotkeyLabel(ui::Hotkey(moved))).c_str(),
+                         ui::hotkey(ui::Hotkey(moved)) ? ui::keyName(ui::hotkey(ui::Hotkey(moved))).c_str() : i18n::tr("no key").c_str());
         else
             util::notify("%s: %s", i18n::tr(ui::hotkeyLabel(h)).c_str(), ui::keyName(vk).c_str());
         ui::refresh();
@@ -203,7 +455,7 @@ void rebindHotkey(ui::Hotkey h) {
 // Its key and its pad combo, short enough for the row: "F11", "F4 (auto) / RB+Left", "- / LB+Down", "-".
 std::string hotkeyValue(ui::Hotkey h) {
     if (g_waiting == int(h) && ui::capturingKey())
-        return i18n::tr(ui::captureLonePad() ? "Hold one, press another" : "Key or 2 pad buttons...");
+        return i18n::tr(ui::captureLonePad() ? "Hold one, press another" : "Key or 1-2 pad buttons...");
     const std::string name = ui::keyName(ui::hotkey(h));
     const bool own = ui::settings.keys[int(h)] > 0 || h == ui::Hotkey::ReloadPlugins;  // ViceHook's key isn't "auto"
     std::string out = name.empty() ? std::string("-") : own ? name : util::fmt("%s (auto)", name.c_str());
@@ -247,13 +499,15 @@ void hotkeyRow(ui::Menu& m, ui::Hotkey h, const char* label) {
              [h] { rebindHotkey(h); })
         .val([h] { return hotkeyValue(h); })
         .right([h] { clearHotkey(h); }, "Clear Hotkey")
+        .setsHotkey(h)
         .noSave();
 }
 
 bool hotkeyUses(int vk, std::string* who) {
     if (vk <= 0) return false;
     for (int j = 0; j < int(ui::Hotkey::Count); ++j)
-        if (j != int(ui::Hotkey::FavoriteRow) && ui::hotkey(ui::Hotkey(j)) == vk) {  // (that one works only in the open menu)
+        // (Add / Remove Favorite works only in the open menu, the Noclip speed keys only while flying: noclip::ownsKey)
+        if (j != int(ui::Hotkey::FavoriteRow) && !ui::noclipSpeedKey(ui::Hotkey(j)) && ui::hotkey(ui::Hotkey(j)) == vk) {
             if (who) *who = util::fmt("%s is the %s hotkey", ui::keyName(vk).c_str(), i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
             return true;
         }
@@ -266,8 +520,8 @@ bool hotkeyUsesPad(int combo, std::string* who) {
         return true;
     }
     for (int j = 0; j < int(ui::Hotkey::Count); ++j)
-        if (ui::padCombo(ui::Hotkey(j)) == combo) {
-            if (who) *who = util::fmt("%s is the %s hotkey", ui::padComboName(combo).c_str(), i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
+        if (ui::padCombosClash(ui::padCombo(ui::Hotkey(j)), combo)) {
+            if (who) *who = util::fmt("%s is the %s hotkey", ui::padComboName(ui::padCombo(ui::Hotkey(j))).c_str(), i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
             return true;
         }
     return false;
@@ -305,6 +559,8 @@ void load() {
     s.experimental = ini.geti("experimental", s.experimental) != 0;
     s.newTags = ini.geti("new_tags", s.newTags) != 0;
     updates::enabled() = ini.geti("update_check", 1) != 0;
+    vehicles::setPlate(ini.get("vehicle_plate"));
+    keroradio::read(ini);
     ui::setSeenNewList(ini.get("new_seen"));
     for (int i = 0; i < int(ui::Hotkey::Count); ++i) {
         const ui::Hotkey h = ui::Hotkey(i);
@@ -319,7 +575,7 @@ void load() {
             util::log("settings: %s = %s is not a key Aerosine can use; using %s", ui::hotkeyIniKey(h), v.c_str(),
                       ui::keyName(ui::autoHotkey(h)).c_str());
     }
-    for (int i = 0; i < int(ui::Hotkey::Count); ++i) {  // pad combos (0.11.0): two buttons, RB+Left; none / auto: 0
+    for (int i = 0; i < int(ui::Hotkey::Count); ++i) {  // pad combos (0.11.0): two buttons, RB+Left, or one (0.15.0); none / auto: 0
         const ui::Hotkey h = ui::Hotkey(i);
         const std::string v = util::lower(util::trim(ini.get(padIniKey(h).c_str(), "none")));
         s.pads[i] = (v.empty() || v == "none" || v == "auto") ? 0 : ui::padComboFromName(v);
@@ -329,7 +585,7 @@ void load() {
     }
     for (int i = 0; i < int(ui::Hotkey::Count); ++i)  // two hotkeys on one combo (an edited file): the later one gives way
         for (int j = 0; j < i; ++j)
-            if (s.pads[i] && ui::padCombo(ui::Hotkey(j)) == s.pads[i]) {
+            if (s.pads[i] && ui::padCombosClash(ui::padCombo(ui::Hotkey(j)), s.pads[i])) {
                 util::log("settings: %s = %s is %s's too; none", padIniKey(ui::Hotkey(i)).c_str(),
                           ui::padComboName(s.pads[i], true).c_str(), ui::hotkeyLabel(ui::Hotkey(j)));
                 s.pads[i] = 0;
@@ -350,6 +606,7 @@ void load() {
     workshop::readSettings(ini);  // 0.13.5
     hud::readSettings(ini);       // 0.13.5: HUD widgets
     input::readSettings(ini);     // 0.13.5: addons' hotkeys
+    wardrobe::readSettings(ini);  // 0.15.0 (#407)
     // Clean recording mode always starts off, so a fresh game never hides the menu's notifications.
 }
 
@@ -385,6 +642,8 @@ void save() {
             ini.set(ui::hotkeyIniKey(ui::Hotkey(i)), s.keys[i] > 0 ? ui::keyName(s.keys[i]) : std::string(s.keys[i] < 0 ? "none" : "auto"));
         ini.set(padIniKey(ui::Hotkey(i)).c_str(), s.pads[i] ? ui::padComboName(s.pads[i], true) : std::string(i ? "none" : "auto"));
     }
+    ini.set("vehicle_plate", vehicles::plate());  // 0.15.0
+    keroradio::write(ini);
     addons::writeSettings(ini);
     workshop::writeSettings(ini);  // 0.13.5
     hud::writeSettings(ini);       // 0.13.5
@@ -392,18 +651,20 @@ void save() {
     ini.saveSoon(path(), "# Aerosine settings (written by the menu; safe to edit while the game is closed)\n"
                          "# Hotkeys (menu_key, clean_key, ghost_key, noclip_key, first_person_key, waypoint_key, undo_teleport_key,\n"
                          "# auto_drive_key, vehicle_jump_key, restore_character_key, spooner_key, search_key, favorites_key,\n"
-                         "# favorite_row_key: the open menu's Add / Remove Favorite key, = unless changed):\n"
+                         "# favorite_row_key: the open menu's Add / Remove Favorite key, = unless changed; noclip_faster_key and\n"
+                         "# noclip_slower_key: . and , unless changed, only while flying in Noclip; screenshot_key):\n"
                          "# F1-F12, B-Z (not W/A/S/D), 0-9, Home, End,\n"
                          "# Page Up, Page Down, Delete, Insert (once ViceHook's plugin reload has another key), Num 9, Num *, Num /,\n"
                          "# Num -, Num +, Num ., Scroll Lock, Pause, ; ' , . / [ ] =, none (no key; not for menu_key),\n"
-                         "# or auto (F7/F8/F9/F11/F5; F6/F10/F9/F11/F5 under darner;\n"
+                         "# or auto (F7/F8/F9/F11/F5; F6/F8/Home/F11/F5 under darner;\n"
                          "# F4/F3/F1/F11/F12 under larp (End for First Person under larp-more-better); F5/F8/Home/F11/F12 under\n"
-                         "# Nerr; F4/F2/Home/F11/End under MiniXS;\n"
-                         "# F4/F3/F2/F11/F12 under Vodka; F4/F3/F2/Home/F12 under SHADDER). Not the emulator's own keys: darner\n"
-                         "# F1-F3/F7/F8, larp F2/F5-F10, Nerr F1-F4/F6/F7/F9/F10, MiniXS F1/F3/F5-F8/F10/F12, Vodka F5-F10,\n"
-                         "# SHADDER F5-F11.\n"
+                         "# Nerr (F11/Page Down/Page Up/End/F12 under Nerr 7); F4/F2/Home/F11/End under MiniXS;\n"
+                         "# F4/F3/F2/F11/F12 under Vodka; F4/F3/F2/End/F12 under SHADDER;\n"
+                         "# F9/Page Down/Home/F11/End under DarlingLucia). Not the emulator's own keys: darner\n"
+                         "# F1-F4/F7/F9/F10/F12, larp F2/F5-F10, Nerr F1-F4/F6/F7/F9/F10, MiniXS F1/F3/F5-F8/F10/F12, Vodka F5-F10,\n"
+                         "# SHADDER F5-F11/Insert, DarlingLucia F1/F3-F8/F10/F12/Insert.\n"
                          "# Pad combos (menu_pad, clean_pad, ...: two buttons held together): two of A B X Y LB RB LT RT LS RS\n"
-                         "# View Menu Up Down Left Right, as RB+Left; none (menu_pad: auto, RB+Left). Not RB+Right (ViceMenu's).\n"
+                         "# View Menu Up Down Left Right, as RB+Left, or one alone (not A, B, Menu, LT or RT), as X; none (menu_pad: auto, RB+Left). Not RB+Right (ViceMenu's).\n"
                          "# Reload Plugins: its key is ViceHook's own (ViceHook.ini beside ViceHook.dll: [keys] reload_key=Insert, or\n"
                          "# none); reload_plugins_pad is Aerosine's.\n"
                          "# Key Bindings: keybind.N=<[Ctrl+][Alt+][Shift+]key, or none>|<pad combo, or none>|<when: 0 always, 1 on\n"
@@ -421,6 +682,9 @@ int buildMenu() {
     ui::get(appearanceM).remember = false;
     ui::get(advancedM).remember = false;
     int diag = ui::create("Diagnostics", "diagnostics");
+    const int vhxM = ui::create("ViceHook Features", "vicehook_features");
+    ui::get(vhxM).rebuild = buildVhxPage;
+    ui::get(vhxM).noSearch = true;  // "Radio stations: ready" is nothing to use: Search All finds the page itself
     int about = ui::create("About", "about");
     ui::get(about).noSearch = true;  // 0.13.1: Search All's results were landing people on About's rows
     int keysM = ui::create("Hotkeys", "hotkeys");
@@ -534,7 +798,11 @@ int buildMenu() {
             drive::off();
             vautodrive::reset();
             vehicles::reset();  // 0.14.1: nothing left indestructible or boosted (#275, #320)
+            shots::stop();
+            keroradio::off();
             aimassist::off();
+            surfaceGrip::off();
+            wardrobe::alwaysShoelessOff();
             bodyshape::off();
             addons::shutdown();
             studio::flush();
@@ -580,6 +848,7 @@ int buildMenu() {
                 "EXP options use natives whose GTA VI arguments aren't confirmed in game yet. Off: they're locked.", persist)
         .action("Turn Everything Off", "Turns off every Aerosine effect: player, world, visuals, NPCs, freecam, "
                                        "noclip, Spooner Mode and the Sandbox.", [] {
+            remember::beforeOff();
             freecam::ghost(false);
             freecam::setActive(false);
             noclip::off();
@@ -597,9 +866,14 @@ int buildMenu() {
             drive::off();
             vautodrive::reset();
             vehicles::reset();  // 0.14.1: Indestructible, Auto Repair (#266, #275), Engine Power and Top Speed Boost (#320)
+            vtuner::save();     // 0.15.0: the Handling Tuner stays off at the next start too
+            keroradio::switchOff();
+            save();
             aimassist::off();
+            surfaceGrip::off();
+            wardrobe::alwaysShoelessOff();
             util::notify("All Aerosine effects off");
-            addons::event(KEROSENE_EVENT_EFFECTS_OFF);
+            addons::effectsOff();  // 0.15.0: what addons changed goes back, then they're told
         })
         .link("Reset Aerosine", resetkero::buildMenu(), "Every setting back to default, and Jason and Lucia back to "
               "how they were before Aerosine, together or separately. Your saves stay.")
@@ -624,6 +898,8 @@ int buildMenu() {
             {H::FavoriteRow, "With the menu open: adds the selected row to Favorites or removes it (Shift: the page "
                              "you're on). = by default; a pad combo works too."},
             {H::Noclip, "Noclip on and off."},
+            {H::NoclipFaster, "While flying in Noclip: faster. Num + works too."},
+            {H::NoclipSlower, "While flying in Noclip: slower. Num - works too."},
             {H::FirstPerson, "First Person on and off."},
             {H::Spooner, "Spooner Mode on and off."},
             {H::Ghost, "Ghost Observer on and off."},
@@ -633,6 +909,7 @@ int buildMenu() {
             {H::AutoDrive, "Auto Drive to the waypoint, on and off."},
             {H::VehicleJump, "Your vehicle hops."},
             {H::RestoreCharacter, "Back to Jason or Lucia as they were (Restore Original Character)."},
+            {H::Screenshot, "Saves the game's picture as a PNG, without the menu. A key works in Photo Mode too, a pad combo doesn't."},
             {H::ReloadPlugins, ""},
         };
         static_assert(std::size(kOrder) == size_t(H::Count), "every hotkey on the page");
@@ -644,6 +921,7 @@ int buildMenu() {
                          [h] { rebindHotkey(h); })
                     .val([h] { return hotkeyValue(h); })
                     .right([h] { clearHotkey(h); }, "Back to Insert")
+                    .setsHotkey(h)
                     .markNew("0.11.0");
                 continue;
             }
@@ -651,10 +929,12 @@ int buildMenu() {
                      i18n::tr(what) + " " + i18n::tr("Press this, then a key (Esc: none), or hold one pad button and press another."),
                      [h] { rebindHotkey(h); })
                 .val([h] { return hotkeyValue(h); })
-                .right([h] { clearHotkey(h); }, "Clear Hotkey");
+                .right([h] { clearHotkey(h); }, "Clear Hotkey")
+                .setsHotkey(h);
             if (h == ui::Hotkey::Waypoint || h == ui::Hotkey::UndoTeleport || h == ui::Hotkey::AutoDrive ||
                 h == ui::Hotkey::VehicleJump || h == ui::Hotkey::RestoreCharacter)
                 m.markNew("0.11.0");
+            if (ui::noclipSpeedKey(h) || h == ui::Hotkey::Screenshot) m.markNew("0.15.0");
             if (h == ui::Hotkey::Spooner) m.markNew("0.12.0");  // Kyuhl's #106
             if (h == ui::Hotkey::Search || h == ui::Hotkey::Favorites || h == ui::Hotkey::FavoriteRow) m.markNew("0.13.0");
         }
@@ -685,13 +965,14 @@ int buildMenu() {
                   "PlayStation and Switch pads). The menu's is RB + d-pad left.",
                   [] { return ui::padComboName(ui::padCombo(ui::Hotkey::Menu)); })
             .markNew("0.11.0")
-            .info("Emulator", "Sets the automatic keys. Keys an emulator uses itself can't be hotkeys (darner F1-F3, "
-                  "F7, F8; larp and Vodka F5-F10; Nerr F1-F4, F6, F7, F9, F10; MiniXS F1, F3, F5-F8, F10, F12).",
+            .info("Emulator", "Sets the automatic keys. Keys an emulator uses itself can't be hotkeys: picking one says whose it is.",
                   [] { return std::string(ui::layerName()); });
     }
 
-    ui::get(diag).rebuild = [](ui::Menu& m) {
-        m.info("Aerosine", "Plugin version (and the Kerosene version it is based on).", [] { return std::string("v" AEROSINE_VERSION_STRING " (Kerosene " KEROSENE_VERSION_STRING ")"); })
+    ui::get(diag).rebuild = [vhxM](ui::Menu& m) {
+        m.action("Export Diagnostic Log", "Save Aerosine version, paths, loaded addons, Workshop state and the recent ViceHook/VISE log to a single text file on your Desktop (or Aerosine folder) for support. It names folders on your PC, so look through it before you share it.",
+                 [] { exportDiagnosticLog(); })
+            .info("Aerosine", "Plugin version (and the Kerosene version it is based on).", [] { return std::string("v" AEROSINE_VERSION_STRING " (Kerosene " KEROSENE_VERSION_STRING ")"); })
             .info("Game Build", "Aerosine was built and checked against " KEROSENE_GAME_BUILD_STR ".", [] {
                 uint32_t v = getGameVersion();
                 return v == KEROSENE_GAME_BUILD ? std::string(KEROSENE_GAME_BUILD_STR " (OK)") : util::fmt("%u (untested)", v);
@@ -700,6 +981,9 @@ int buildMenu() {
                 uint32_t v = getHookVersion();
                 return util::fmt("%u.%u.%u", (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
             })
+            .link("ViceHook Features", vhxM, "What Aerosine can use from your ViceHook.dll, and why anything is off.")
+            .val([] { return util::fmt("%d of %d", vhx::readyCount(), int(vhx::Feature::Count)); })
+            .markNew("0.15.0")
             .info("One Copy Check", "Only one copy of Aerosine runs: any other copy in the mods folder waits, so "
                   "nothing happens twice.", [] { return instance::status(); })
             .info("Spawning", "Whether the game script Aerosine runs in can create vehicles, peds and objects: yes, lent (a "

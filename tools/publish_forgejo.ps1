@@ -89,6 +89,12 @@ function Publish-Forgejo {
 
   $files = @($Assets.Split(';') | Where-Object { $_.Trim() } | ForEach-Object { (Resolve-Path -LiteralPath $_.Trim()).Path })
   if (-not $files.Count) { Fail '  No files to attach (-Assets).'; return $false }
+  # (0.15.0) A zip with an unsigned program is never published.
+  $zips = @($files | Where-Object { $_ -like '*.zip' }) -join ';'
+  if ($zips) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'check_signed.ps1') -Zips $zips | Out-Host
+    if ($LASTEXITCODE) { Fail '  Not everything in the zips is signed (above). Nothing was published.'; return $false }
+  }
   if (-not (Test-Path -LiteralPath $NotesFile)) { Fail "  Missing the release notes: $NotesFile"; return $false }
   $notes = [string][IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesFile).ProviderPath, [Text.Encoding]::UTF8)
 

@@ -119,4 +119,5 @@ bool openItem(const std::string& id);                    // opens the menu on it
 bool lists(const std::string& addonId, std::string* name = nullptr, std::string* item = nullptr);  // (API 1.3) an addon the catalog lists, by its addon id: its name and item id
 bool active();                                           // the player turned the Workshop on, and it's on
 void openMain();                                         // opens the menu on the Workshop's first page
+std::string diagnosticSummary();                         // plain-text summary for diagnostic log export
 }  // namespace workshop

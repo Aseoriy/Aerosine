@@ -382,6 +382,50 @@ void removeAll() {
 }
 
 int refillAll() { return supported(false) ? refillEmptied(0) : 0; }
+
+// 0.15.0: any ped's weapons, for addons. ViceHook's pedAmmo only knows objects of the first of kPoolClasses, and a gun can be in one of the
+// other: a Duke 1922 was, after its owner had been in a car (read in the running game, 24 Dec 2026), and then it said "no weapon". The pool
+// itself is the one ViceHook found: its global (kPoolRva) holds the block, the size of a slot and how many there are. No search.
+namespace {
+constexpr uint64_t kPoolRva = 0x0ABBE940, kObjectOff = 0x350;  // in a slot, the object comes kObjectOff after the start
+constexpr uint32_t kMostRounds = 100000;
+template <class F> void eachOf(const Ped& p, F&& f) {  // f(object, what it holds): true is enough
+    const uint64_t who = supported(false) ? metaped::pedObject(p) : 0;
+    uint64_t pool = 0, block = 0;
+    uint32_t size = 0, slots = 0;
+    if (!who || !read(g_base + kPoolRva, &pool) || !read(pool, &block) || !read(pool + 8, &size) || !read(pool + 12, &slots)) return;
+    if (!block || size != kStride || !slots || slots > uint32_t(kMaxSlots)) return;
+    for (uint32_t i = 0; i < slots; ++i) {
+        const uintptr_t o = uintptr_t(block) + uintptr_t(i) * size + kObjectOff;
+        uint64_t owner = 0, entity = 0, rec = 0;
+        Mine m;
+        uint32_t r[4] = {};  // magazine size, 0, magazine, total
+        if (!read(o + kOwnerOff, &owner) || !owner || !read(owner - kOwnerEntityOff, &entity) || entity != who || !isSlot(o)) continue;
+        if (!read(o + kRecPtrOff, &rec) || !rec || !read(o + kHashOff, &m.hash) || !m.hash) continue;
+        m.rec = uintptr_t(rec) + kRecFromPtr;
+        if (m.rec < kScanFrom || !peek(m.rec - 0xC, r, sizeof r) || r[0] > kMostRounds || r[3] > kMostRounds || r[2] > r[3]) continue;
+        m.size = r[0], m.mag = r[2], m.total = r[3];
+        if (f(o, m)) return;
+    }
+}
+}  // namespace
+std::vector<Held> held(const Ped& p) {
+    std::vector<Held> all;
+    eachOf(p, [&](uintptr_t, const Mine& m) { return all.push_back({m.hash, int(m.size), int(m.mag), int(m.total)}), false; });
+    return all;
+}
+bool setHeld(const Ped& p, uint32_t weapon, int rounds, int total) {
+    bool ok = false;
+    eachOf(p, [&](uintptr_t o, const Mine& m) {
+        if (m.hash != weapon) return false;
+        // The magazine never has more than there are in all, whichever way they go.
+        const uint32_t in = uint32_t(rounds), all = uint32_t(total);
+        ok = all >= m.total ? swap32(m.rec, m.total, all) && swap32(m.rec - 4, m.mag, in) : swap32(m.rec - 4, m.mag, in) && swap32(m.rec, m.total, all);
+        if (ok) setCount(o, all);
+        return true;
+    });
+    return ok;
+}
 void topUp(const Ped& p, uint32_t hash) {
     if (g_emptied.empty() || !hash || p != game::me()) return;  // nothing emptied: the natives do it
     refillEmptied(hash);

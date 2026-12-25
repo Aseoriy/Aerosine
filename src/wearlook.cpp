@@ -36,6 +36,8 @@
 //    a piece of the look back on them (a load of a save made in it, a safe house) comes off again. Every step and every
 //    piece is in ViceHook.log ("way back: ...").
 #include "kerosene.h"
+#include "undo.h"
+#include "wardrobe_rules.h"
 
 #include <algorithm>
 
@@ -495,6 +497,9 @@ const std::vector<uint32_t>& wardrobeOf(int w, bool fresh) {
 // fresh build). Tattoos, make-up and skin detail of the categories Kerosene has no name for come with the game's dressing
 // and a build doesn't change them (diffBefore: "never worth a build"); counted here they sent the guard into rebuilding
 // the lead for a piece no build removes (0.11.1).
+wardroberules::Sort sortOf(const metaped::Worn& x) {  // 0.15.0: wardrobe clothing filed under the body is clothing
+    return wardroberules::sortOf(wardrobe::wardrobeClothing(x.item), metaped::buildPart(x.cat), metaped::bodyPart(x.cat), metaped::listable(x.cat));
+}
 bool countable(uint32_t cat) { return metaped::listable(cat) || metaped::bodyPart(cat); }
 bool wasBefore(const Back& b, uint32_t item) {
     return std::any_of(b.before.begin(), b.before.end(), [item](const metaped::Worn& y) { return y.item == item; });
@@ -531,7 +536,7 @@ bool g_byPiece = false;   // the way back put on or took off a piece by itself (
 bool takeOffPieces(int w, const Ped& p, const std::vector<metaped::Worn>& left) {
     bool body = false;
     for (const metaped::Worn& x : left) {
-        if (metaped::bodyPart(x.cat)) { body = true; continue; }
+        if (metaped::bodyPart(x.cat) && sortOf(x) != wardroberules::Sort::Clothing) { body = true; continue; }
         std::string why;
         if (!metaped::removeItem(p, x.item, &why))
             util::log("way back: %s: %s:%08X wouldn't come off: %s", whoName(w), metaped::name(x.cat).c_str(), x.item, why.c_str());
@@ -566,16 +571,18 @@ bool diffBefore(const std::vector<metaped::Worn>& want, const Ped& p, Diff* d, c
     // (2026-12-11) eight of them "didn't go back on" by key, 4 s of loads, and the next dressing brought them all.
     for (const metaped::Worn& x : on) {
         if (in(want, x.item)) continue;
-        if (metaped::buildPart(x.cat)) d->body = true;
-        else if (metaped::bodyPart(x.cat)) (b && has(b->donor, x.item) && !has(b->base, x.item) ? d->body : d->kept) = true;  // the look's: a build takes it
-        else if (!metaped::listable(x.cat)) d->other = true;
+        const wardroberules::Sort s = sortOf(x);
+        if (s == wardroberules::Sort::Build) d->body = true;
+        else if (s == wardroberules::Sort::Body) (b && has(b->donor, x.item) && !has(b->base, x.item) ? d->body : d->kept) = true;  // the look's: a build takes it
+        else if (s == wardroberules::Sort::Other) d->other = true;
         else d->extra.push_back(x);
     }
     for (const metaped::Worn& x : want) {
         if (in(on, x.item)) continue;
-        if (metaped::buildPart(x.cat)) d->body = true;
-        else if (metaped::bodyPart(x.cat)) d->missingBody.push_back(x);
-        else if (!metaped::listable(x.cat)) d->other = true;
+        const wardroberules::Sort s = sortOf(x);
+        if (s == wardroberules::Sort::Build) d->body = true;
+        else if (s == wardroberules::Sort::Body) d->missingBody.push_back(x);
+        else if (s == wardroberules::Sort::Other) d->other = true;
         else d->missing.push_back(x);
     }
     return true;
@@ -645,7 +652,7 @@ bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d)
     // left as the build made it, and said: no build gives it back, so it never fails the way back.
     if (!diffBefore(want, p, d, look)) return false;
     d->missing.erase(std::remove_if(d->missing.begin(), d->missing.end(),
-                                    [](const metaped::Worn& x) { return !(metaped::listable(x.cat) || metaped::hair(x.cat)); }),
+                                    [](const metaped::Worn& x) { return sortOf(x) != wardroberules::Sort::Clothing && !metaped::hair(x.cat); }),
                      d->missing.end());
     if (!d->missingBody.empty()) {
         if (!g_saidKept)
@@ -719,7 +726,7 @@ bool ownRecordBack(int w, const Ped& p) {
     if (!hidden) v = g_back[w].before;                   // failing that, what they wore before their first look
     std::string list;
     for (const metaped::Worn& x : v) {
-        if (!metaped::bodyPart(x.cat)) continue;  // head and body only: hair is the wardrobe's
+        if (!metaped::bodyPart(x.cat) || sortOf(x) == wardroberules::Sort::Clothing) continue;  // head and body only: hair is the wardrobe's
         o.items.push_back(x.item);
         if (isHeadCat(x.cat) && !o.head) o.head = x.item;
         list += util::fmt(" %s:%08X", metaped::name(x.cat).c_str(), x.item);
@@ -945,6 +952,14 @@ void dropClothes(int w) {
     Custom& c = g_custom[w];
     c.add.erase(std::remove_if(c.add.begin(), c.add.end(), [](const metaped::Worn& x) { return x.cat && metaped::covers(x.cat); }), c.add.end());
     c.off.clear();
+}
+// 0.15.0 (#407): a hair or brow colour among the changes: like clothes, it only shows once the look is built again whole.
+bool coloured(const Custom& c) {
+    return std::any_of(c.add.begin(), c.add.end(), [](const metaped::Worn& x) { return wardrobe::colourNeedsBuild(x.item); });
+}
+void dropColours(int w) {
+    Custom& c = g_custom[w];
+    c.add.erase(std::remove_if(c.add.begin(), c.add.end(), [](const metaped::Worn& x) { return wardrobe::colourNeedsBuild(x.item); }), c.add.end());
 }
 // Worker fiber: put character w's look on p. quiet: the watcher's put-backs (logged, not announced).
 // 0.13.1 (#238 by xFireFox27): a mask, glasses or hat picked on the game's weapon wheel, or clothes from the game's own
@@ -1281,15 +1296,18 @@ bool apply(int w, const Ped& p, bool quiet) {
             }
         }
         // 0.13.1: changes to its clothes: the look built again as a whole, so the body is hidden under what's worn now
-        if (coversAny(g_custom[w]) || !g_custom[w].off.empty()) {
+        const bool clothes = coversAny(g_custom[w]) || !g_custom[w].off.empty();
+        if (clothes || coloured(g_custom[w])) {  // 0.15.0 (#407): and so a hair colour of yours shows
             std::string bw;
             if (!bakeInner(w, p, &bw)) {
-                util::log("wear look: %s: the look wouldn't build with your clothes (%s): the look as the game makes it, clothes dropped", whoName(w), bw.c_str());
-                dropClothes(w);
+                util::log("wear look: %s: the look wouldn't build with your %s (%s): the look as the game makes it, %s dropped", whoName(w),
+                          clothes ? "clothes" : "hair colour", bw.c_str(), clothes ? "clothes" : "the colour");
+                if (clothes) dropClothes(w);
+                else dropColours(w);
                 looks::wearFrom(p, st.model, st.look, &why);
                 wardrobe::dressOverLook(p, g_custom[w].add, {});
                 save();
-                util::notify("%s", i18n::tr("Wear Their Look: these clothes can't be built into this look. The look is back as it was (accessories and hair are kept)").c_str());
+                if (clothes) util::notify("%s", i18n::tr("Wear Their Look: these clothes can't be built into this look. The look is back as it was (accessories and hair are kept)").c_str());
             }
         }
         g_back[w].guard = true;  // the look's own pieces are read when it's taken off (know)
@@ -1345,6 +1363,7 @@ int look() { load(); const int w = who(game::basePed()); return w >= 0 ? g_st[w]
 // then becomes the model instead, and says why).
 int start(uint64_t model, int index, std::string* why) {
     load();
+    undo::ownClothesBack();  // 0.15.0: what addons put on the lead comes off first, and waits while the look is on
     failsafe::beforeChange("Wear Their Look");  // 0.12.0: the lead's restore point, before their first change of the session
     if (game::transformed() && !game::restoreOriginal()) { if (why) *why = i18n::tr("couldn't go back to your story character first"); return 0; }
     Ped me = game::me();
@@ -1883,7 +1902,8 @@ void pieceOff(const Ped& p, uint32_t item) {
 }
 // 0.13.1, worker fiber: a clothes change on the lead's look was just made (wardrobe.cpp): the look built again as a whole.
 // False when the build didn't hold: the look is back as the game makes it, the clothes dropped, and it says so.
-bool bake(const Ped& p) {
+// colour (0.15.0, #407): the change was a hair colour: only the colour is dropped then, and the caller says so.
+bool bake(const Ped& p, bool colour) {
     load();
     const int w = who(p);
     if (w < 0 || !g_st[w].on || g_applying) return true;
@@ -1891,14 +1911,22 @@ bool bake(const Ped& p) {
     std::string why;
     const bool ok = bakeInner(w, p, &why);
     if (!ok) {
-        util::log("wear look: %s: the look wouldn't build with that change (%s): the look as the game makes it, clothes dropped", whoName(w), why.c_str());
-        dropClothes(w);
+        util::log("wear look: %s: the look wouldn't build with that change (%s): the look as the game makes it, %s dropped", whoName(w), why.c_str(),
+                  colour ? "the hair colour" : "clothes");
+        if (colour) dropColours(w);
+        else dropClothes(w);
         const State st = g_st[w];
         std::string wf;
         looks::wearFrom(p, st.model, st.look, &wf);
-        wardrobe::dressOverLook(p, g_custom[w].add, {});
+        wardrobe::dressOverLook(p, g_custom[w].add, colour ? g_custom[w].off : std::vector<uint32_t>{});
+        if (colour && (coversAny(g_custom[w]) || !g_custom[w].off.empty()) && !bakeInner(w, p, &why)) {  // your clothes stay, built in again
+            util::log("wear look: %s: nor with your clothes alone (%s): clothes dropped too", whoName(w), why.c_str());
+            dropClothes(w);
+            looks::wearFrom(p, st.model, st.look, &wf);
+            wardrobe::dressOverLook(p, g_custom[w].add, {});
+        }
         save();
-        util::notify("%s", i18n::tr("Wear Their Look: these clothes can't be built into this look. The look is back as it was (accessories and hair are kept)").c_str());
+        if (!colour) util::notify("%s", i18n::tr("Wear Their Look: these clothes can't be built into this look. The look is back as it was (accessories and hair are kept)").c_str());
     }
     g_lastApply = util::now();
     g_applying = false;

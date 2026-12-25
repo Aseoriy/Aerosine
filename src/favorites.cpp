@@ -327,6 +327,7 @@ void buildFavorites(ui::Menu& m) {
             it.value = [] { return i18n::tr("Go"); };
             it.ref = ref;
             it.remember = false;
+            if (row) m.offIf(row->offWhy);  // 0.15.0: off there, so off here, for the same reason
             continue;
         }
         m.items.emplace_back();  // gone: listed until it's taken off

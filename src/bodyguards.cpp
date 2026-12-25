@@ -2448,6 +2448,29 @@ void bringGuardsRow(ui::Menu& m) {
     });
 }
 
+void healGuardsRow(ui::Menu& m) {
+    m.action("Heal Bodyguards", "Restore injured guards to full health without changing their toughness or orders.", [] {
+        const Handle player = wd::player();
+        int living = 0, injured = 0, healed = 0;
+        for (const Guard& g : g_guards) {
+            const Handle p = g.ped;
+            if (g.deadAt != 0 || p == player || !ent::exists(p) || !ent::isPed(p) || pd::isKilled(p)) continue;
+            const int hp = ent::health(p), limit = ent::maxHealth(p);
+            if (hp <= 0 || limit <= 0) continue;
+            ++living;
+            util::log("bodyguards: heal: %s has %d of %d", g.name.c_str(), hp, limit);
+            if (hp >= limit) continue;
+            ++injured;
+            // setHealth also replaces the maximum. Keep this guard's own limit.
+            ent::setHealthBy(p, limit, {});
+            if (ent::health(p) >= limit) ++healed;
+        }
+        if (!living) util::notify("No living bodyguards to heal");
+        else if (!injured) util::notify("All bodyguards are already at full health");
+        else util::notify("Bodyguards healed: %d of %d", healed, injured);
+    }).markNew("0.15.0");
+}
+
 void dismissAllRow(ui::Menu& m) {
     m.action("Dismiss All", "Send every bodyguard away (they're removed).", [] {
         const size_t n = g_guards.size();
@@ -2657,6 +2680,7 @@ int buildMenu() {
     };
 
     ui::get(guards).rebuild = [](ui::Menu& m) {
+        healGuardsRow(m);
         int n = 0;
         for (const Guard& g : g_guards) {
             if (!ent::exists(g.ped)) continue;
@@ -2677,6 +2701,7 @@ int buildMenu() {
         followMeRow(m);
         holdPositionRow(m);
         bringGuardsRow(m);
+        healGuardsRow(m);
         dismissAllRow(m);
         m.link("Status", status, "How the squad is doing right now.")
             .val([] { return util::fmt("%d / %d", alive(), kMax); })

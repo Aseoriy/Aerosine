@@ -196,7 +196,7 @@ replaces taken off with 0x027AB720 (clothing only on a ped with both body layers
 hair always; the wardrobe category's `kParts`); then `_0x33E80177B03DA5B6`. Nothing is left waiting inside the game:
 StreamAndEquipItem's async completion (and so the teardown crash nvianin hit at 0x04FAF65F when an AI ped streamed
 out) isn't used, and the script command finds the ped again at the moment of the call or does nothing. Pieces Kerosene
-put on are remembered per ped and come off with `_0xD91AA37E72B91618`. Guards: build stamp and image size, the first
+put on are remembered per ped and come off with `_0xD91AA37E72B91618`. Guards: build stamp, the first
 bytes of 0x01A67930, 0x019E4DD0 and 0x007A0E80, both natives present, every call under SEH (a fault switches it off).
 
 Log lines: `wardrobe: NAME on PED: key LO HI gender G, loaded in S s (N requests), took off [cats], look A -> B

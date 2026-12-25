@@ -9,7 +9,7 @@
 // Both are for this exact build (PE timestamp 0x6AF783D4 = 1794606036, Xbox Series 1.0.2.1), and so is this file.
 //
 // What keeps it from hurting anything:
-//  - nothing is called unless the image has this build's timestamp and size, AND the first bytes of every game
+//  - nothing is called unless the image has this build's timestamp, AND the first bytes of every game
 //    function used match what the two projects recorded;
 //  - every call into the game and every raw read is under SEH, and a fault switches the feature off for the session;
 //  - the item is checked before anything is written (its definition's type hash is the cash item, the balance is
@@ -46,7 +46,6 @@ const char* text(Result r) {
 
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
-constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint32_t kMoneyItem = 0x7C407083u;      // joaat("currency_cash"): the item's type
 constexpr uint32_t kBucketHash[3] = {0x96F2DE61u, 0x545AA73Au, 0xA1768710u};  // wallet, bank, stash (VISE's PATHSET_PLAYER_CURRENCY[_BANK|_STASH])
 constexpr uint64_t kQtyOff = 0x18, kDefOff = 0x38, kDefHashOff = 0x08;  // item: int64 quantity, -> definition, whose +8 is the type
@@ -76,6 +75,7 @@ const Sig kSigs[] = {
     {uint32_t(kCopy16Rva), {0x48, 0x85, 0xC9, 0x74, 0x08, 0xC5, 0xF8, 0x10, 0x02, 0xC5, 0xF8, 0x11}},
     {uint32_t(kNoopRva), {0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC}},
     {uint32_t(kEntityFromHandleRva), {0x48, 0x83, 0xEC, 0x28, 0xE8, 0x17, 0x00, 0x00, 0x00, 0x48, 0x85, 0xC0}},
+    {0x00051993, {0x48, 0x8B, 0x05, 0x9E, 0x54, 0xB0, 0x0A, 0x48, 0x85, 0xC0, 0x74, 0x4A}},  // mov rax,[kInfoRva]
 };
 
 // ---- Paying a character (0.10.1): its own inventory, credited by the game's own transaction call. The method (pay an
@@ -92,6 +92,7 @@ const Sig kPaySigs[] = {
     {uint32_t(kPedEntityRva), {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8, 0x86, 0x8F, 0x1C, 0xFB, 0x48, 0x85}},
     {uint32_t(kInventoryCashRva), {0x48, 0x85, 0xC9, 0x74, 0x10, 0xBA, 0x83, 0x70, 0x40, 0x7C, 0x41, 0xB8}},
     {uint32_t(kPayRva), {0x4D, 0x85, 0xC9, 0x0F, 0x8F, 0xA7, 0x7E, 0xCC, 0x01, 0x8B, 0x05, 0x41}},
+    {0x011FC939, {0x8B, 0x05, 0x41, 0x04, 0x94, 0x09, 0x89, 0x02, 0xC3, 0xCC, 0xCC, 0xCC}},  // mov eax,[kNoTransactionRva]
 };
 using PedEntityFn = uint64_t(__fastcall*)(const Ped* ref);
 using InventoryCashFn = int64_t(__fastcall*)(uint64_t inventory);
@@ -121,6 +122,7 @@ const Sig kBankPaySigs[] = {
     {uint32_t(kFreeChangeRva), {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48}},
     {uint32_t(kCommitRva), {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xD6, 0x49, 0x8B}},
     {uint32_t(kFreeRva), {0xE9, 0x1B, 0x00, 0x00, 0x00, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC}},
+    {0x02EC48AE, {0xC5, 0xF8, 0x28, 0x05, 0x4A, 0x20, 0xCF, 0x07, 0x48, 0x8D, 0x4C, 0x24}},  // vmovaps xmm0,[kNoItemIdRva]
 };
 constexpr uint32_t kSlotSize = 0x38;
 // The list the slot search fills: it starts on its own four slots and moves to the game's heap when there are more.
@@ -206,13 +208,12 @@ bool check() {
     if (g_state) return g_state > 0;
     g_state = -1;
     g_base = reinterpret_cast<uint64_t>(getGameBase());
-    uint32_t pe = 0, stamp = 0, size = 0;
-    if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4) ||
-        !peek(g_base + pe + 0x18 + 0x38, &size, 4)) {
+    uint32_t pe = 0, stamp = 0;
+    if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4)) {
         g_why = "the game image can't be read";
         return false;
     }
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) {
+    if (stamp != KEROSENE_GAME_BUILD) {
         g_why = util::fmt("needs game build 1.0.2.1 (this one is %08X)", stamp);
         return false;
     }
@@ -566,7 +567,7 @@ bool creditSupported(std::string* why) {
         for (const Sig& s : kPaySigs) {
             uint8_t now[12] = {};
             if (!peek(g_base + s.rva, now, 12) || memcmp(now, s.b, 12) != 0) {
-                util::log("wallet: paying a character is off: the bytes at RVA %08X don't match", s.rva);
+                util::log("wallet: paying a character and adding items are off: the bytes at RVA %08X don't match", s.rva);
                 g_payState = -1;
                 break;
             }
@@ -639,7 +640,7 @@ bool bankCreditSupported(std::string* why) {
         for (const Sig& s : kBankPaySigs) {
             uint8_t now[12] = {};
             if (!peek(g_base + s.rva, now, 12) || memcmp(now, s.b, 12) != 0) {
-                util::log("wallet: paying into BuckMe is off: the bytes at RVA %08X don't match", s.rva);
+                util::log("wallet: paying into BuckMe and adding items are off: the bytes at RVA %08X don't match", s.rva);
                 s_state = -1;
                 break;
             }
@@ -729,7 +730,7 @@ int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* r
     if (kept) *kept = 0;
     if (refused) *refused = 0;
     if (g_faulted) return -1;
-    if (!check()) return -1;  // the build check, the same one the cash rows run
+    if (!bankCreditSupported()) return -1;  // the bytes of the transaction routines it calls
     Purse p;
     if (!guardedPurse(who, &p) || !p.query) return -2;
     __try {
@@ -791,7 +792,7 @@ static uint64_t swapWords(uint64_t v) { return (v << 32) | (v >> 32); }
 int addItemTo(const Ped& who, uint32_t item, const uint64_t parent[2], uint32_t slotType, int* offered) {
     if (offered) *offered = 0;
     if (g_faulted) return -1;
-    if (!check()) return -1;
+    if (!bankCreditSupported()) return -1;
     Purse p;
     if (!guardedPurse(who, &p) || !p.query) return -2;
     __try {
@@ -857,7 +858,7 @@ int addItemTo(const Ped& who, uint32_t item, const uint64_t parent[2], uint32_t 
 }
 
 int slotOwners(const Ped& who, uint32_t item, uint32_t slotType, SlotOwner* out, int max) {
-    if (g_faulted || !check()) return -1;
+    if (g_faulted || !bankCreditSupported()) return -1;
     Purse p;
     if (!guardedPurse(who, &p) || !p.query) return -1;
     int n = 0;
@@ -919,17 +920,22 @@ const Sig kAddSigs[] = {
     {uint32_t(kAddDestroy), {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48}},
     {uint32_t(kAddLock), {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28}},
     {uint32_t(kAddUnlock), {0x48, 0x8B, 0x01, 0xFF, 0x49, 0x10, 0x75, 0x2A, 0x49, 0xB8, 0x00, 0x00}},
+    {0x04AA146A, {0x48, 0x8B, 0x0D, 0x67, 0x17, 0xE8, 0x05, 0xE8, 0xDA, 0x38, 0x0A, 0xFC}},  // mov rcx,[kAddManager]; call kAddFind
+    {0x03C04879, {0x48, 0x8D, 0x0D, 0x60, 0xFC, 0xEC, 0x06, 0x48, 0x83, 0xC4, 0x30, 0x5E}},  // lea rcx,[kAddMutex]
+    {0x011FC939, {0x8B, 0x05, 0x41, 0x04, 0x94, 0x09, 0x89, 0x02, 0xC3, 0xCC, 0xCC, 0xCC}},  // mov eax,[kNoTransactionRva]
 };
 int g_addChecked = 0;  // 0 not yet, 1 matches, -1 doesn't
 bool addSigsOk() {
     if (g_addChecked) return g_addChecked > 0;
     g_addChecked = -1;
     if (!g_base || getGameVersion() != KEROSENE_GAME_BUILD) return false;
-    for (const Sig& s : kAddSigs)
-        if (memcmp(reinterpret_cast<const void*>(g_base + s.rva), s.b, sizeof(s.b)) != 0) {
+    for (const Sig& s : kAddSigs) {
+        uint8_t now[12] = {};
+        if (!peek(g_base + s.rva, now, 12) || memcmp(now, s.b, 12) != 0) {
             util::log("wallet: addItemAt off: the bytes at RVA %08X don't match", s.rva);
             return false;
         }
+    }
     g_addChecked = 1;
     return true;
 }

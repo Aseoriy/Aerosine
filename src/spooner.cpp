@@ -27,7 +27,11 @@
 // (pads::keepCameraPad), so your frozen character no longer walks on the spot. The flight eases in and out. The object
 // browser (Tab / Y): everything you can spawn without leaving Spooner Mode, drawn where the menu sits in its theme.
 #include "kerosene.h"
+#include "click_claim.h"
+#include "mouse_turn.h"
+#include "camera_motion.h"
 #include "toast_layout.h"
+#include "window_chain.h"
 
 #include <atomic>
 #include <cctype>
@@ -71,12 +75,32 @@ bool gameFocused() {
 
 #if defined(_WIN32) && defined(_MSC_VER)
 bool g_ateL = false, g_ateR = false, g_ateM = false;  // window thread only
+clicks::Claim g_claim;                                // window thread only
+// For the log, which is the script thread's: a click the layer got, or its first one that didn't bring the mouse back.
+enum { kNoteGiven = 1, kNoteKept = 2 };
+std::atomic<int> g_note{0};
+RECT g_noteClip{}, g_noteWin{};  // written before g_note is set, read after
+void note(HWND h, int what) {
+    if (g_note.load() != 0) return;
+    GetClipCursor(&g_noteClip);
+    GetWindowRect(h, &g_noteWin);
+    g_note = what;
+}
+void logNote() {
+    const int n = g_note.load();
+    if (!n) return;
+    util::log("spooner: the layer doesn't hold the mouse (cursor kept in %ld %ld to %ld %ld, window %ld %ld to %ld %ld): %s",
+              g_noteClip.left, g_noteClip.top, g_noteClip.right, g_noteClip.bottom, g_noteWin.left, g_noteWin.top,
+              g_noteWin.right, g_noteWin.bottom,
+              n == kNoteGiven ? "this left click is the layer's, to take it back" : "the clicks are the Spooner's all the same");
+    g_note = 0;
+}
 
 struct Fwd {
     volatile uint64_t fn;     // the Spooner's procedure, or 0
     uint64_t orig;            // the procedure it was put in front of
     uint64_t callWindowProc;  // user32!CallWindowProcW
-    uint64_t pad;
+    uint64_t top;             // 0.15.0 (#385): the message being handed on (window_chain.h)
     uint8_t code[64];
 };
 Fwd* g_fwd = nullptr;
@@ -108,19 +132,127 @@ bool larpHasMouse(HWND h) {
     return ClientToScreen(h, &tl) && ClientToScreen(h, &br) && vodkaClip(r, tl, br);
 }
 
+// 0.15.0: the camera turned by the cursor's own steps (mouse_turn.h). While the layer doesn't hold the mouse it's kept in
+// the game's window (one pixel further in than Vodka does, to tell the two apart) and hidden.
+std::atomic<bool> g_ours{false};
+RECT g_ourClip{}, g_ourWish{};  // as Windows set it, and as asked for
+mouseturn::Turn g_turn;
+bool g_turnSaid = false;
+// The mouse's own counts, from the raw input messages the layer asked Windows for (camera_motion.h, Source).
+std::atomic<bool> g_rawOn{false};
+std::atomic<long> g_rawX{0}, g_rawY{0};
+cammotion::Source g_source;
+const char* g_sourceName = "not moved";
+void noteRaw(LPARAM lp) {
+    RAWINPUT ri;
+    UINT size = sizeof ri;
+    if (GetRawInputData(reinterpret_cast<HRAWINPUT>(lp), RID_INPUT, &ri, &size, sizeof(RAWINPUTHEADER)) == UINT(-1) ||
+        ri.header.dwType != RIM_TYPEMOUSE || (ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE))
+        return;  // absolute: a tablet or a remote desktop
+    g_rawX += ri.data.mouse.lLastX;
+    g_rawY += ri.data.mouse.lLastY;
+}
+void letGo() {
+    if (!g_ours.exchange(false)) return;
+    RECT now;
+    if (GetClipCursor(&now) && EqualRect(&now, &g_ourClip)) ClipCursor(nullptr);
+}
+// Script thread, each frame. RAWOK: the mouse's own counts may be used. GAME: how far the game's camera turned, in radians.
+// The steps to turn by, in counts or pixels; true: counts.
+bool turn(HWND h, bool on, bool rawOk, float game, float* dx, float* dy) {
+    *dx = *dy = 0.f;
+    const long rx = g_rawX.exchange(0), ry = g_rawY.exchange(0);
+    RECT clip, client;
+    POINT cur, tl{0, 0};
+    static POINT s_cur{0, 0};
+    on = on && h && GetForegroundWindow() == h && GetClipCursor(&clip) && GetClientRect(h, &client) && client.right > 16 &&
+         client.bottom > 16 && ClientToScreen(h, &tl) && GetCursorPos(&cur);
+    g_rawOn = on && rawOk;
+    if (!on) {
+        letGo();
+        g_turn.frame(false, 0, 0, 0.f);
+        if (!h) g_source.reset(), g_sourceName = "not moved";
+        return false;
+    }
+    const ui::Layer l = ui::layer();
+    const bool known = l == ui::Layer::Larp || l == ui::Layer::Vodka || l == ui::Layer::Shadder;
+    const bool box = clip.right - clip.left <= 4 && clip.bottom - clip.top <= 4;  // larp's: the cursor can't move
+    if (larpHasMouse(h)) {
+        g_ours = false;  // the layer's own clip is in place by now
+    } else {
+        const RECT wish{tl.x + 2, tl.y + 2, tl.x + client.right - 2, tl.y + client.bottom - 2};
+        if (!g_ours.load() || !EqualRect(&clip, &g_ourClip) || !EqualRect(&wish, &g_ourWish)) {
+            ClipCursor(&wish);
+            GetClipCursor(&g_ourClip);  // cut to the screen where the window reaches past it
+            g_ourWish = wish;
+        }
+        g_ours = true;
+    }
+    const bool cursorMoved = !box && std::labs(cur.x - s_cur.x) + std::labs(cur.y - s_cur.y) >= 8;
+    s_cur = cur;
+    if (g_source.raw(rawOk, rx || ry, cursorMoved)) {
+        g_turn.frame(false, 0, 0, 0.f);
+        g_sourceName = "its own counts";
+        *dx = float(rx);
+        *dy = float(ry);
+        return true;
+    }
+    if (!known || box) {
+        g_turn.frame(false, 0, 0, 0.f);
+        g_sourceName = "through the game's camera";
+        return false;
+    }
+    const mouseturn::Step s = g_turn.frame(true, cur.x, cur.y, game);
+    if (s.putBack) {
+        SetCursorPos(tl.x + client.right / 2, tl.y + client.bottom / 2);
+        if (GetCursorPos(&cur)) g_turn.rests(cur.x, cur.y);
+        s_cur = cur;
+    }
+    *dx = s.dx;
+    *dy = s.dy;
+    if (s.dx != 0.f || s.dy != 0.f) {
+        g_sourceName = "the cursor's steps";
+        if (!g_turnSaid) util::log("spooner: the mouse's own counts don't reach Aerosine: the cursor's steps turn the camera");
+        g_turnSaid = true;
+    } else if (g_turn.games()) {
+        g_sourceName = "through the game's camera";
+    }
+    return false;
+}
+
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     const bool eat = g_eat.load();
     switch (m) {
+    case WM_SETCURSOR:
+        if (g_ours.load() && LOWORD(lp) == HTCLIENT) {  // no arrow over the crosshair
+            SetCursor(nullptr);
+            return TRUE;
+        }
+        break;
+    case WM_INPUT:
+        if (g_rawOn.load(std::memory_order_relaxed)) noteRaw(lp);
+        break;
     case WM_MOUSEWHEEL:
         g_wheel += short(HIWORD(wp)) / WHEEL_DELTA;
         if (eat) return 0;
         break;
     case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK:
-        if (eat && !larpHasMouse(h)) {  // let larp take the mouse back (after Alt+Tab); not a Spooner click
-            g_regrabClick = true;
-            break;
+        if (eat) {
+            const bool held = g_ours.load() || larpHasMouse(h);  // or Kerosene does (turn)
+            if (g_claim.layers(held)) {  // let larp take the mouse back (after Alt+Tab); not a Spooner click
+                g_regrabClick = true;
+                note(h, kNoteGiven);
+                break;
+            }
+            static bool s_kept = false;  // 0.15.0: once per loss is enough for the log
+            if (!held && !s_kept) note(h, kNoteKept);
+            s_kept = !held;
+            g_ateL = true;
+            return 0;
         }
-        if (eat) { g_ateL = true; return 0; }
+        break;
+    case WM_KILLFOCUS:
+        g_claim.focusLost();
         break;
     case WM_LBUTTONUP:
         if (g_ateL) { g_ateL = false; return 0; }
@@ -140,7 +272,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     default:
         break;
     }
-    return CallWindowProcW(reinterpret_cast<WNDPROC>(g_fwd->orig), h, m, wp, lp);
+    return winchain::pass(g_fwd->orig, g_fwd->top, h, m, wp, lp);
 }
 
 void put64(uint8_t*& p, uint64_t v) { memcpy(p, &v, 8); p += 8; }
@@ -190,6 +322,8 @@ bool attach(HWND w) {
 }
 void detach() {
     g_eat = false;
+    g_rawOn = false;
+    letGo();
     if (g_fwd) InterlockedExchange64(reinterpret_cast<volatile LONG64*>(&g_fwd->fn), 0);  // pass everything on again
 }
 
@@ -214,6 +348,10 @@ bool button(int vk) {
 }
 #else
 bool attach(HWND) { return false; }
+void logNote() {}
+void letGo() {}
+const char* g_sourceName = "the game's camera";
+bool turn(HWND, bool, bool, float, float* dx, float* dy) { *dx = *dy = 0.f; return false; }
 void detach() {}
 bool button(int) { return false; }
 #endif
@@ -698,7 +836,7 @@ struct Cam {
 } g_cam;
 bool g_on = false, g_want = false;
 HWND g_hwnd = nullptr;
-Vector3 g_vel;  // the camera's speed (m/s), eased toward what the keys and sticks ask for: no jolt starting or stopping
+cammotion::Rig g_rig;  // 0.15.0: even steps, the look let out smoothly, the speed eased (camera_motion.h)
 void browserOpen(bool on);  // the object browser (below)
 const wchar_t* kStateFile = L"state.ini";
 
@@ -764,7 +902,7 @@ void applyCam() {
 // ---- grab state and the crosshair ----
 bool g_grabbing = false;
 Entity g_grabE;
-float g_grabDist = 5.f;
+float g_grabDist = 5.f, g_grabWant = 5.f;  // how far off it is, and is going to be (the wheel, 0.15.0)
 Vector3 g_grabOff;
 bool g_press = false;
 double g_pressAt = 0;
@@ -873,6 +1011,7 @@ void endGrab() {
     g_pagesDirty = true;
 }
 
+void finishTurn();
 void leave() {
     endGrab();
     if (g_cam.h >= 0) {
@@ -885,12 +1024,17 @@ void leave() {
     const Ped p = game::me();
     if (exists(p) && !player::state().freeze) ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
     mouse::take(false);
+    finishTurn();
+    camfeel::report("spooner", g_rig, mouse::g_sourceName);
+    float mx = 0.f, my = 0.f;
+    mouse::turn(nullptr, false, false, 0.f, &mx, &my);  // the cursor is let go, and starts afresh next time
     browserOpen(false);
     g_on = g_want = false;
     g_press = false;
     saveState(false);
 }
 
+int g_clickLog = 0;  // clicks logged this Spooner Mode
 bool enter() {
     const Ped p = game::me();
     if (!exists(p)) { util::notify("Spooner: no player yet"); return false; }
@@ -914,10 +1058,11 @@ bool enter() {
     g_hwnd = gameWindow();
     if (!mouse::attach(g_hwnd)) util::log("spooner: no wheel (couldn't reach the game window's procedure); the Nearer / Farther keys still work");
     mouse::takeWheel();
+    g_clickLog = 0;
     for (bool& w : g_actWas) w = true;  // a key held while entering doesn't fire
     readPad();
     g_padSwallow = g_pad.btn;  // nor a pad button (A on the menu's Spooner Mode row)
-    g_vel = vec(0.f, 0.f, 0.f);
+    g_rig = {};
     g_on = true;
     saveState(true);
     return true;
@@ -932,9 +1077,10 @@ void startGrab(const Entity& e) {
     const Vector3 p = game::coords(e);
     const Vector3 d = camDir();
     const Vector3 hp = (g_hitOk && g_hover == e) ? g_hitPos : p;
-    g_grabDist = std::max(0.5f, dot(sub(hp, g_cam.pos), d));
+    g_grabDist = g_grabWant = std::max(0.5f, dot(sub(hp, g_cam.pos), d));
     g_grabOff = sub(p, add(g_cam.pos, mul(d, g_grabDist)));
     ENTITY::FREEZE_ENTITY_POSITION(e, TRUE);
+    if (++g_clickLog <= 12) util::log("spooner: dragging %s", r.name.c_str());
     g_grabbing = true;
     g_grabE = e;
 }
@@ -1041,7 +1187,7 @@ void spawnJob(const SpawnReq& q) {
     g_lastKey = q.key;
     g_lastName = q.name;
 }
-void queueSpawn(const SpawnReq& q) { jobs::post(("Spooner: spawning " + q.name).c_str(), [q] { spawnJob(q); }); }
+void queueSpawn(const SpawnReq& q) { jobs::post(util::fmt("Spooner: spawning %s", q.name.c_str()).c_str(), [q] { spawnJob(q); }); }
 
 // Where a new one goes: under the crosshair in Spooner Mode, else 8 m in front of you.
 Vector3 spawnPoint() {
@@ -1059,6 +1205,7 @@ void spawnModel(uint64_t key, const std::string& name) {
     queueSpawn(q);
 }
 void duplicate(const Rec& r) {
+    finishTurn();
     SpawnReq q;
     q.key = r.key;
     q.name = r.name;
@@ -1198,7 +1345,7 @@ void attach(Rec& r, const Entity& veh) {
     r.solid = g_solidDefault;
     applyAttach(r);
     const bool on = r.solid || ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY(r.e, veh) != FALSE;
-    if (on) util::notify("Attached %s to %s%s", r.name.c_str(), nameOf(game::modelOf(veh)).c_str(), r.solid ? " (solid)" : "");
+    if (on) util::notify("Attached %s to %s%s", r.name.c_str(), nameOf(game::modelOf(veh)).c_str(), r.solid ? i18n::tr(" (solid)").c_str() : "");
     else util::notify("The game didn't attach %s", r.name.c_str());
     g_pagesDirty = true;
 }
@@ -1229,6 +1376,7 @@ void groundSel() {
     Rec* r = needSel();
     if (!r) return;
     if (r->att.valid()) return util::notify("It's attached: detach it first");
+    finishTurn();
     if (g_grabbing && g_grabE == r->e) {  // dragging it: let go here (the drag would put it straight back)
         endGrab();
         g_press = false;  // and the held button doesn't pick it up again
@@ -1238,6 +1386,7 @@ void groundSel() {
 void levelSel() {
     Rec* r = needSel();
     if (!r) return;
+    finishTurn();
     const Vector3 d = rotDeg(r->e);
     setRotDeg(r->e, vec(0.f, 0.f, d.z));
 }
@@ -1257,8 +1406,40 @@ void freezeSel() {
     Rec* r = needSel();
     if (!r) return;
     setSpoonerFrozen(*r, !r->frozen);
-    util::notify("%s: %s", r->name.c_str(), r->frozen ? "frozen" : "free (physics)");
+    util::notify("%s: %s", r->name.c_str(), i18n::tr(r->frozen ? "frozen" : "free (physics)").c_str());
 }
+// 0.15.0: a wheel click's turn glides there. The angles asked for are kept: the game gives a tip past 90 degrees back as
+// other angles for the same pose, so reading them each time stuck there.
+struct Turning {
+    Entity e;
+    Vector3 d, back;  // the angles asked for, and what the game says they are (known once BACKED)
+    bool backed = false, going = false;
+    cammotion::Glide left[3];
+} g_turning;
+bool sameAngles(Vector3 a, Vector3 b) {
+    return std::fabs(wrapDeg(a.x - b.x)) + std::fabs(wrapDeg(a.y - b.y)) + std::fabs(wrapDeg(a.z - b.z)) < 0.1f;
+}
+void turnFrame(float dt, float tau) {
+    Turning& t = g_turning;
+    if (!t.going) return;
+    Rec* r = find(t.e);
+    if (!r || !exists(t.e) || r->att.valid()) {
+        t = {};
+        return;
+    }
+    const Vector3 now = rotDeg(t.e);
+    if (!(t.backed && sameAngles(now, t.back))) t.d = now;  // turned by something else since (physics, a menu row)
+    float* v[3] = {&t.d.x, &t.d.y, &t.d.z};
+    t.going = false;
+    for (int i = 0; i < 3; ++i) {
+        *v[i] = wrapDeg(*v[i] + t.left[i].step(dt, tau, 0.02f));
+        t.going = t.going || t.left[i].left() != 0.f;
+    }
+    setRotDeg(t.e, t.d);
+    t.back = rotDeg(t.e);
+    t.backed = true;
+}
+void finishTurn() { turnFrame(0.f, 0.f); }  // the rest of it at once: before anything else reads or sets the rotation
 void turnSel(int axis, float deg) {
     Rec* r = g_grabbing ? find(g_grabE) : sel();
     if (!r) return;
@@ -1269,10 +1450,13 @@ void turnSel(int axis, float deg) {
         applyAttach(*r);
         return;
     }
-    Vector3 d = rotDeg(r->e);
-    float* v = axis == 0 ? &d.x : axis == 1 ? &d.y : &d.z;
-    *v += deg;
-    setRotDeg(r->e, d);
+    if (g_turning.e != r->e) {
+        finishTurn();
+        g_turning = {};
+        g_turning.e = r->e;
+    }
+    g_turning.left[axis].add(deg);
+    g_turning.going = true;
 }
 void deleteAllSpawned() {
     endGrab();
@@ -1292,6 +1476,7 @@ void spawnAgain() {
     else util::notify("Spawn something from Spooner > Spawn first");
 }
 void attachKey() {
+    finishTurn();
     Rec* s = sel();
     if (!s) util::notify("Select something, then point at a vehicle and press %s", keyOf(aAttach).c_str());
     else if (s->att.valid()) detach(*s);
@@ -1591,41 +1776,65 @@ void padRotate(float dt) {
         if (g_pad.ry != 0.f) turnSel(0, g_pad.ry * rate);
     } else {
         if (g_pad.rx != 0.f) turnSel(1, g_pad.rx * rate);
-        if (g_pad.ry != 0.f && g_grabbing) g_grabDist = std::clamp(g_grabDist * std::pow(2.5f, g_pad.ry * dt), 0.5f, 400.f);
+        if (g_pad.ry != 0.f && g_grabbing) g_grabWant = std::clamp(g_grabWant * std::pow(2.5f, g_pad.ry * dt), 0.5f, 400.f);
     }
 }
 // ============================================================================================
 //  one frame in Spooner Mode
 // ============================================================================================
+bool turnByMouse(bool on, bool sticksKept, float gameTurned, float fov, float* yaw, float* pitch) {
+    static HWND s_wnd = nullptr;
+    if (on && (!s_wnd || GetForegroundWindow() != s_wnd)) {
+        s_wnd = mouse::gameFocused() ? gameWindow() : nullptr;
+        if (s_wnd) mouse::attach(s_wnd);  // the counts come through there, and the arrow is hidden
+    }
+    const bool raw = mouse::turn(s_wnd, on && camfeel::mouse() > 0.f, sticksKept, gameTurned, yaw, pitch);
+    const float k = 0.002f * camfeel::mouse() * fov / 60.f;  // slower the closer the view, as the stick
+    *yaw *= k;
+    *pitch *= k;
+    return raw;
+}
 void look(bool menuOpen, float dt) {
-    const Vector3 gr = CAM::GET_GAMEPLAY_CAM_ROT(2);  // the mouse still turns the gameplay camera: follow its changes
+    const Vector3 gr = CAM::GET_GAMEPLAY_CAM_ROT(2);
+    float gy = 0.f, gp = 0.f;  // how far the game's camera turned: the mouse, where its own counts don't get here
     if (g_cam.haveGp && !menuOpen) {
-        float dy = camRad(gr.z) - camRad(g_cam.lastGp.z);
-        while (dy > 3.14159265f) dy -= 6.2831853f;
-        while (dy < -3.14159265f) dy += 6.2831853f;
-        g_cam.yaw += dy;
-        g_cam.pitch += camRad(gr.x) - camRad(g_cam.lastGp.x);
+        gy = camRad(gr.z) - camRad(g_cam.lastGp.z);
+        while (gy > 3.14159265f) gy -= 6.2831853f;
+        while (gy < -3.14159265f) gy += 6.2831853f;
+        gp = camRad(gr.x) - camRad(g_cam.lastGp.x);
     }
     g_cam.lastGp = gr;
     g_cam.haveGp = true;
+    float yaw = 0.f, pitch = 0.f, mx = 0.f, my = 0.f;
+    if (!turnByMouse(!menuOpen, g_ownRight, std::fabs(gy) + std::fabs(gp), g_fov, &mx, &my)) yaw += gy, pitch += gp;
+    yaw -= mx;
+    pitch -= my;
     if (!menuOpen) {
         const float turn = 1.6f * dt;
         if (!g_br.open) {  // the arrows move in the browser while it's open
-            if (held(aLookL)) g_cam.yaw += turn;
-            if (held(aLookR)) g_cam.yaw -= turn;
-            if (held(aLookU)) g_cam.pitch += turn;
-            if (held(aLookD)) g_cam.pitch -= turn;
+            if (held(aLookL)) yaw += turn;
+            if (held(aLookR)) yaw -= turn;
+            if (held(aLookU)) pitch += turn;
+            if (held(aLookD)) pitch -= turn;
         }
         // 0.12.0: the right stick, Spooner Mode's own (curved; faster the wider the view)
         if (g_ownRight && g_pad.have && !padRotateMode()) {  // a shoulder held with a selection: the stick turns it
-            const float k = g_fov / 60.f;
-            g_cam.yaw -= g_pad.rx * 2.7f * k * dt;
-            g_cam.pitch += g_pad.ry * 1.9f * k * dt;
+            const float k = g_fov / 60.f * camfeel::stick() * dt;
+            yaw -= g_pad.rx * 2.7f * k;
+            pitch += g_pad.ry * 1.9f * k;
         }
     }
+    const float tau = cammotion::lookTau(camfeel::smoothing());
+    g_rig.yaw.add(yaw);
+    g_rig.pitch.add(pitch);
+    g_cam.yaw += g_rig.yaw.step(dt, tau);
+    g_cam.pitch += g_rig.pitch.step(dt, tau);
     while (g_cam.yaw > 3.14159265f) g_cam.yaw -= 6.2831853f;
     while (g_cam.yaw < -3.14159265f) g_cam.yaw += 6.2831853f;
-    g_cam.pitch = std::clamp(g_cam.pitch, -1.55f, 1.55f);
+    if (std::fabs(g_cam.pitch) > 1.55f) {
+        g_cam.pitch = std::clamp(g_cam.pitch, -1.55f, 1.55f);
+        g_rig.pitch.clear();
+    }
 }
 
 void fly(bool menuOpen, float dt) {
@@ -1648,13 +1857,11 @@ void fly(bool menuOpen, float dt) {
     fwd = std::clamp(fwd, -1.f, 1.f);
     side = std::clamp(side, -1.f, 1.f);
     up = std::clamp(up, -1.f, 1.f);
-    const float v = 10.f * g_speed * mult;
+    const float v = 10.f * g_speed * mult, tau = cammotion::flyTau(camfeel::smoothing());
     const Vector3 f = camDir(), r = vec(std::cos(g_cam.yaw), std::sin(g_cam.yaw), 0.f);
-    const Vector3 want = vec((f.x * fwd + r.x * side) * v, (f.y * fwd + r.y * side) * v, (f.z * fwd + up) * v);
-    const float k = 1.f - std::exp(-14.f * dt);
-    g_vel = add(g_vel, mul(sub(want, g_vel), k));
-    if (len(g_vel) < 0.01f && len(want) == 0.f) g_vel = vec(0.f, 0.f, 0.f);
-    g_cam.pos = add(g_cam.pos, mul(g_vel, dt));
+    const float x = g_rig.x.step((f.x * fwd + r.x * side) * v, dt, tau), y = g_rig.y.step((f.y * fwd + r.y * side) * v, dt, tau),
+                z = g_rig.z.step((f.z * fwd + up) * v, dt, tau);
+    g_cam.pos = add(g_cam.pos, vec(x, y, z));
 }
 
 // 0.14.1: the crosshair's line only finds what the game says it hit, so something Spooner placed without a collision
@@ -1738,6 +1945,10 @@ void ray() {
     if (veh && e != g_selE) g_lastVeh = e;  // the attach target: never the thing you'd attach
 }
 
+// 0.15.0: what the first clicks of each Spooner Mode did, for the log.
+void logClick(const char* what, const char* name) {
+    if (++g_clickLog <= 12) util::log("spooner: click: %s", util::fmt(what, name).c_str());
+}
 void mouseFrame(double t) {
     // Left button or Select / Drag: select (a tap) or drag (held). Right button: deselect.
     static bool lWas = false, rWas = false;
@@ -1791,9 +2002,11 @@ void mouseFrame(double t) {
         if (g_grabbing) endGrab();
         else if (g_press) {
             if (g_pressTarget.valid() && exists(g_pressTarget)) {
-                adopt(g_pressTarget, false, false);
+                const Rec& picked = adopt(g_pressTarget, false, false);
+                logClick("selected %s", picked.name.c_str());
                 select(g_pressTarget);
             } else {
+                logClick(g_hitOk ? "nothing that can be picked there%s" : "nothing in reach there%s", "");
                 select(Entity{});
             }
         }
@@ -1806,8 +2019,11 @@ void mouseFrame(double t) {
     }
     if (wheel) {
         const bool sh = held(aYaw), al = held(aPitch), ct = held(aRoll);
-        if (sh || al || ct) turnSel(sh ? 2 : al ? 0 : 1, turnStep() * float(wheel));
-        else if (g_grabbing) g_grabDist = std::clamp(g_grabDist * std::pow(1.12f, float(wheel)), 0.5f, 400.f);
+        if (sh || al || ct) {
+            if (++g_clickLog <= 12) util::log("spooner: wheel: turning %s", sel() ? sel()->name.c_str() : "nothing (nothing is selected)");
+            turnSel(sh ? 2 : al ? 0 : 1, turnStep() * float(wheel));
+        }
+        else if (g_grabbing) g_grabWant = std::clamp(g_grabWant * std::pow(1.12f, float(wheel)), 0.5f, 400.f);
         else g_speed = std::clamp(g_speed * std::pow(1.25f, float(wheel)), 0.05f, 20.f);
     }
 }
@@ -1861,9 +2077,10 @@ void keys(bool menuOpen, double now) {
     if (t) attachKey();
 }
 
-void updateGrab() {
+void updateGrab(float dt) {
     if (!g_grabbing) return;
     if (!exists(g_grabE)) { g_grabbing = false; return; }
+    g_grabDist *= std::pow(g_grabWant / g_grabDist, cammotion::part(dt, 0.06f));  // a wheel click glides there
     const Vector3 target = add(add(g_cam.pos, mul(camDir(), g_grabDist)), g_grabOff);
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(g_grabE, target, FALSE, FALSE, FALSE, -1.0f);
 }
@@ -2337,6 +2554,7 @@ void applyPos() {
 void applyRot() {
     Rec* r = sel();
     if (!r || r->att.valid()) return;
+    g_turning = {};
     setRotDeg(r->e, vec(g_ed.rot[0], g_ed.rot[1], g_ed.rot[2]));
 }
 void applyOffset() {
@@ -2358,11 +2576,11 @@ void buildEdit(ui::Menu& m) {
     const bool v = isVeh(r->e), pd = isPedE(r->e);
     m.info(v ? "Vehicle" : pd ? "Ped" : "Object",
            util::fmt("Model 0x%016llX. %s", (unsigned long long)r->key,
-                     r->spawned ? "Spawned by the Spooner."
-                     : v        ? "A vehicle the Spooner took over (traffic, yours, or another mod's)."
-                     : pd       ? "A ped the Spooner took over (from the street or another mod)."
-                                : "A prop the Spooner took over (from the map or another mod)."),
-           [] { Rec* s = sel(); return s ? s->name : std::string("nothing"); });
+                     r->spawned ? i18n::tr("Spawned by the Spooner.").c_str()
+                     : v        ? i18n::tr("A vehicle the Spooner took over (traffic, yours, or another mod's).").c_str()
+                     : pd       ? i18n::tr("A ped the Spooner took over (from the street or another mod).").c_str()
+                                : i18n::tr("A prop the Spooner took over (from the map or another mod).").c_str()),
+           [] { Rec* s = sel(); return s ? s->name : i18n::tr("nothing"); });
     if (r->att.valid()) {
         m.link("Attached: move it on Attach to Vehicle", g_attachM, "Its offset from the vehicle is set there.");
     } else {
@@ -2373,7 +2591,7 @@ void buildEdit(ui::Menu& m) {
         for (int i = 0; i < 3; ++i)
             m.real(rn[i], &g_ed.rot[i], -180.f, 180.f, turnStep(), "%.1f\xC2\xB0", "Rotation in degrees. The step is Turn Step on the Spooner page.", applyRot);
     }
-    m.toggle("Frozen", &g_ed.frozen, "On: it stays exactly where it is. Off: physics, it can fall or be pushed. Key: " + keyOf(aFreeze) + ".", [] {
+    m.toggle("Frozen", &g_ed.frozen, i18n::tr("On: it stays exactly where it is. Off: physics, it can fall or be pushed. Key: ") + keyOf(aFreeze) + ".", [] {
         if (Rec* s = sel()) setSpoonerFrozen(*s, g_ed.frozen);
     });
     m.toggle("Collision", &g_ed.collision, "Off: you and cars pass through it.", [] {
@@ -2395,10 +2613,10 @@ void buildEdit(ui::Menu& m) {
             else ENTITY::SET_ENTITY_ALPHA(s->e, s->alpha, FALSE);
         }
     });
-    m.action("Place on Ground", "Settle it on the ground under it. Key: " + keyOf(aGround) + ".", groundSel);
-    m.action("Level", "Pitch and roll back to 0, keeping the way it faces. Key: " + keyOf(aLevel) + ".", levelSel);
-    m.action("Duplicate", "A copy in the same place, selected (drag it away). Key: " + keyOf(aCopy) + ".", [] { if (Rec* s = needSel()) duplicate(*s); });
-    m.action("Delete", "Remove it from the world. Key: " + keyOf(aDelete) + ".", deleteSel);
+    m.action("Place on Ground", i18n::tr("Settle it on the ground under it. Key: ") + keyOf(aGround) + ".", groundSel);
+    m.action("Level", i18n::tr("Pitch and roll back to 0, keeping the way it faces. Key: ") + keyOf(aLevel) + ".", levelSel);
+    m.action("Duplicate", i18n::tr("A copy in the same place, selected (drag it away). Key: ") + keyOf(aCopy) + ".", [] { if (Rec* s = needSel()) duplicate(*s); });
+    m.action("Delete", i18n::tr("Remove it from the world. Key: ") + keyOf(aDelete) + ".", deleteSel);
     m.action("Deselect", "Right click does the same in Spooner Mode.", [] { select(Entity{}); });
     m.link("Attach to Vehicle", g_attachM, "Attach it to a car or truck, and move it there.");
 }
@@ -2406,13 +2624,13 @@ void buildEdit(ui::Menu& m) {
 void buildAttach(ui::Menu& m) {
     Rec* r = sel();
     if (r) syncEdit();
-    m.info("Selected", "What to attach.", [] { Rec* s = sel(); return s ? s->name : std::string("nothing"); });
-    m.info("Attached To", "", [] { Rec* s = sel(); return s && s->att.valid() ? nameOf(game::modelOf(s->att)) : std::string("nothing"); });
+    m.info("Selected", "What to attach.", [] { Rec* s = sel(); return s ? s->name : i18n::tr("nothing"); });
+    m.info("Attached To", "", [] { Rec* s = sel(); return s && s->att.valid() ? nameOf(game::modelOf(s->att)) : i18n::tr("nothing"); });
     m.info("Last Pointed Vehicle", "The last vehicle under the crosshair in Spooner Mode.",
-           [] { return exists(g_lastVeh) ? nameOf(game::modelOf(g_lastVeh)) : std::string("none yet"); });
+           [] { return exists(g_lastVeh) ? nameOf(game::modelOf(g_lastVeh)) : i18n::tr("none yet"); });
     if (!r) return;
     m.action("Attach to Last Pointed Vehicle",
-             "Keeps it where it is now, relative to the vehicle. In Spooner Mode: point at the vehicle and press " + keyOf(aAttach) + ".",
+             i18n::tr("Keeps it where it is now, relative to the vehicle. In Spooner Mode: point at the vehicle and press ") + keyOf(aAttach) + ".",
              [] { if (Rec* s = needSel()) attach(*s, g_lastVeh); });
     m.action("Attach to My Vehicle", "The vehicle you're in.", [] {
         if (Rec* s = needSel()) {
@@ -2466,8 +2684,9 @@ void buildDb(ui::Menu& m) {
         const Vector3 p = game::coords(r.e);
         const bool v = isVeh(r.e), pd = isPedE(r.e);
         const int id = r.id;
-        m.action(v ? r.name + "  (vehicle)" : pd ? r.name + "  (ped)" : r.name,
-                 util::fmt("%s at %.1f, %.1f, %.1f. Select it.", r.spawned ? "Spawned" : (v || pd) ? "Taken over" : "Map prop", p.x, p.y, p.z),
+        m.action(v ? r.name + i18n::tr("  (vehicle)") : pd ? r.name + i18n::tr("  (ped)") : r.name,
+                 util::fmt("%s at %.1f, %.1f, %.1f. Select it.",
+                           i18n::tr(r.spawned ? "Spawned" : (v || pd) ? "Taken over" : "Map prop").c_str(), p.x, p.y, p.z),
                  [id] {
                      for (const Rec& x : g_db)
                          if (x.id == id) {
@@ -2481,7 +2700,7 @@ void buildDb(ui::Menu& m) {
 void buildControls(ui::Menu& m) {
     m.info("Spooner Mode On / Off", "A hotkey: change it in Settings > Hotkeys.", [] { return modeKey(); });
     m.info("Mouse", "Fixed: left click selects (hold to drag), right click deselects, the wheel does Nearer / Farther.",
-           [] { return std::string("left, right, wheel"); });
+           [] { return i18n::tr("left, right, wheel"); });
     // 0.12.0: the pad's buttons are fixed (every pad Kerosene reads; the game gets none of it in Spooner Mode)
     m.info("Pad: Fly and Look", "Left stick flies, right stick looks, triggers go down and up, left stick click "
            "toggles fast mode.",
@@ -2566,7 +2785,9 @@ void buildCat(ui::Menu& m) {
 
 std::string status() {
     Rec* r = sel();
-    return std::string(g_on ? "on" : "off") + (r ? ", selected: " + r->name : std::string());
+    std::string s = i18n::tr(g_on ? "on" : "off");
+    if (r) s += util::fmt(", selected: %s", r->name.c_str());
+    return s;
 }
 }  // namespace
 
@@ -2634,7 +2855,9 @@ int buildMenu() {
         .link("Spooner Objects", g_dbM, "Everything the Spooner spawned or took over.")
         .info("---- Settings ----", "")
         .real("Flight Speed", &g_speed, 0.05f, 20.f, 0.05f, "%.2fx", "10 m/s times this. The wheel changes it in Spooner Mode when nothing is held.", savePrefs)
-        .real("Camera FOV", &g_fov, 20.f, 110.f, 5.f, "%.0f", "The Spooner camera's field of view.", savePrefs)
+        .real("Camera FOV", &g_fov, 20.f, 110.f, 5.f, "%.0f", "The Spooner camera's field of view.", savePrefs);
+    camfeel::rows(ui::get(g_mainM));
+    ui::get(g_mainM)
         .list("Move Step", &g_moveIdx, kMoveNames, "The step of the X / Y / Z and offset rows.", savePrefs)
         .list("Turn Step", &g_turnIdx, kTurnNames, "Degrees per wheel click when turning, and the step of the rotation rows.", savePrefs)
         .toggle("Controls Panel", &g_showPanel, "Spooner Mode's short key guide in the bottom right corner, for what you can "
@@ -2718,6 +2941,7 @@ void tick(double now, float dt) {
     // Clicks reach the game as well (larp polls the buttons): no shooting in Spooner Mode.
     PLAYER::DISABLE_PLAYER_FIRING(static_cast<Any>(game::player()), TRUE);
     mouse::take(!menuOpen && mouse::gameFocused());  // the wheel and clicks are ours, not the game's
+    mouse::logNote();
     ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
     if (!g_cam.verified && now >= g_cam.verifyAt) {
         const Vector3 rc = CAM::GET_FINAL_RENDERED_CAM_COORD();
@@ -2729,21 +2953,32 @@ void tick(double now, float dt) {
             return;
         }
     }
-    const float fdt = std::clamp(dt, 0.f, 0.1f);
+    const float fdt = g_rig.step(dt);  // 0.15.0: even steps
+    {
+        const Vector3 rc = CAM::GET_FINAL_RENDERED_CAM_COORD();
+        g_rig.shown.seen(rc.x, rc.y, rc.z);
+    }
     look(menuOpen, fdt);
     padRotate(fdt);
     fly(menuOpen, fdt);
     applyCam();
+    g_rig.shown.set(g_cam.pos.x, g_cam.pos.y, g_cam.pos.z);
     STREAMING::SET_FOCUS_POS_AND_VEL(g_cam.pos, vec(0, 0, 0));  // stream the world around the camera
     ray();
     if (!menuOpen) browserInput(now);
     mouseFrame(now);
     keys(menuOpen, now);
-    updateGrab();
+    turnFrame(fdt, 0.05f);
+    updateGrab(fdt);
 }
 
 bool browserShown() { return g_on && g_br.open && !ui::isOpen(); }
 bool hudHidden() { return g_on && g_hudOff; }
+bool mouseTurn(bool on, bool sticksKept, float gameTurned, float fov, float* yaw, float* pitch) {
+    if (on) return turnByMouse(true, sticksKept, gameTurned, fov, yaw, pitch);
+    return mouse::turn(nullptr, false, false, 0.f, yaw, pitch);
+}
+const char* mouseSource() { return mouse::g_sourceName; }
 
 void drawHud() {
     if (!g_on || ui::hidden()) return;

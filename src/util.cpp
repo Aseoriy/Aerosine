@@ -3,6 +3,7 @@
 // Translations (0.10.0): fmt / notify / toast translate their format text, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
 #include "kerosene.h"
+#include "text_format.h"
 #include <xinput.h>
 
 #include <algorithm>
@@ -14,14 +15,14 @@ extern HMODULE g_module;  // main.cpp
 
 namespace util {
 
+// 0.15.0 (#413): any length (it cut at 1,023 bytes, and saved loadouts are longer: text_format.h).
 std::string fmt(const char* f, ...) {
-    char buf[1024];
     const std::string translated = i18n::tr(f ? f : "");
     va_list ap;
     va_start(ap, f);
-    vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
+    std::string out = textfmt::vformat(translated.c_str(), ap);
     va_end(ap);
-    return buf;
+    return out;
 }
 
 void log(const char* f, ...) {
@@ -101,16 +102,7 @@ size_t utf8Len(const std::string& s) {
     return n;
 }
 
-std::string utf8Prefix(const std::string& s, size_t chars) {
-    size_t n = 0, i = 0;
-    for (; i < s.size(); ++i) {
-        if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80) {
-            if (n == chars) break;
-            ++n;
-        }
-    }
-    return s.substr(0, i);
-}
+std::string utf8Prefix(const std::string& s, size_t chars) { return textfmt::utf8Prefix(s, chars); }
 
 std::vector<std::string> split(const std::string& s, char sep) {
     std::vector<std::string> out;

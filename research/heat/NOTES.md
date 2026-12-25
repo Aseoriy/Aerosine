@@ -127,3 +127,9 @@ Same heat, same two police records (record = copy-0x30; offsets below from the c
   foot both are 0. More car-only fields at +0x68 and +0x80..+0xAF. +0x70..+0x77 erased -> **vehicle icon gone**;
   written back -> back.
 - Clothing (+0x30..+0x3B) and appearance (+0x10..+0x2F) switched off and on: icons gone and back, each time.
+
+## 2026-12-22: through ViceHook's fields (0.15.0, #394), in game on Vodka
+- Heat 1 and 3 cleared through `police.heat_tier`, 2 records each time, no memory search.
+- Clear Identification in underwear: ViceHook hid the appearance and clothing of both records (a second press found nothing
+  left to hide), the appearance icon went, **the clothing icon stayed**. A guess, not checked: an empty shirt slot matches the
+  erased (0) shirt, since the icon compares what you wear with the record. To test: put a shirt on with the record erased.

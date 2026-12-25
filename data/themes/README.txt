@@ -7,6 +7,7 @@ font, picture, sound, corner or size from the menu and see it at once. It's save
 Redo (Ctrl+Z, Ctrl+Y) go back up to 50 changes, and every row's description names the key it sets, so this file is
 easy to read afterwards. Pictures, fonts and sounds: put them in the theme's folder (Open Theme Folder), then pick them.
 Export as Workshop Theme writes Aerosine\exports\<name>-1.0.0.zip, ready to upload on kerosene.gg/workshop or to send.
+Delete This Theme (0.15.0) deletes the theme you're wearing: press it twice within 4 seconds. There is no undo.
 
 SEE IT FIRST: kerosene.gg/docs/themes/ has a theme playground. Make a theme there, or drop this theme's folder or zip
 on "Open your theme": it's drawn with its pictures, GIFs, fonts, particles and sounds, and every line Aerosine would
@@ -112,8 +113,8 @@ THE PARTS
                 backdrop_alpha. Nothing unless the theme gives one.
   banner        the header with the logo              (banner_top, banner_bottom, banner_image, banner_height)
   logo          the logo in the banner: logo_visible, logo_alpha, logo_image_opacity (logo_image, logo_scale)
-  title         the page title bar                    (title_bar, title_height, text_title); the title in
-                Pricedown is a picture, so title_text, title_text_size or title_font draws it as text
+  title         the page title bar                    (title_bar, title_height, text_title); the title is
+                in Pricedown, in white, until title_text, title_text_size or title_font gives it another look
   crumb         the path bar under the title; also spelt breadcrumb_ (breadcrumb, breadcrumb_height)
   panel         behind the rows                       (panel, background_image)
   row           every row: its label (colour, size, font, alignment) and a box behind each row (text, text_row)
@@ -171,7 +172,8 @@ THE PROPERTIES  (<part>_<property>; colours as above, or none, accent, accent2, 
   _scale = 1                  0.25 to 4: the part's text size times this (title_scale = 1.3 makes titles bigger);
                               menu_scale (0.5 to 2): the whole menu, its text, bars and width
   _font                       segoe (the default), impact, bahnschrift (condensed bold), bahnschrift_semi,
-                              bahnschrift_light, georgia, pricedown (the title's letter pictures; title only), a
+                              bahnschrift_light, georgia, pricedown (the game's own font; title only; when
+                              it can't be read, the title is in the menu's font), a
                               font file in the theme's folder (myfont.ttf / .otf), or a font installed in Windows by
                               its name (Arial Black). Font files and names need ViceHook 0.15.0 or later (older
                               ones draw Segoe UI); the built-in names work with ViceHook 0.11.0 and later.

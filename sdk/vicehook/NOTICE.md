@@ -145,7 +145,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## Lua 5.4.7 (MIT)
 
 ViceMenu.asi and ViceLua.asi contain [Lua](https://www.lua.org) 5.4.7, fetched as source at build time and compiled unchanged (as
-C++); the build's `lua.exe` is the stock interpreter from the same source. Its licence:
+C++). `lua.exe`, beside `vh.bat` in the release zip, is the stock interpreter from the same source. Its licence:
 
 ```
 Copyright (C) 1994-2024 Lua.org, PUC-Rio.
@@ -209,9 +209,9 @@ authors, or the authors of Script Hook V.
 
 ## vicerpf (MIT)
 
-The release zip's `vicerpf\` folder holds vicerpf.exe from the [vicerpf 0.7.0
-release](https://github.com/0x000NULL/vicerpf/releases/tag/v0.7.0) and vicerpf_mods.dll from the [vicerpf-modloader
-0.2.2 release](https://github.com/0x000NULL/vicerpf-modloader/releases/tag/v0.2.2), both by Ethan Aldrich under the
+The release zip's `vicerpf\` folder holds vicerpf.exe from the [vicerpf 0.9.9
+release](https://github.com/0x000NULL/vicerpf/releases/tag/v0.9.9) and vicerpf_mods.dll from the [vicerpf-modloader
+0.2.5 release](https://github.com/0x000NULL/vicerpf-modloader/releases/tag/v0.2.5), both by Ethan Aldrich under the
 MIT licence, unchanged and checked against their SHA-256 when the release is built. vicerpf's own `LICENSE` and
 `THIRD_PARTY_NOTICES.md` are beside it in that folder.
 

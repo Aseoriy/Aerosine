@@ -30,6 +30,7 @@
 // condition set, the mission flags and the overtime patch) and the larp authors (larpcity's weather fix). Written for
 // Kerosene; no code of theirs is in it. Credits: release/THIRD-PARTY.txt.
 #include "kerosene.h"
+#include "undo.h"
 #include "version.h"
 #include <chrono>
 
@@ -338,6 +339,12 @@ uint64_t lockKey() {
     return (uint64_t(uint32_t(forced)) << 32) ^ (uint64_t(uint32_t(over)) << 1) ^ (frozen ? 1 : 0) ^ 0x8000000000000000ull;
 }
 
+// An addon holds it still (weather.frozen, 0.15.0): not a stuck one.
+bool addonFroze() {
+    float on = 0;
+    return undo::top(undo::gameValue(util::joaat("weather.frozen"), {}), &on) && on > 0;
+}
+
 // Hands the weather back to the cycle the game's own way. Only what is still held is touched.
 void letGo(const char* why) {
     const int32_t forced0 = rd<int32_t>(kForced), override0 = rd<int32_t>(kOverride);
@@ -430,6 +437,7 @@ void addItems(int timeMenu) {
                     if (!ready()) return util::notify("Fix Game Weather isn't available: %s", i18n::tr(g_why.c_str()).c_str());
                     if (busy()) return util::notify("A mission or activity has the weather: try again in free roam");
                     if (weather::owned()) return util::notify("Your Time & Weather settings have the weather: use Back to Normal Weather there");
+                    if (addonFroze()) return util::notify("An addon holds the weather still: switch it off in Addon Settings first");
                     if (!lockKey()) return util::notify("The weather isn't stuck: it follows the season");
                     letGo("asked for");
                     util::notify("Weather handed back to the weather cycle");
@@ -493,7 +501,7 @@ void tickWork(double now, double dt) {
     if (now < g_readyAt || faded || isBusy) { g_held = 0; return; }
     const bool scripted = rd<int32_t>(kScripted) != -1;
     const bool timed = rd<int32_t>(kOver) != -1 || rd<uint8_t>(kReleasing);
-    const bool ours = weather::owned();
+    const bool ours = weather::owned() || addonFroze();
 
     // A hold more than a day ahead (worked out without the offsets) or already past.
     const int32_t hold = rd<int32_t>(kHold);

@@ -53,9 +53,9 @@ int busSeen(const std::string& name) {
     return c;
 }
 const HMODULE kKerosene = reinterpret_cast<HMODULE>(0x5000);
-int keroSubs(const char* name = nullptr) {  // Kerosene's subscriptions on the bus (to NAME)
-    int c = 0;
-    for (const BusSub& s : gBusSubs) c += s.module == kKerosene && (!name || s.name == name);
+int keroSubs(const char* name = nullptr) {  // Kerosene's subscriptions on the bus (to NAME; without one, all but kerosene.call,
+    int c = 0;                               // which is always there since 0.15.0)
+    for (const BusSub& s : gBusSubs) c += s.module == kKerosene && (name ? s.name == name : s.name != "kerosene.call");
     return c;
 }
 

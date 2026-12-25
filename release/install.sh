@@ -461,7 +461,7 @@ install_larp() {
   say "   Installed: bin/xinput1_4.dll (the loader that starts ViceHook when larp starts)."
   sdl3_into "$R/bin" "bin/"
   # Aerosine or ViceHook put where nothing loads them (bin/, or larp's folder itself).
-  for f in "$R/bin/Aerosine.asi" "$R/Aerosine.asi"; do [ -f "$f" ] && { to_backup "$f" "a Aerosine.asi in the wrong folder" || return 1; }; done
+  for f in "$R/bin/Aerosine.asi" "$R/Aerosine.asi"; do [ -f "$f" ] && { to_backup "$f" "an Aerosine.asi in the wrong folder" || return 1; }; done
   for f in "$R/bin/ViceHook.dll" "$R/ViceHook.dll"; do [ -f "$f" ] && { to_backup "$f" "a ViceHook.dll in the wrong folder" || return 1; }; done
   if [ -n "$NERR" ]; then nerr_extras "$R" "$NROOT" || return 1; fi
   [ -z "$NERR" ] && say "   In game, open the menu with F4 (larp keeps F5 to F10: F5 is its force on-foot toggle)."
@@ -537,7 +537,7 @@ install_vodka() {
   say "   it loads the copy beside vodka.exe)."
   sdl3_into "$R" ""
   [ "$SRC" = "$R" ] && say "   You extracted the zip into Vodka's folder: the bin folder it made there isn't used."
-  for f in "$R/Aerosine.asi" "$R/bin/Aerosine.asi"; do [ -f "$f" ] && { to_backup "$f" "a Aerosine.asi in the wrong folder" || return 1; }; done
+  for f in "$R/Aerosine.asi" "$R/bin/Aerosine.asi"; do [ -f "$f" ] && { to_backup "$f" "an Aerosine.asi in the wrong folder" || return 1; }; done
   for f in "$R/ViceHook.dll" "$R/bin/ViceHook.dll"; do [ -f "$f" ] && { to_backup "$f" "a ViceHook.dll in the wrong folder" || return 1; }; done
   # The loader looks in the folder above for mods/ViceHook.dll first (that's larp's layout): one there would
   # start instead of this one.
@@ -1501,6 +1501,15 @@ MINIXS_EXE_DIR=""
 
 if [ -n "$WANT" ] && is_minixs "$WANT"; then
   minixs_given
+elif [ ! -f "$SRC/bin/xinput1_4.dll" ] && [ -d "$SRC/sdl3" ]; then
+  # 0.15.0 (#408): the larp zip without its loader said it was for VIctory and darner. Only the larp zip has sdl3/.
+  say " This zip is for larp (CNF), Vodka and the other larp builds, but a file is missing from it:"
+  say "   bin/xinput1_4.dll   (it starts Aerosine with the game)"
+  say ""
+  say " Nothing was installed. The file may have been moved, or removed by an antivirus. Extract the whole zip"
+  say " again, look if the file is in the bin folder, then run install.sh from there."
+  say " Only trust a zip from github.com/Aseoriy/Aerosine."
+  exit 1
 else
   if [ -z "$WANT" ] && [ -z "$YES" ]; then start_menu; fi
   if [ "$MODE" != "quit" ]; then

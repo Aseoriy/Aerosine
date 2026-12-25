@@ -53,16 +53,24 @@ struct Near {
 // were in last is yours too: never a target, as the Affects rows say ("your vehicle is never ..."). As Clear Area keeps
 // it (world.cpp).
 Vehicle lastMine() { return PLAYER::GET_PLAYERS_LAST_VEHICLE(); }
+// (0.15.0) The scans now find people in vehicles too: who rides with you is never a target.
+bool ridesWithMe(const Entity& e, const Vehicle& mine) {
+    if (!game::exists(mine) || !ENTITY::IS_ENTITY_A_PED(e)) return false;
+    const int seats = VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(mine);
+    for (int seat = -1; seat < seats; ++seat)
+        if (Entity(VEHICLE::GET_PED_IN_VEHICLE_SEAT(mine, seat)) == e) return true;
+    return false;
+}
 
 std::vector<Near> around(float radius, int affect) {
     std::vector<Near> out;
     const Vector3 c = game::coords(game::me());
-    const Vehicle last = affect != 1 ? lastMine() : Vehicle{};
+    const Vehicle last = affect != 1 ? lastMine() : Vehicle{}, mine = game::vehicle();
     auto add = [&](const Entity& e) {
         if (!game::exists(e) || bodyguards::isBodyguard(e) || (last.valid() && e == last)) return;
         const Vector3 p = game::coords(e);
         const float d = game::dist(p, c);
-        if (d <= radius) out.push_back({e, p, d});
+        if (d <= radius && !(d < 20.f && ridesWithMe(e, mine))) out.push_back({e, p, d});
     };
     if (affect != 2)
         for (const Ped& p : game::nearbyPeds(radius, kMaxPeds)) add(p);
@@ -680,13 +688,13 @@ std::vector<Near> aroundPoint(Vector3 c, float radius, float below, float above,
     std::vector<Near> out;
     const Vector3 me = game::coords(game::me());
     const float reach = std::min(250.f, game::dist(me, c) + radius + above);
-    const Vehicle last = affect != 1 ? lastMine() : Vehicle{};  // #272: your last vehicle, as in around()
+    const Vehicle last = affect != 1 ? lastMine() : Vehicle{}, mine = game::vehicle();  // #272: your last vehicle, as in around()
     auto add = [&](const Entity& e) {
         if (!game::exists(e) || bodyguards::isBodyguard(e) || inMag(e) || (last.valid() && e == last)) return;
         const Vector3 p = game::coords(e);
         const float dx = p.x - c.x, dy = p.y - c.y;
         const float d = std::sqrt(dx * dx + dy * dy);
-        if (d <= radius && p.z >= c.z - below && p.z <= c.z + above) out.push_back({e, p, d});
+        if (d <= radius && p.z >= c.z - below && p.z <= c.z + above && !(game::dist(p, me) < 20.f && ridesWithMe(e, mine))) out.push_back({e, p, d});
     };
     if (affect != 2)
         for (const Ped& p : game::nearbyPeds(reach, kFarPeds)) add(p);
@@ -844,7 +852,7 @@ float g_tRadius = 18.f, g_tHeight = 45.f, g_tSpin = 25.f, g_tLift = 12.f, g_tSpe
 int g_tMove = 0, g_tAffect = 0;
 Vector3 g_tc{}, g_tTarget{};  // the foot of the funnel, and where it heads
 bool g_tPlaced = false;
-double g_tScan = 0, g_tRetarget = 0, g_tLast = 0;
+double g_tScan = 0, g_tCatch = 0, g_tRetarget = 0, g_tLast = 0;
 std::vector<Caught> g_tCaught;
 struct Flung { Entity e; double until; };
 std::vector<Flung> g_tFlung;  // thrown out at the top: not caught again for a moment, so it falls
@@ -900,13 +908,16 @@ void tornadoTick(double now) {
             g_tc.y += mv.y * float(dt);
         }
     }
-    // New catches ten times a second; the ground under the funnel with them.
+    // The ground under the funnel ten times a second; new catches after it.
     if (now >= g_tScan) {
         g_tScan = now + 0.1;
         g_tc.z = groundAt(g_tc, g_tc.z);
         g_tFlung.erase(std::remove_if(g_tFlung.begin(), g_tFlung.end(),
                                       [&](const Flung& f) { return now > f.until || !game::exists(f.e); }),
                        g_tFlung.end());
+    }
+    if (now >= g_tCatch) {
+        g_tCatch = now + 0.25;  // (0.15.0) 4 times a second: the scan sees far more than it did
         std::vector<Near> found = aroundPoint(g_tc, g_tRadius, 5.f, g_tHeight, g_tAffect);
         found.erase(std::remove_if(found.begin(), found.end(),
                                    [](const Near& n) {
@@ -1108,7 +1119,7 @@ void holeTick(double now) {
     }
     if (!g_hPlaced) holeHere();
     if (now >= g_hScan) {
-        g_hScan = now + 0.1;
+        g_hScan = now + 0.25;
         catchNew(g_hCaught, aroundPoint(g_hc, g_hRadius, g_hRadius, g_hRadius, g_hAffect), now);
     }
     // Toward the core, faster the closer it gets, with a little swirl; inside the core it's gone (or held there).
@@ -1498,7 +1509,7 @@ void chainTick(double now) {
         return;
     }
     if (now < g_chainNext) return;
-    g_chainNext = now + 0.1;
+    g_chainNext = now + 0.25;
     std::vector<Vehicle> alive;
     std::vector<Vector3> blasts;
     for (const Vehicle& v : game::nearbyVehicles(150.f, 64)) {
@@ -1601,6 +1612,7 @@ struct Punched {
 };
 std::vector<Punched> g_punched;
 std::vector<punch::Sample> g_punchHistory;
+std::vector<Ped> g_punchPeds;      // the people near you, from the same scans
 std::vector<Vehicle> g_punchCars;  // vehicles whose body could be within reach, from a wide scan 5 times a second
 double g_punchCarsAt = -1;
 Ped g_punchOwner;
@@ -1746,6 +1758,7 @@ void punchTick(double now) {
     }
     if (!g_punch || travel == punch::Travel::Vehicle) {
         g_punchHistory.clear();
+        g_punchPeds.clear();
         g_punchCars.clear();
         g_punchCarsAt = -1;
         return;
@@ -1819,11 +1832,11 @@ void punchTick(double now) {
                 pushAway(n, at, 6.f, g_punchSpeed * 1.2f, 0.4f);
             }
     };
-    for (const Ped& p : game::nearbyPeds(8.f, 24)) look(p, false);
     // A bus's or a truck's ends are more than 6 m from its middle, so vehicles come from a 24 m scan, but only 5 times a
     // second: kept are the ones whose box could reach you soon (3 m to spare); every frame looks at those alone.
     if (g_punchCarsAt < 0 || now - g_punchCarsAt >= 0.2 || now < g_punchCarsAt) {
         g_punchCarsAt = now;
+        g_punchPeds = game::nearbyPeds(10.f, 32);  // look() takes them up to 6 m
         g_punchCars.clear();
         for (const Vehicle& v : game::nearbyVehicles(24.f, 32)) {
             Vector3 lo{}, hi{};
@@ -1834,6 +1847,7 @@ void punchTick(double now) {
                 g_punchCars.push_back(v);
         }
     }
+    for (const Ped& p : g_punchPeds) look(p, false);
     for (const Vehicle& v : g_punchCars) look(v, true);
     if (by != game::me()) look(game::me(), false);
     g_punchHistory.swap(seen);
@@ -1929,6 +1943,7 @@ void igniteTick(double now) {
             if (l.e == p) lit = true;
         if (lit) continue;
         const float d = game::dist(game::coords(p), c);
+        if (driving && ridesWithMe(p, v)) continue;
         const bool touch = driving ? (ENTITY::IS_ENTITY_TOUCHING_ENTITY(v, p) || (fast && d < 3.f)) : d <= g_igRange;
         if (!touch) continue;
         FIRE::START_ENTITY_FIRE(p, 0.f, 0, 0);
@@ -2363,6 +2378,7 @@ void reset() {
     dimAll();
     g_punched.clear();
     g_punchHistory.clear();
+    g_punchPeds.clear();
     g_punchCars.clear();
     g_punchCarsAt = -1;
     if (!g_punchFalls.empty()) {

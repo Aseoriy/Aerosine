@@ -27,13 +27,18 @@
 //     Relationship value.
 //   - Menu::quietRestore(): the value comes back but its change code doesn't run (the Vehicle Mods colours, which
 //     would otherwise repaint whatever you're sitting in; the Weather pick, which Keep This Weather puts on).
-//   - An EXP row isn't restored while Experimental Options is off (its stored value is kept for when it's on again).
+//   - An EXP row isn't restored while Experimental Options is off (its stored value is kept, and is
+//     set back when it's switched on: 0.15.0, before that it was erased then).
+//   - A row that's off for a reason (Menu::offIf, 0.15.0: an older ViceHook) isn't restored, and its change code doesn't run.
+//     What's stored for it stays in settings.ini as it is, and comes back at the first start with a newer ViceHook.
 // UI fiber only (main loop, the menu's change hook).
 #include "kerosene.h"
 #include <cmath>
+#include <set>
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <utility>
 
 namespace remember {
 namespace {
@@ -46,12 +51,14 @@ constexpr double kSettle = 5.0;   // seconds in control before restoring: many o
 constexpr double kPollEvery = 3.0;
 
 bool g_enabled = true;  // on by default (0.11.0); remember_options=0 in settings.ini turns it off
+bool g_hadGrip = false;
 bool g_loaded = false, g_restored = false, g_snapped = false, g_soon = false;
 double g_inControlSince = -1, g_nextPoll = 0, g_lastFlush = -1e9;
 std::map<std::string, std::string> g_values;    // key (without the prefix) -> value: what's remembered
 std::map<std::string, std::string> g_written;   // what settings.ini holds now (a write only when it differs)
 std::map<std::string, std::string> g_defaults;  // key -> the row's default
 std::vector<std::string> g_pageKeys;            // per page id
+std::set<std::pair<int, std::string>> g_waiting;  // page id, key: EXP rows skipped at the restore, still to be set back (0.15.0)
 int g_noted = 0;                                // pages whose static rows' defaults are recorded (ids below it)
 
 std::wstring path() { return util::dataDir() + L"settings.ini"; }
@@ -83,8 +90,12 @@ std::string pageName(int id) {
     return m.rememberAs.empty() ? pageKey(id) : clean(m.rememberAs);
 }
 
+// Off for a reason (Menu::offIf). Such a row is still listed below, so a second row of the same name keeps its #2 whether
+// the first one is off or not.
+bool isOff(const ui::Item& it) { return !it.offWhy.empty(); }
+
 bool saveable(const ui::Menu& m, const ui::Item& it) {
-    return m.remember && it.remember && it.adjustable() && it.badge != ui::Badge::NA && !it.key.empty() &&
+    return m.remember && it.remember && it.adjustable() && (it.badge != ui::Badge::NA || isOff(it)) && !it.key.empty() &&
            (it.type == ui::Type::Toggle ? it.b != nullptr : it.type == ui::Type::Float ? it.f != nullptr : it.i != nullptr);
 }
 
@@ -171,12 +182,12 @@ void noteNewPages() {
 bool expHidden(const ui::Item& it) { return it.badge == ui::Badge::Exp && !ui::settings.experimental; }
 
 // The rows of the pages built so far, merged into g_values: a row at its default leaves it, any other is stored. Rows of
-// pages not built this session, and EXP rows while Experimental Options is off, keep what they had.
+// pages not built this session, EXP rows while Experimental Options is off, and rows that are off, keep what they had.
 void merge() {
     noteNewPages();
     for (int id = 0; id < ui::menuCount(); ++id)
-        forRows(id, [](ui::Item& it, const std::string& k) {
-            if (expHidden(it)) return;
+        forRows(id, [id](ui::Item& it, const std::string& k) {
+            if (isOff(it) || expHidden(it) || g_waiting.count({id, k})) return;  // waiting: its default isn't the player's choice
             const std::string v = valueOf(it);
             auto d = g_defaults.find(k);
             if (d != g_defaults.end() && d->second == v) g_values.erase(k);
@@ -210,7 +221,46 @@ ui::Item* findRow(int id, const std::string& key) {
     return found;
 }
 
-void restore() {
+// Sets a row to what's stored for it and runs its change code. False: it stays as it is.
+bool setBack(ui::Item& it, const std::string& k) {
+    if (!g_values.count(k)) return false;
+    auto d = g_defaults.find(k);
+    if (d != g_defaults.end() && d->second != valueOf(it)) return false;  // changed this session already: theirs wins
+    int vi = 0; float vf = 0; bool vb = false;
+    if (!parse(it, g_values[k], &vi, &vf, &vb)) return false;
+    if (it.type == ui::Type::Toggle) *it.b = vb;
+    else if (it.type == ui::Type::Float) *it.f = vf;
+    else *it.i = vi;
+    util::log("remember: %s = %s", k.c_str(), g_values[k].c_str());  // what came back, for a report
+    if (it.quiet || !it.fn) return true;
+    auto action = it.fn;  // a copy, as in ui::adjust
+    action();
+    return true;
+}
+
+// Says where to switch it off or forget it, for whoever didn't expect their options back.
+void sayRestored(int restored) {
+    if (restored)
+        util::notify(restored == 1 ? "Restored %d option from last time (Settings > Remember Options)"
+                                   : "Restored %d options from last time (Settings > Remember Options)", restored);
+}
+
+// Experimental Options was switched on after the restore: the EXP rows it skipped get their values back, before merge()
+// takes the defaults they still have for the player's choice and erases what's stored.
+void restoreWaiting() {
+    if (g_waiting.empty() || !ui::settings.experimental) return;
+    const auto waiting = g_waiting;  // a copy: change code may build pages
+    int restored = 0;
+    for (const auto& w : waiting) {
+        ui::Item* it = findRow(w.first, w.second);
+        if (!it) continue;  // not on its page now: it goes on waiting
+        g_waiting.erase(w);
+        restored += setBack(*it, w.second);
+    }
+    sayRestored(restored);
+}
+
+void restore(bool quiet = false) {  // quiet: no notification
     noteNewPages();
     int restored = 0;
     for (int id = 0; id < ui::menuCount(); ++id) {
@@ -227,26 +277,18 @@ void restore() {
         for (const std::string& k : keys) {
             // Found again for each row: a row's change code may rebuild the page, which replaces its items.
             ui::Item* it = findRow(id, k);
-            if (!it || expHidden(*it)) continue;
-            auto d = g_defaults.find(k);
-            if (d != g_defaults.end() && d->second != valueOf(*it)) continue;  // changed this session already: theirs wins
-            int vi = 0; float vf = 0; bool vb = false;
-            if (!parse(*it, g_values[k], &vi, &vf, &vb)) continue;
-            if (it->type == ui::Type::Toggle) *it->b = vb;
-            else if (it->type == ui::Type::Float) *it->f = vf;
-            else *it->i = vi;
-            ++restored;
-            util::log("remember: %s = %s", k.c_str(), g_values[k].c_str());  // what came back, for a report
-            if (it->quiet || !it->fn) continue;
-            auto action = it->fn;  // a copy, as in ui::adjust
-            action();
+            if (!it || isOff(*it)) continue;
+            if (expHidden(*it)) { g_waiting.insert({id, k}); continue; }
+            restored += setBack(*it, k);
         }
     }
     util::log("remember: %d option(s) restored", restored);
-    // Says where to switch it off or forget it, for whoever didn't expect their options back.
-    if (restored)
-        util::notify(restored == 1 ? "Restored %d option from last time (Settings > Remember Options)"
-                                   : "Restored %d options from last time (Settings > Remember Options)", restored);
+    if (!quiet) sayRestored(restored);
+}
+
+void eachOff(const std::function<void(ui::Item&, const std::string&)>& fn) {
+    for (int id = 0; id < ui::menuCount(); ++id)
+        forRows(id, [&](ui::Item& it, const std::string& k) { if (isOff(it)) fn(it, k); });
 }
 }  // namespace
 
@@ -258,12 +300,18 @@ void load() {
     ini.load(path());
     g_enabled = ini.geti(kEnabledKey, 1) != 0;
     g_values.clear();
+    // 0.15.0: Grip is in the Handling Tuner, per vehicle, and isn't remembered here any more: out of settings.ini.
+    const auto grip = std::find_if(ini.kv.begin(), ini.kv.end(), [](const auto& kv) { return kv.first == "remember.vehicle_options.Grip"; });
+    g_hadGrip = grip != ini.kv.end();
     for (const auto& kv : ini.kv)
         if (kv.first.rfind(kPrefix, 0) == 0 && kv.first.size() > strlen(kPrefix)) g_values[kv.first.substr(strlen(kPrefix))] = kv.second;
     g_written = g_values;
+    if (g_hadGrip) g_values.erase("vehicle_options.Grip");  // differs from what's written: written soon
     g_loaded = true;
     util::log("remember: %s, %d option(s) in settings.ini", g_enabled ? "on" : "off", int(g_values.size()));
 }
+
+bool hadGrip() { return std::exchange(g_hadGrip, false); }
 
 void snapshotDefaults() {
     if (g_snapped) return;
@@ -285,15 +333,42 @@ void setEnabled(bool on) {
     g_enabled = on;
     if (on) {
         // Switched on in this session: what differs from the defaults now is remembered at once (anything kept
-        // from an earlier time it was on is dropped, so it can't come back unasked).
-        g_values.clear();
+        // from an earlier time it was on is dropped, so it can't come back unasked). Not what's kept for a row that's off now.
+        std::map<std::string, std::string> kept;
+        eachOff([&](ui::Item&, const std::string& k) { if (g_values.count(k)) kept[k] = g_values[k]; });
+        g_values = std::move(kept);
+        g_waiting.clear();
         g_restored = true;
     }
     flush(true);
 }
 
+// Turn Everything Off and Reset Kerosene, just before they switch everything off. Pressed while the options were still
+// waiting to come back, they had nothing to switch off yet, and the options came on a few seconds later. So the options
+// come back now, and are switched off as if the button had been pressed after the restore: what's switched off is
+// forgotten, the rest stays. Not without a player yet: many options need one, so those still come back later.
+void beforeOff() {
+    if (!g_loaded || !g_snapped || !g_enabled) return;
+    // 0.15.0: a switch whose row is off now would come back by itself after a ViceHook update: it's forgotten too.
+    eachOff([](ui::Item& it, const std::string& k) { if (it.type == ui::Type::Toggle) g_values.erase(k); });
+    // So would an EXP switch when Experimental Options is switched on later.
+    auto forgetExp = [] {
+        for (int id = 0; id < ui::menuCount(); ++id)
+            forRows(id, [](ui::Item& it, const std::string& k) { if (it.type == ui::Type::Toggle && expHidden(it)) g_values.erase(k); });
+    };
+    if (g_restored) return forgetExp();
+    const Ped p = game::me();
+    if (!p.valid() || !game::exists(p)) return;
+    util::log("remember: everything is being switched off before the restore: restoring first");
+    g_restored = true;
+    restore(true);
+    forgetExp();
+    g_nextPoll = 0;  // written on the next tick, without what was switched off
+}
+
 void forget() {
     g_values.clear();
+    g_waiting.clear();
     // What's on now stays on until the game closes, but isn't remembered: only what changes from here is.
     for (int id = 0; id < ui::menuCount(); ++id)
         forRows(id, [](ui::Item& it, const std::string& k) { g_defaults[k] = valueOf(it); });
@@ -320,6 +395,7 @@ void tick(double now) {
         g_soon = false;
         g_lastFlush = now;
         g_nextPoll = now + kPollEvery;
+        restoreWaiting();
         flush(false);
     }
 }

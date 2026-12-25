@@ -276,7 +276,7 @@ variant|0x8BE3AA44|Backdoor Hobo|0xF6A49C8C|Shrewsbury Hobo|0xB0516924|Zenon's P
 variant|0xD7979F08|Marabunta Grande Hobo|0xF6A49C8C|Shrewsbury Hobo|0xB0516924|named
 variant|0x811509A3|Island Poacher FF-50|0xF6F083A9|Fairview FF-50|0x3339B2CD|named
 variant|0xE96513DC|Internal Affairs FF-SR|0x2F824957|Fairview FF-SR|0xA09E1E6F|named
-variant|0x0369E5C7|Fincredible Laird 350|0x13A8DC79|Fortune & Son Laird 350|0x6A05D6BC|Guns Aplenty
+variant|0x0369E5C7|Fincredible Laird 350|0x13A8DC79|Fortune & Son Laird 350|0x6A05D6BC|Guns Aplenty!
 variant|0x50B817D4|Hunter's Laird 350|0x13A8DC79|Fortune & Son Laird 350|0x6A05D6BC|named
 variant|0x639CA278|Kingfishers Laird 350|0x13A8DC79|Fortune & Son Laird 350|0x6A05D6BC|named
 variant|0x9D587F85|Mister Mangrove Laird 350|0x13A8DC79|Fortune & Son Laird 350|0x6A05D6BC|named

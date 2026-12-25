@@ -10,6 +10,7 @@
 // after an uncertain script call it stays off until the game restarts. No mission check is known: free roam only.
 // Windows (MSVC) only: it reads the TLS slots and guards the call with SEH, which the Linux simulator can't build.
 #include "kerosene.h"
+#include "undo.h"
 
 #if defined(_WIN32) && defined(_MSC_VER)
 #include <algorithm>
@@ -183,7 +184,35 @@ bool compatibleEntry(uintptr_t address) {
                                             0x48,0x83,0xEC,0x30,0x48,0x8B,0x41,0x08,0x48,0x89,0xCE};
     return read<std::array<uint8_t, 21>>(address) == prefix;
 }
+uintptr_t g_controller = 0, g_controllerType = 0;
+double g_opened = -1e9;
 }  // namespace
+
+// 0.15.0: is the game's wardrobe open, by Wardrobe Anywhere or by the game itself? Only asked while an addon dresses a lead. Four
+// reads in 0.25 s. The controller is looked for (a search in the script heap) when it isn't where it was, and now and then
+// while a session is on, since what's left of a moved one would stay "open".
+bool session() {
+    static bool on = false;
+    static double next = 0, findAt = 0;
+    static Ped who;
+    const double now = util::now();
+    // Another character or a loaded save: the controller can be a new one, and the old one's memory still look like it
+    if (const Ped me = game::me(); game::exists(me) && !(me == who)) who = me, g_controller = 0, findAt = 0, on = false;
+    if (now < g_opened + 5) return findAt = 0, on = true;  // it's starting
+    if (now < next) return on;
+    next = now + 0.25;
+    const auto there = [] { return g_controller && (read<uint64_t>(g_controller) & kObjectTypeMask) == g_controllerType; };
+    if (now >= findAt && (on || !there())) {
+        findAt = now + 30;
+        const auto image = reinterpret_cast<uintptr_t>(getGameBase());
+        const auto script = image && getGameVersion() == kBuild ? currentStoryScript() : ScriptContext{};
+        if (const auto type = typeRecord(script.shared, 0x1BFF, 0x3EDA3A7ABD0045D0ull)) {
+            if (const auto found = findController(image, script).controller) g_controller = found, g_controllerType = type;
+            else if (!on) findAt = now + 300;  // the search takes a while, and it isn't there
+        }
+    }
+    return on = there() && (read<uintptr_t>(g_controller + 0x68) || read<uintptr_t>(g_controller + 0x130));
+}
 
 void open() {
     const auto me = game::me();
@@ -204,6 +233,9 @@ void open() {
     const auto storyPed = PERSCHAR::_GET_PERSCHAR_PED_INDEX(PERSCHAR::VI_GET_PERSISTENT_CHARACTER(character));
     if (!game::exists(storyPed) || storyPed != me)
         return util::notify("Wardrobe Anywhere: the story character is not ready");
+    // 0.15.0: it can save what they wear, and that must not be an addon's
+    undo::playerDresses();
+    if (!undo::ownLook()) return util::notify("Wardrobe Anywhere: your own clothes are coming back on first. Try again in a moment");
     const auto script = currentStoryScript();
     if (!script.shared) return util::notify("Wardrobe Anywhere: the story script is not ready");
     const auto search = findController(image, script);
@@ -245,6 +277,7 @@ void open() {
     std::memcpy(args + 2, payload.data(), sizeof(payload));  // argument 8 stays null, selecting the game's task creation path
     uint64_t result{};
     FunctionRef function{kStart, 0, script.shared};
+    g_controller = controller, g_controllerType = read<uint64_t>(controller) & kObjectTypeMask, g_opened = util::now();
     if (!callOnStoryScript(image + kScriptCall, script, &function, 9, args, 1, &result))
         return util::notify("Wardrobe Anywhere: the script call failed; restart the game");
     logLine("[Aerosine] Wardrobe Anywhere: wardrobe initialization returned");
@@ -254,5 +287,6 @@ void open() {
 #else
 namespace nativeWardrobe {
 void open() { util::notify("Wardrobe Anywhere: unsupported game build"); }  // the simulator
+bool session() { return false; }
 }  // namespace nativeWardrobe
 #endif

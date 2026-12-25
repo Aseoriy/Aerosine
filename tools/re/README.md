@@ -27,6 +27,9 @@ the reason), `display_names.json` (each category's name for men and for women), 
 nail lengths, duplicates numbered), `flags.json` (shops, prices, awards, unlocks per piece) and `extra_items.json`
 (pieces outside the catalog: kit table, story outfit sets, phone cases); `wardrobe_audit/scripts` rebuilds them.
 
+`flags.json` and `npc_kit_items.json` are raw tables read from the game, so they aren't in the repo. Without them
+`gen_wardrobe2.py` leaves out the shop and award notes and the NPC pieces: make them first with `wardrobe_audit/scripts`.
+
     python3 make_catalog_inputs.py items.json cat_sp.json en,en_story zh_base,zh_story inputs/
     python3 gen_wardrobe2.py inputs/catalog_all.json inputs/text_en_all.json ../../src/wardrobe_catalog.inc --data wardrobe_audit --zh inputs/text_zh_all.json
     python3 merge_locales.py ../../src/wardrobe_catalog_locale.json wardrobe_audit/display_names.json ../../data/locales
@@ -51,15 +54,21 @@ puts a woman's look on Lucia and a man's on Jason from it. Run it again after `p
 ## 0.13.0: the weapon catalog (Give Weapons, issue #17)
 
 `gen_weapons.py` writes `src/weapons_catalog.inc` (every weapon item of the catalog, with its category and labels, and
-the unique variants with their gun and slot), `data/weapons.txt`, and the weapon name / description / label keys of
+the unique variants with their gun and slot), `data/weapons.txt`, and the weapon name / label keys of
 the locale files, from `items.json` and `cat_sp.json` (as above) and the text tables of each language
 (research/wardrobe/NOTES.md lists the archive of each). research/weapons/CATALOG.md has the audit.
 
     python3 gen_weapons.py items.json cat_sp.json EN_BASE,EN_STORY ../.. fr-FR=FR_BASE,FR_STORY de-DE=... zh-CN=...
 
+`weapon_lines.py` (0.15.0) puts Kerosene's own line about each weapon, and the names of the shops with a unique variant,
+into `src/weapons_catalog.inc` and the locale files. They're in `weapon_lines.json`, in every language. The game's own
+descriptions don't go in this repo. After a change in the JSON (`gen_weapons.py` runs it too):
+
+    python3 weapon_lines.py            (--check only says what's out of date)
+
 `gen_items.py` (0.13.0) writes the Item Spawner's list from the same inputs: `src/items_catalog.inc` (every item of the
 kinds a story character keeps: cards, treasures, documents, valuables, story items, consumables, tools, loot, vouchers;
-its category, its group: a card's subject or an animal; the catalog's name and description), `data/items.txt` and the
+its category, its group: a card's subject or an animal; the catalog's name), `data/items.txt` and the
 `name.item*` keys of the locale files. research/items/CATALOG.md has the audit.
 
     python3 gen_items.py items.json cat_sp.json EN_BASE,EN_STORY ../.. fr-FR=FR_BASE,FR_STORY de-DE=... zh-CN=...

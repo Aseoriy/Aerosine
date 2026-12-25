@@ -1,9 +1,9 @@
-# Aerosine v1.0.2-alpha
+# Aerosine v1.1.0-alpha
 
 <p align="center">A free, open-source story-mode mod menu for <b>GTA VI</b>, built on <a href="https://github.com/ACDevkit/Kerosene">Kerosene</a> and the <b>ViceHook</b> SDK, with more on top.</p>
 
 <p align="center">
-  <b><a href="https://github.com/Aseoriy/Aerosine/releases/latest">Download the latest release</a></b> · <a href="CHANGELOG.md">Changelog</a> · Based on <a href="https://github.com/ACDevkit/Kerosene">Kerosene</a> 0.14.5-alpha
+  <b><a href="https://github.com/Aseoriy/Aerosine/releases/latest">Download the latest release</a></b> · <a href="CHANGELOG.md">Changelog</a> · Based on <a href="https://github.com/ACDevkit/Kerosene">Kerosene</a> 0.15.0-alpha
 </p>
 
 Aerosine is a fork of Kerosene. Everything Kerosene does, Aerosine does too. Aerosine adds its own pages and
@@ -35,7 +35,10 @@ Aerosine runs on GTA VI 1.0.2.1, the Xbox Series build. Pick the zip for your em
 | Your build | You download |
 |---|---|
 | **VIctory**, **foxhound**, **Ocean Drive**, **darner** | `Aerosine-<version>-victory-darner.zip` |
-| **larp** (CNF) and its forks: GIMZZY's build, **larp-amd**, **larp-more-better**, **Nerr**, **MiniXS**, LarpCity, **bandaid**; also **Vodka**, **vodka-rdna** and **SHADDER** | `Aerosine-<version>-larp.zip` |
+| **larp** (CNF) and its forks: GIMZZY's build, **larp-amd**, **larp-more-better**, **Nerr** (up to 6), **MiniXS**, LarpCity, **bandaid**; also **Vodka**, **vodka-rdna** and **SHADDER** (up to 11) | `Aerosine-<version>-larp.zip` |
+| **DarlingLucia**, **VIctory Bogdy** | Either one |
+
+**Nerr 7 and SHADDER 12 don't work with Aerosine yet:** their launchers only keep Kerosene, by its file name.
 
 Not sure? Download either one and run `install.bat`: it finds your game and tells you if it's the wrong zip. Each
 release also has a `SHA256SUMS.txt` to check your download against.
@@ -54,6 +57,7 @@ release also has a `SHA256SUMS.txt` to check your download against.
 | darner | **F6** |
 | larp, GIMZZY's build, larp-amd, larp-more-better, LarpCity, MiniXS, bandaid, Vodka, vodka-rdna, SHADDER | **F4** |
 | Nerr | **F5** |
+| DarlingLucia | **F9** |
 | Any, on a pad | **RB + d-pad left** (R1 + left) |
 
 **Use Aerosine or Kerosene, not both.** They open on the same key, so with both in one mods folder the menu would
@@ -69,8 +73,10 @@ Installing by hand and troubleshooting: [release/INSTALL.txt](release/INSTALL.tx
 
 ## Everything from Kerosene
 
-Aerosine 1.0.2-alpha includes all of Kerosene 0.14.5-alpha, including:
+Aerosine 1.1.0-alpha includes all of Kerosene 0.15.0-alpha, including:
 
+- **New in Kerosene 0.15.0:** KERO Radio (your own songs in `mods\Aerosine\radio`), Handling Tuner, Surface Grip, My
+  License Plate, Take Screenshot, Body Presets, Never Hungry, Skip Cutscenes, and a police heat that clears again.
 - **Player:** God Mode, Run Speed up to 5x, Sprint Indoors, Super Jump, Unlimited Focus, wanted level, Criminal
   Profile, Training Levels, Swap Character, Noclip, First Person, cash and BuckMe.
 - **Model Changer:** become any of 2,540 peds (animals included), Wear Their Look, Play as / Copy Nearest NPC, Saved

@@ -73,9 +73,9 @@ void parts() {
     }
     l.fit = std::clamp(garage.geti(l.id + "_range", l.factory), 0, 3);
     l.jakeUpgrade = garage.geti(l.id + "_brake", (l.factory & 2) ? 1 : 0) != 0;
-    const char* names[] = {"Stock", "Range", "Splitter", "Range + Splitter"};
-    l.parts = names[l.fit];
-    if (l.jakeUpgrade) l.parts += " / Jake";
+    const char* names[] = {"Stock", "Low Range", "Splitter", "Range + Splitter"};
+    l.parts = i18n::tr(names[l.fit]);
+    if (l.jakeUpgrade) l.parts += i18n::tr(" / Jake");
 }
 void clear(const char* why) {
     wheelbrake::channel.cancel();

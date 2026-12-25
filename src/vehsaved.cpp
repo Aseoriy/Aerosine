@@ -114,6 +114,15 @@ bool capture(const Vehicle& v, Saved* out, std::string* why) {
     std::vector<uint32_t> list;
     const bool fromGame = vmods::inspect(Entity(v), &in) && in.ecs && vmods::slotList(in, &list) && !list.empty();
     if (fromGame) out->kit = vmods::kit(in);
+    // 0.15.0 (#412): a car the game made on another kit than its model's own (a police car from the street): the preset it
+    // was made from, when that kit has it. Without it the kit's first preset was put on, another department's car.
+    if (fromGame && !out->preset && out->kit) {
+        const uint32_t made = vmods::preset(in);
+        const std::vector<vshop::Kit>& kits = vshop::kitsOf(out->model);  // its own kit first
+        for (size_t i = 1; i < kits.size() && made; ++i)
+            if (kits[i].kit == out->kit && std::find(kits[i].presets.begin(), kits[i].presets.end(), made) != kits[i].presets.end())
+                out->preset = made;
+    }
     if (!fromGame) list = vshop::knownSlots();
     for (uint32_t s : list) {
         const int64_t item = vshop::readSlot(v, s);

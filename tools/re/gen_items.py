@@ -7,8 +7,8 @@ books, magazines, notes, photos, memberships (document, 0x6E4706C4, and the thre
 (0xAF36F79A), story items (mission, 0x8BC157A3), food, drink and boosts (consumable, 0x7C503D13), tools (0xF5E1198B),
 contraband, cash, jewelry, hunting carcasses and salvage (0xFE403402) and vouchers (0x547CE092). Weapons, their parts,
 clothing, vehicles and ammo have menus of their own; the restaurant menus (0x019332A3), XP, garages, vehicle guns,
-money and containers aren't items to give. Names and descriptions are the catalog's own labels (50b297c8), in each
-language's text tables. research/items/CATALOG.md has the audit.
+money and containers aren't items to give. Names are the catalog's own labels (50b297c8), in each language's text
+tables; the game's descriptions stay in the game. research/items/CATALOG.md has the audit.
 
 usage: python3 gen_items.py items.json cat_sp.json EN_DIR[,EN_DIR] OUT_ROOT [lang=DIR[,DIR] ...]
   (inputs as for gen_weapons.py) writes OUT_ROOT/src/items_catalog.inc, OUT_ROOT/data/items.txt and the name.item*
@@ -19,8 +19,7 @@ import collections, glob, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gen_weapons import texts, natural, clean  # noqa: E402
 
-L_SHORT, L_NAME, L_DESC = 0x73186832, 0x1E32A1BB, 0x6BB4C3BC
-L_FRONT, L_BACK, L_TITLE, L_CHAPTER = 0xD9C9E275, 0x78BA8F75, 0x5417D16B, 0x66CC76D4
+L_SHORT, L_NAME, L_CHAPTER = 0x73186832, 0x1E32A1BB, 0x66CC76D4
 
 COLLECTIBLE, DOCUMENT, FILM, VALUABLE, MISSION = 0xA6D43A68, 0x6E4706C4, 0x06031D29, 0xAF36F79A, 0x8BC157A3
 CONSUMABLE, TOOL, LOOT, VOUCHER = 0x7C503D13, 0xF5E1198B, 0xFE403402, 0x547CE092
@@ -37,10 +36,6 @@ CATS = ["STAKS Cards", "Treasures & Relics", "Magazines & Comics", "Books & Movi
 UNNAMED = {COLLECTIBLE: "Unnamed Relic", DOCUMENT: "Unnamed Document", FILM: "Unnamed Movie", VALUABLE: "Unnamed Valuable",
            MISSION: "Unnamed Story Item", CONSUMABLE: "Unnamed Consumable", TOOL: "Unnamed Tool", LOOT: "Unnamed Loot",
            VOUCHER: "Unnamed Voucher"}
-
-
-def lines_of(s):
-    return [p for p in (clean(x) for x in re.split(r"~n~", s or "")) if p]
 
 
 def main():
@@ -62,24 +57,6 @@ def main():
 
     def name_of(i, T=EN):
         return lab(i, L_SHORT, T) or lab(i, L_NAME, T)
-
-    def desc_of(i, card, T=EN):
-        if card:
-            back = lines_of(raw(i, L_BACK, T))
-            front = [l for l in lines_of(raw(i, L_FRONT, T)) if l.upper() != "STAKS"]
-            parts = back[1:] if len(back) > 1 else front
-            s = " · ".join(p.replace(" | ", " ") for p in parts)
-        else:
-            s = lab(i, L_DESC, T)
-            if not s:
-                title, blurb = lines_of(raw(i, L_TITLE, T)), lines_of(raw(i, L_BACK, T))
-                body = lines_of(raw(i, L_FRONT, T))
-                nm = name_of(i, T)
-                bits = [b for b in title if b != nm][:1] + (blurb or body)
-                s = " · ".join(bits)
-        if len(s) > 220:
-            s = s[:219].rsplit(" ", 1)[0].rstrip(" ·,;:") + "…"
-        return s
 
     # ---- every item of the kinds a character keeps, in its category
     rows = []
@@ -127,7 +104,7 @@ def main():
             group = QUALITY.sub("", name)
         else:
             cat = "Supplies & Salvage"
-        rows.append(dict(id=i, cls=cls, cat=cat, name=name, group=group, card=card, desc=desc_of(i, card) if name else ""))
+        rows.append(dict(id=i, cls=cls, cat=cat, name=name, group=group, card=card))
     # Unnamed ones: by kind, in hash order ("Unnamed Relic 3")
     n_by = collections.Counter()
     for r in sorted(rows, key=lambda r: r["id"]):
@@ -155,11 +132,11 @@ def main():
          "static const char* const kItemCats[] = {" + ", ".join(q(c) for c in CATS) + "};",
          "static const char* const kItemGroups[] = {" + ", ".join(q(g) for g in groups) + "};",
          "// flags: 1 no name of its own in the game (Hidden & Unused)",
-         "struct CatItem { uint32_t hash; uint8_t cat; uint8_t flags; uint16_t group; const char* name; const char* desc; };",
+         "struct CatItem { uint32_t hash; uint8_t cat; uint8_t flags; uint16_t group; const char* name; };",
          "static const CatItem kItems[] = {"]
     for r in rows:
         L.append(f"    {{0x{r['id']:08X}u, {CATS.index(r['cat'])}, {1 if r.get('unnamed') else 0}, {gidx[r['group']]}, "
-                 f"{q(r['display'])}, {q(r['desc'])}}},")
+                 f"{q(r['display'])}}},")
     L.append("};")
     open(os.path.join(out, "src", "items_catalog.inc"), "w", encoding="utf-8", newline="\n").write("\n".join(L) + "\n")
 
@@ -172,7 +149,7 @@ def main():
         T += [f"0x{r['id']:08X}|{r['display']}|{c}|{r['group']}" for r in rows if r["cat"] == c]
     open(os.path.join(out, "data", "items.txt"), "w", encoding="utf-8", newline="\n").write("\n".join(T) + "\n")
 
-    # ---- locales: name.item.0X..., name.item_desc.0X..., name.item_group.<English>, name.category.<cat> (English)
+    # ---- locales: name.item.0X..., name.item_group.<English>, name.category.<cat> (English)
     def wanted(Tx):
         want = {}
         if Tx is None:
@@ -187,7 +164,6 @@ def main():
             if nm and Tx is not EN and r["display"] != r["name"]:
                 nm += r["display"][len(r["name"]):]
             want[f"name.item.0X{r['id']:08X}"] = nm
-            want[f"name.item_desc.0X{r['id']:08X}"] = r["desc"] if Tx is EN else (desc_of(r["id"], r["card"], Tx) if nm else "")
             if r["group"] and r["group"] not in first:
                 first[r["group"]] = r
         for g, r in first.items():
@@ -208,7 +184,7 @@ def main():
             return "no file"
         want = wanted(Tx)
         prefixes = ("name.item.", "name.item_desc.", "name.item_group.")
-        kept, have, header = [], set(), "# Item Spawner (0.13.0): the game's own names and descriptions (tools/re/gen_items.py)\n"
+        kept, have, header = [], set(), "# Item Spawner (0.13.0): the game's own names (tools/re/gen_items.py)\n"
         for line in open(path, encoding="utf-8"):
             if line == header or line == "\n" and kept and kept[-1] == "\n":
                 continue

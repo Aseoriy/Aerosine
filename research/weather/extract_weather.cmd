@@ -3,7 +3,7 @@ rem Kerosene research (0.9.2): the game's weather and snow definitions (weather.
 rem the weather cycles, the remap table) and the weather timecycles, into research\weather\out. Read only on the
 rem game folder. Takes a few minutes (it searches every archive).
 setlocal
-set "GAME=C:\Games\GTA6.Xbox.v1.0.2.1"
+if not defined GAME set "GAME=C:\Games\GTA6"
 set "EXE=%~dp0..\vicerpf-src\target\release\vicerpf.exe"
 set "OUT=%~dp0out"
 if not exist "%EXE%" (echo vicerpf.exe not found & pause & exit /b 1)

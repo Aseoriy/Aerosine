@@ -15,6 +15,9 @@ struct Job {
 };
 std::vector<Job> g_queue;
 std::string g_current;
+#ifdef _WIN32
+void* g_fiber = nullptr;
+#endif
 }  // namespace
 
 bool post(const char* label, std::function<void()> fn) {
@@ -29,6 +32,12 @@ bool post(const char* label, std::function<void()> fn) {
 size_t queued() { return g_queue.size(); }
 bool busy() { return !g_current.empty() || !g_queue.empty(); }
 const char* current() { return g_current.c_str(); }
+bool here() {
+#ifdef _WIN32
+    if (GetCurrentFiber() != g_fiber) return false;
+#endif
+    return !g_current.empty();
+}
 
 void workerMain() {
     // One worker per copy of Kerosene: a second start of this fiber (a host that runs a script twice) does nothing,
@@ -39,6 +48,9 @@ void workerMain() {
         return;
     }
     started = true;
+#ifdef _WIN32
+    g_fiber = GetCurrentFiber();
+#endif
     for (;;) {
         if (!g_queue.empty()) {
             Job job = std::move(g_queue.front());

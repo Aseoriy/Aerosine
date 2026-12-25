@@ -9,6 +9,7 @@ SHADDER? Download Aerosine-{VERSION}-larp.zip instead: it is laid out for larp a
 section for each).
 Playing under MiniXS (a fork of larp)? This zip works: run  install.bat minixs  (it installs into
 %LOCALAPPDATA%\larp\mods), or copy the "mods" folder's contents there by hand. In game the menu is on F4 (F5 is MiniXS's own force on-foot).
+Playing under DarlingLucia or VIctory Bogdy? This zip works: see DARLINGLUCIA AND BOGDY below.
 On Linux (Wine, Proton, Steam Deck)? This zip is for you too: run  bash install.sh  (see LINUX below).
 
 
@@ -22,7 +23,7 @@ how you want to install:
        and darner's mods folder, shows you what it found and asks before installing.
    [2] I'll show you where my game is: drag the file you start the game with onto the window
        (darner.exe, OceanDrive.exe, victory.exe or foxhound.exe) and press Enter, or paste the
-       folder it is in (for example C:\Games\GTA6.Xbox.v1.0.2.1 for darner), and it works out
+       folder it is in (for example C:\Games\GTA6 for darner), and it works out
        where that emulator loads mods from. To copy a folder's path: open it in File Explorer,
        click the address bar, press Ctrl+C, then Ctrl+V in the installer's window.
    Or drop that .exe straight onto install.bat.
@@ -30,7 +31,7 @@ how you want to install:
 It copies Aerosine in and moves any second copy of Aerosine or ViceHook out, so nothing runs
 twice. Whatever it replaces is saved in an Aerosine-backup folder next to the mods
 folder. Run it again to update. No admin rights, no internet; open it in Notepad to see what it does.
-For darner it also adds the line DARNER_MODS=1 to darner-settings.txt (see step 4 below).
+For darner it also adds the line DARNER_MODS=1 to darner-settings.txt: only v2026.12.08.01 needs it.
 
 Rather do it yourself? Follow the steps below.
 
@@ -57,47 +58,34 @@ INSTALL BY HAND (2 minutes)
 
    If Windows asks, choose "Replace the files in the destination".
 
-4. darner only (v2026.12.08.01 and newer): darner loads its mods folder only when it's told to.
-   With darner closed, open %LOCALAPPDATA%\darner\darner-settings.txt in Notepad (make it if it
-   isn't there), add this line and save:
-
-      DARNER_MODS=1
-
-   That's the file for every darner, wherever darner.exe is (the game's folder, say). A Windows
-   environment variable doesn't work (darner clears its own when it starts). Picked another DARNER
-   FOLDER in darner's F1 menu, or set DARNER_HOME? Then the mods folder and darner-settings.txt are
-   in that folder. Starting darner with its scripts (Play-Darner.cmd)? Add the line to the
-   darner-settings.txt in that folder too (install.bat "<that folder>" does both).
-   If a darner update resets its settings and Aerosine stops loading, add the line again (or run
-   install.bat again).
-
 4. Start the game. A message says "Aerosine ... ready" and names the key that opens the menu:
 
       VIctory / foxhound / Ocean Drive:   F7
       darner:               F6      (darner uses F7 itself)
+      DarlingLucia:         F9
       Controller:           RB + d-pad left   (PlayStation: R1 + left)
 
-   You can change the keys in Settings > Hotkeys. darner's own keys (F1-F3, F7, F8) can't be
+   You can change the keys in Settings > Hotkeys. darner's own keys (F1-F4, F7, F9, F10, F12) can't be
    picked under darner.
 
-   Other languages: Settings > Language (简体中文, Français, Deutsch, Polski, Español (Latinoamérica),
-   Português (Brasil), Русский, Türkçe), then restart the game (English is the default).
+   Other languages: Settings > Language (简体中文, 한국어, Français, Deutsch, Italiano, Polski,
+   Español (Latinoamérica), Português (Brasil), Русский, Türkçe), then restart the game (English is the default).
 
    Ocean Drive keeps F1 for its own settings.
 
    Controllers: Xbox, PlayStation (DualShock 4, DualSense, Edge) and Switch Pro pads work, USB or
    Bluetooth, with nothing else to install: no DS4Windows or Steam Input needed. Aerosine reads them for
-   the menu itself, and when the layer doesn't read your pad in the game (Ocean Drive, and VIctory
-   builds that only read Xbox pads), Aerosine shows it to the layer as an Xbox pad, so in-game prompts
+   the menu itself, and when the layer doesn't read your pad in the game (VIctory and
+   Ocean Drive builds that only read Xbox pads), Aerosine shows it to the layer as an Xbox pad, so in-game prompts
    show Xbox buttons. Never next to a real Xbox pad, DS4Windows or Steam Input; settings.ini:
    pad_emulation=0 turns it off.
 
-   Since 0.11.0 every hotkey can also be two buttons on a controller (Settings > Hotkeys: select a
-   row, hold one button and press another), and the controller still works the menu while another
+   Every hotkey can also be one or two buttons on a controller (Settings > Hotkeys: select a row, press
+   one button and let go, or hold one and press another), and the controller still works the menu while another
    program (Discord on your other monitor) is in front, as long as it doesn't cover the game.
    Picking a key, Esc gives it no key (Backspace cancels).
 
-   Key Bindings (0.11.0, Settings > Key Bindings): any key, a combination such as Alt+E, or two
+   Key Bindings (0.11.0, Settings > Key Bindings): any key, a combination such as Alt+E, or one or two
    controller buttons run any row of the menu with the menu closed (Add Binding, go to the row,
    press Enter, then the key). ViceHook reloads every plugin on Insert; if something else uses
    Insert (OptiScaler's overlay), move it or switch it off in Settings > Hotkeys > Reload Plugins.
@@ -160,7 +148,8 @@ CONTROLS
    In a text box      hold Backspace to keep deleting; Left / Right / Home / End move the caret,
                       Ctrl+Backspace takes a word, Ctrl+A / C / X / V
    Ghost Observer     F9
-   Noclip             F11
+   Noclip             F11 (while you fly: the . key is faster, the , key is slower)
+   Take Screenshot    no key until you pick one in Settings > Hotkeys
    First Person       F5
    Clean recording    F8  (F10 under darner): hides everything Aerosine draws, for OBS
    Spooner Mode       F6  (F12 under darner, Home under larp, End under Nerr, F9 under MiniXS, F1 under
@@ -194,6 +183,8 @@ UNINSTALL
 
 Delete Aerosine.asi and the Aerosine folder from your mods folder. Leave ViceHook.dll if
 other mods use it.
+Want to keep your settings, saved places, outfits and vehicles, screenshots (Aerosine\screenshots)
+or KERO Radio songs (Aerosine\radio)? Copy them out of the Aerosine folder first.
 
 
 ADDONS
@@ -212,17 +203,41 @@ Addons add their own pages to Aerosine's menu, under Addons on the main menu.
 - Using and making addons: https://kerosene.gg/addons/ (Kerosene's guide: Aerosine runs Kerosene's addons)
 
 
+DARLINGLUCIA AND BOGDY
+----------------------
+
+Either Aerosine zip works for both of these. Close the launcher first, then run install.bat and press 1, or drag
+its .exe onto install.bat. Do it with a launcher that was started at least once: install.bat switches Aerosine
+on in its settings, and says "ONE MORE STEP" if there are no settings yet.
+
+DarlingLucia (menu F9): Aerosine goes into Data\Mods beside "DarlingLucia Launcher.exe" (the portable zip), or
+%LOCALAPPDATA%\DarlingLucia\Mods (installed). By hand: copy everything in this zip's "mods" folder there and
+switch native mods on in its launcher (allowNativeMods).
+
+VIctory Bogdy (menu F4; not played with Aerosine yet): Aerosine goes into the mods folder beside
+victory-amd.exe. Bogdy has a menu of its own: set it to Off in Bogdy's launcher, so only one is on.
+
+ViceHook makes no copies of your saves under the portable DarlingLucia. Back them up yourself.
+
+To uninstall: delete Aerosine.asi, ViceHook.dll and the Aerosine folder from the folder above.
+
+
 IF THE MENU DOESN'T OPEN
 ------------------------
 
 - No "Aerosine ... ready" message: ViceHook.dll and Aerosine.asi must be in the SAME mods
   folder, and the Aerosine folder must sit next to them.
 - Under darner, use the ViceHook.dll from this zip. Older ViceHook builds can't find the game there.
-- Under darner v2026.12.08.01 and newer: DARNER_MODS=1 must be in darner-settings.txt (step 4 above;
-  install.bat adds it). darner's log in %LOCALAPPDATA%\darner\logs lists each mod it loaded, or says
+- Under darner v2026.12.08.01 only: DARNER_MODS=1 must be in darner-settings.txt (install.bat adds it). Other
+  versions load mods by themselves, unless DARNER_NO_MODS=1 is set. An older Aerosine in a mods folder beside
+  darner.exe is loaded instead of this one: drag darner.exe onto install.bat, which updates that one too.
+  darner's log in %LOCALAPPDATA%\darner\logs lists each mod it loaded, or says
   why it didn't load them.
 - The message says "untested game build": Aerosine is made for Xbox Series 1.0.2.1. Other
   builds may not work.
+- Does the menu open? Settings > Advanced > Diagnostics > Export Diagnostic Log saves one text
+  file on your Desktop with what's needed to help you. It names folders on your PC, so look
+  through it before you share it.
 - Still stuck? ViceHook.log in the mods folder shows what happened. Include it when you report
   a problem.
 
@@ -242,7 +257,8 @@ GOOD TO KNOW
 
 - Rows marked EXP are experimental. Rows marked N/A can't work in this game build yet; the row
   says what to use instead. Settings > Advanced > Diagnostics checks everything live.
-- Not affiliated with Rockstar Games or Take-Two Interactive. This zip contains no game files.
+- Not affiliated with Rockstar Games or Take-Two Interactive. This zip contains no game archives
+  or executables; names and IDs in it were read from the game.
 - Licences for Aerosine, Kerosene, ViceHook and the data they use are in the "licenses" folder.
 
 Source:   https://github.com/Aseoriy/Aerosine

@@ -605,7 +605,8 @@ int buildMenu() {
                 "another. Esc: no key. Right clears it.",
                 [] { settingsm::rebindHotkey(ui::Hotkey::AutoDrive); })
         .val([] { return settingsm::hotkeyValue(ui::Hotkey::AutoDrive); })
-        .right([] { settingsm::clearHotkey(ui::Hotkey::AutoDrive); }, "Clear Hotkey");
+        .right([] { settingsm::clearHotkey(ui::Hotkey::AutoDrive); }, "Clear Hotkey")
+        .setsHotkey(ui::Hotkey::AutoDrive);
     return id;
 }
 

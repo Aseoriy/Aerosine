@@ -31,18 +31,31 @@ echo Aerosine %VER%
 
 rem ---- 1. Build ---------------------------------------------------------------------------------
 rem .\build.bat, not build.bat: with NoDefaultCurrentDirectoryInExePath set, cmd only runs a file from this folder by its path.
+rem AEROSINE_SIGNED (0.15.0): a folder with the signed Aerosine.asi (tools\get_signed.ps1 fetches it). Nothing is built
+rem then: the zips get that file. The release script sets it. Without it the zips are for testing: their Aerosine.asi isn't
+rem signed, and tools\publish_release.ps1 refuses them.
+set "KASI=%~dp0build\Aerosine.asi"
+if defined AEROSINE_SIGNED goto signed_files
 cmd /d /c ".\build.bat < nul"
 if errorlevel 1 goto fail
-if not exist build\Aerosine.asi (echo build\Aerosine.asi is missing & goto fail)
+goto have_files
+:signed_files
+for %%I in ("%AEROSINE_SIGNED%") do set "AEROSINE_SIGNED=%%~fI"
+if not exist "%AEROSINE_SIGNED%\Aerosine.asi" (echo "%AEROSINE_SIGNED%" has no Aerosine.asi & goto fail)
+set "KASI=%AEROSINE_SIGNED%\Aerosine.asi"
+powershell -NoProfile -Command "$s = Get-AuthenticodeSignature -LiteralPath $env:KASI; if ($s.Status -ne 'Valid') { Write-Host ($env:KASI + ' is not signed: ' + $s.Status); exit 1 }" || goto fail
+echo Using the signed "%KASI%".
+:have_files
+if not exist "%KASI%" (echo "%KASI%" is missing & goto fail)
 
 rem ---- 1b. No developer lab in a release (0.12.0) ----------------------------------------------------------------------
 rem build.bat above builds without src\lab.cpp's lab (only "build.bat lab" builds it in). Its screen capture and key
-rem presses are what antivirus engines flag a DLL as remote-control malware for, so a Aerosine.asi that still imports
+rem presses are what antivirus engines flag a DLL as remote-control malware for, so an Aerosine.asi that still imports
 rem them is never zipped.
 for %%F in (SendInput PrintWindow StretchBlt) do (
-  findstr /m /c:"%%F" build\Aerosine.asi >nul && (echo build\Aerosine.asi imports %%F: it has the developer lab in it. Nothing was zipped. & goto fail)
+  findstr /m /c:"%%F" "%KASI%" >nul && (echo Aerosine.asi imports %%F: it has the developer lab in it. Nothing was zipped. & goto fail)
 )
-echo No developer lab in build\Aerosine.asi.
+echo No developer lab in Aerosine.asi.
 rem The scripts in the zips never bypass PowerShell's execution policy (0.12.0): it covers script files, never the
 rem -Command calls they make, so the flag only made them look like a dropper to antivirus engines.
 findstr /m /i /c:"ExecutionPolicy" release\install.bat release\update.bat >nul && (echo release\install.bat or update.bat has -ExecutionPolicy in it. Nothing was zipped. & goto fail)
@@ -72,8 +85,7 @@ rem A DLL with no publisher, product or version is one of the signals antivirus 
 rem release names what it is: Aerosine.asi's version info must match src\version.h (src\Aerosine.rc, built in by
 rem build.bat), and ViceHook.dll and its loader must carry ViceHook's (src\version.rc and loader\xinput1_4.rc in
 rem ViceHook's source; every official release has them). Windows' own reader checks them, as Properties shows them.
-set "KASI=%~dp0build\Aerosine.asi"
-powershell -NoProfile -Command "$ok = $true; $k = (Get-Item -LiteralPath $env:KASI).VersionInfo; if ($k.ProductName -ne 'Aerosine' -or $k.ProductVersion -ne $env:VER -or $k.FileVersion -ne $env:VER -or -not $k.FileDescription -or -not $k.CompanyName -or -not $k.LegalCopyright -or $k.OriginalFilename -ne 'Aerosine.asi') { Write-Host ('build\Aerosine.asi has the version info [' + $k.ProductName + ' ' + $k.ProductVersion + ', ' + $k.FileDescription + '], not Aerosine ' + $env:VER + ' with its description, publisher and copyright: build.bat builds it in with rc.exe from the Windows SDK (Desktop development with C++).'); $ok = $false }; foreach ($f in @($env:VICEHOOK_DLL, $env:VICEHOOK_LOADER)) { $v = (Get-Item -LiteralPath $f).VersionInfo; if ($v.ProductName -ne 'ViceHook' -or -not $v.ProductVersion) { Write-Host ($f + ' has no ViceHook version info: run update_vicehook.cmd (the official release).'); $ok = $false } }; if (-not $ok) { exit 1 }" || goto fail
+powershell -NoProfile -Command "$ok = $true; $k = (Get-Item -LiteralPath $env:KASI).VersionInfo; if ($k.ProductName -ne 'Aerosine' -or $k.ProductVersion -ne $env:VER -or $k.FileVersion -ne $env:VER -or -not $k.FileDescription -or -not $k.CompanyName -or -not $k.LegalCopyright -or $k.OriginalFilename -ne 'Aerosine.asi') { Write-Host ('Aerosine.asi has the version info [' + $k.ProductName + ' ' + $k.ProductVersion + ', ' + $k.FileDescription + '], not Aerosine ' + $env:VER + ' with its description, publisher and copyright: build.bat builds it in with rc.exe from the Windows SDK (Desktop development with C++).'); $ok = $false }; foreach ($f in @($env:VICEHOOK_DLL, $env:VICEHOOK_LOADER)) { $v = (Get-Item -LiteralPath $f).VersionInfo; if ($v.ProductName -ne 'ViceHook' -or -not $v.ProductVersion) { Write-Host ($f + ' has no ViceHook version info: run update_vicehook.cmd (the official release).'); $ok = $false } }; if (-not $ok) { exit 1 }" || goto fail
 echo Version info: Aerosine %VER% on Aerosine.asi (description, publisher, copyright), ViceHook's on ViceHook.dll and its loader.
 echo  (Explorer's Properties ^> Details shows it for .dll and .exe files only, never for an .asi: rename a copy to .dll to see it.)
 
@@ -91,11 +103,13 @@ set "NAME=Aerosine-%VER%-victory-darner"
 set "LNAME=Aerosine-%VER%-larp"
 set "STAGE=%~dp0dist\%NAME%"
 set "LSTAGE=%~dp0dist\%LNAME%"
-for %%D in ("%STAGE%" "%LSTAGE%") do if exist "%%~D" rmdir /s /q "%%~D"
+rem A window open in one of these folders keeps the empty folder: fine. A file that stays would end up in a zip.
+for %%D in ("%STAGE%" "%LSTAGE%") do if exist "%%~D" rmdir /s /q "%%~D" 2>nul
+for %%D in ("%STAGE%" "%LSTAGE%") do dir /s /b /a-d "%%~D" >nul 2>&1 && (echo Files in "%%~D" are in use: close what has them open, then run this again. Nothing was zipped. & goto fail)
 set "SUMS=dist\Aerosine-%VER%-SHA256SUMS.txt"
 for %%Z in ("dist\%NAME%.zip" "dist\%LNAME%.zip" "%SUMS%") do if exist "%%~Z" del /q "%%~Z"
 mkdir "%STAGE%\mods\Aerosine" "%STAGE%\licenses" || goto fail
-copy /y build\Aerosine.asi "%STAGE%\mods\" >nul || goto fail
+copy /y "%KASI%" "%STAGE%\mods\Aerosine.asi" >nul || goto fail
 copy /y "%VICEHOOK_DLL%" "%STAGE%\mods\ViceHook.dll" >nul || goto fail
 xcopy /e /i /q /y data "%STAGE%\mods\Aerosine" >nul || goto fail
 copy /y CHANGELOG.md "%STAGE%\CHANGELOG.md" >nul || goto fail
@@ -177,7 +191,9 @@ echo Checked: both zips have mods\Aerosine.asi, mods\Aerosine\ and Kerosene's li
 type "%SUMS%"
 
 echo.
-echo Made dist\%NAME%.zip, dist\%LNAME%.zip and %SUMS% (attach all three to the release)
+echo Made dist\%NAME%.zip, dist\%LNAME%.zip and %SUMS%
+if defined AEROSINE_SIGNED echo Their Aerosine.asi is signed. Attach all three to the release.
+if not defined AEROSINE_SIGNED echo For testing: their Aerosine.asi isn't signed. The release script signs it (see Signing in docs\DEVELOPING.md).
 goto done
 
 :fail

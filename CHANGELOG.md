@@ -1,11 +1,42 @@
 # Aerosine changelog
 
 Aerosine is a fork of [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT) by ACDevkit and the Kerosene contributors.
-Aerosine has its own versions from 1.0.0-alpha; the entries from 0.14.5-alpha down are Kerosene's own, kept as they were
+Aerosine has its own versions from 1.0.0-alpha; the entries from 0.15.0-alpha down are Kerosene's own, kept as they were
 (Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old names).
 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
+
+## 1.1.0-alpha (2026-12-25)
+
+**Aerosine on Kerosene 0.15.0-alpha: your own songs on the car radio, a Handling Tuner, a better Police Siren, your own
+license plate, a screenshot button and a police heat that clears again, with ViceHook 0.33.0.**
+
+### Added
+
+- **Kerosene 0.15.0**: everything in the Kerosene entry below, unless a line here says otherwise.
+- **KERO Radio**: songs you put in `mods\Aerosine\radio` play as a station on the car radio.
+- **Handling Tuner and Surface Grip**: Vehicle > Performance, kept for each model.
+- **My License Plate, Take Screenshot and Remove Police Siren**.
+- **Body Presets, Weight Tier, Clothes Only outfits and Always Shoeless**.
+- **Never Hungry, Heal Bodyguards, Clean Up, Skip Cutscenes and Open Nearest Vault**.
+- **More launchers in the installer**: DarlingLucia, VIctory Bogdy, Vodka Continued and Tequila.
+
+### Fixed
+
+- **Clear Heat, Clear Wanted Level and Clear Identification work again**.
+- **Saved guns keep every attachment**, boosted planes slow down, and Everyone Ignores You holds when you shoot.
+
+### Changed
+
+- **ViceHook 0.33.0**: it also keeps the last 10 copies of your saves.
+- **Grip moved into the Handling Tuner**: set it again there.
+
+### Known limits
+
+- Nerr 7 and SHADDER 12 don't work with Aerosine yet: their launchers only keep Kerosene, by its file name. The
+  installer says so and changes nothing there.
+- Aerosine.asi isn't signed, and there is no installer app: those are Kerosene's own.
 
 ## 1.0.2-alpha (2026-12-21)
 
@@ -65,6 +96,234 @@ after a load, every quick press caught and a Mod Shop that keeps the wheels on, 
 - **Release zips named Aerosine**: Aerosine-<version>-larp.zip, -victory-darner.zip and -SHA256SUMS.txt.
 - **Kerosene's licence and credit kept**: licenses\Kerosene-LICENSE.txt beside Aerosine's own.
 - **install.bat moves a Kerosene.asi out**: in the same mods folder both would open on F4 and run twice.
+
+## 0.15.0-alpha (2026-12-25)
+
+**KERO Radio with your own songs, a Handling Tuner, a better Police Siren, your own license plate, a screenshot button, police heat that
+clears again, more launchers, and addon API 1.4.**
+
+<!-- highlights: KERO Radio: your own songs as a station on the car radio (the idea: akarakalp, #166) | Handling Tuner: weight, grip, brakes, steering and gears for each car, with a Drift setup. Surface Grip (Daniel210191, #302) | Police Siren: your plate stays, you can take it off again, and traffic stops for you (Zenitharr-git, #270, #271, #458, #459) | Your own license plate on every car you spawn, and Take Screenshot with a hotkey (lschievenin, #305) | Clear Heat, Clear Wanted Level and Clear Identification work again, at once (Bungeetaco, #394; #225, #368) | More launchers: DarlingLucia, Nerr 7, SHADDER 12, VIctory Bogdy, Vodka Continued, Tequila, and ones with a native 1.0.2.1 game such as LarpSandwich (0x000NULL, #532; #538) | Twelve body presets (akarakalp, #165), Weight Tier and Clothes Only outfits (Syarx, #311, #313), Always Shoeless (mokkamokacaffe, #374) | Never Hungry (selebate, #328), Heal Bodyguards (mokkamokacaffe, #373), Clean Up and Always Clean (SixEyedVixen, #399, #401) | Skip Cutscenes and Auto-Skip When You Fail (SixEyedVixen, #400), Open Nearest Vault (Syarx, #226) | One-button controller hotkeys (Syarx, #283), noclip speed keys (akarakalp, #171), and smoother cameras | Fixed: saved guns keep every attachment (#413), boosted planes slow down (#404, #353), hair colours show on other models (#407, #155) | Fixed: Everyone Ignores You when you shoot (#409), wheels that went missing (#395), stuck on the Hotkeys page (#411), only 16 people found (#162) | Export Diagnostic Log (Yannam-Builds, #381), Delete This Theme (Maksim1235678901, #315), 924 more Chinese texts (Coalmeow, #402) -->
+<!-- addon highlights: Change how one car drives, set its plate, and make traffic stop for it | Markers on the game's map, and the game's own hints, objectives and pop-ups | Sounds in the world, radio stations, and the picture's light | Bodies, clothes, weapons and live game values | Apps on the in-game phone, and screenshots | What an addon changed goes back when it stops, and Addon Details shows it | Street Race, a whole example addon to learn from -->
+
+Twenty-one pull requests from twelve people are in it, and the idea for KERO Radio came from one more. They're all listed at the end with who made them,
+and so is every issue. Thanks also to everyone whose reports and logs found the bugs fixed here ([docs/CREDITS.md](docs/CREDITS.md)).
+
+What's below **works in game** (Vodka), unless a line says otherwise. "Not checked" means not tried in the game yet.
+
+### Added
+
+- **KERO Radio** (the idea: akarakalp, #166): Vehicle > KERO Radio puts the songs you drop in `mods\Kerosene\radio` on a station of the
+  car's radio, with its own icon, volume and shuffle.
+- **Handling Tuner**: Vehicle > Performance changes weight, grip, brakes, steering, handbrake and gears, kept for each model. Stock, Drift,
+  Grip and Heavy are ready-made. Not for boats, aircraft or trains.
+- **Surface Grip** (Daniel210191, #302): asphalt, dirt track or grass grip on every surface.
+- **Remove Police Siren** (Zenitharr-git, #271, #458): takes the siren off again. A horn it had replaced comes back.
+- **My License Plate**: up to 8 letters and numbers of yours on every vehicle you spawn, from Saved Vehicles too.
+- **Take Screenshot** (lschievenin, #305): Visuals > Recording & Capture saves the picture without the menu, with a hotkey if you want one.
+  Its key in Photo Mode: not checked.
+- **More launchers in `install.bat` and `update.bat`**: DarlingLucia (menu on F9), Nerr 7 (F11), and VIctory Bogdy, Vodka Continued and
+  Tequila (F4; these three not checked). It puts the files in the right place and switches Kerosene on there.
+- **The Kerosene Installer app, and a signed Kerosene.asi**: option A in both files opens the app's [download
+  page](https://github.com/ACDevkit/Kerosene-Installer/releases/latest). The signature's publisher is Ethan Aldrich, who makes ViceHook.
+- **Body Presets, Weight Tier and Update Body Now** (akarakalp, #165; Syarx, #311; #235): twelve ready-made bodies, a weight from 1 to 4
+  that can be locked, and both show without a reload.
+- **Clothes Only outfits and Always Shoeless** (Syarx, #313; mokkamokacaffe, #374; #194): saved outfits that leave hair, makeup and body
+  alone, and no shoes with the rest of the outfit on.
+- **Never Hungry, and Heal Bodyguards** (selebate, #328; #274; mokkamokacaffe, #373; #299): Jason and Lucia stay fed, and every hurt guard
+  gets full health back.
+- **Clean Up and Always Clean** (SixEyedVixen, #399, #401): blood and water off you (Heal does it too now), and no dirt on your vehicle.
+- **Skip Cutscenes and Auto-Skip When You Fail** (SixEyedVixen, #400): two switches on the Mission page. Auto-Skip: not checked.
+- **Open Nearest Vault** (Syarx, #226; #387): the World page opens the nearest bank vault door within 10 m.
+- **One-button controller hotkeys, and noclip speed keys** (Syarx, #283; akarakalp, #171): X, Y, LB, RB, LS, RS, View or the d-pad alone can
+  be a hotkey; `.` is faster and `,` slower while you fly, or Num + and Num -.
+- **Delete This Theme** (Maksim1235678901, #315): the Theme Studio deletes a theme you made, after a second press.
+- **Chinese filled in** (Coalmeow, #402): 924 more texts, 11 corrected, and more texts that can be translated.
+- **Export Diagnostic Log** (Yannam-Builds, #381): Settings > Advanced > Diagnostics saves one text file for bug reports. It names folders
+  on your PC, so look through it before you share it.
+- **Rows that say why they're off**: on an older ViceHook, a row shows N/A with the version it needs. Diagnostics > ViceHook Features lists
+  them all.
+
+### Fixed
+
+- **The police heat clears again** (Bungeetaco, #394; #225, #368): Clear Heat, Clear Wanted Level and Clear Identification work at once.
+- **"Needs game build 1.0.2.1" on the right game build** (0x000NULL, #532; #538; York2016, [ViceHook issue
+  102](https://github.com/0x000NULL/vicehook/issues/102)): cash, items, clothes, looks and car parts were off on launchers with a native
+  game, such as LarpSandwich and CoinTosser. Not checked on one of them.
+- **Saved loadouts and weapons keep their attachments** (#413; #432): with three or more customized guns the last ones lost theirs, and
+  Lucia's could come from Jason's locker. Save a loadout that was cut once more. Parts also show on a gun that wore a unique look.
+- **Boosted planes slow down and land** (#404, #353): the brake takes Engine Power and Top Speed Boost off until you press the throttle
+  again.
+- **Everyone Ignores You holds when you shoot** (#409): passers-by don't react, and anyone already running calms down.
+- **Everyone around you, not just 16** (#162): ESP, NPC Inspector, Aim Assist, the World page and more find everyone who's loaded.
+- **Hair colour shows on other models** (#407, #155, #423) and in Wear Their Look. A saved outfit's hair colour (#423): not checked.
+- **Wardrobe pieces stay and come back** (#406, #407): a jacket you pick stays on instead of the hoodie it replaced. Award clothes such as
+  Andy's Biker Jacket can be added, and Restore Original Character brings bike shorts back: these two not checked.
+- **Rims and Wheels have no Remove any more** (#395, #363): it could leave a car without wheels. Back to Stock puts back parts the game took
+  off.
+- **No more getting stuck on the Hotkeys page** (#411): Back always leads to the Main Menu. A key on Open / Close Menu opens the menu now:
+  not checked.
+- **Turn Everything Off stays off right after a start** (SixEyedVixen, #410), and Experimental Options no longer erases what was remembered
+  for EXP rows.
+- **Smooth cameras in Spooner Mode, the Detached Freecam and Noclip**, with Mouse Speed, Stick Speed and Camera Smoothing. Spooner's clicks
+  can't get lost on Vodka any more. The freecam and Noclip: not checked.
+- **A crash when another overlay hooks the game's window** (#385), most likely the crash after the loading screen. Not checked in game.
+- **SHADDER 12, the newest darner and larp-more-better 0.8.1**: SHADDER's launcher no longer deletes Kerosene, darner's d-pad moves only the
+  menu, and larp-more-better is recognised. Keys that clashed moved: Noclip (End) and Reload Plugins (Pause) on SHADDER; Clean Recording
+  (F8), Ghost Observer (Home) and Spooner Mode (End) on darner. Most of those keys weren't checked.
+- **The installer says when a file is missing** (#408), instead of calling the larp / Vodka zip darner's.
+- **The menu's sounds no longer stay in memory** after they've played. Not checked in game.
+
+### Changed
+
+- **Police Siren keeps your license plate, and traffic stops for you** (Zenitharr-git, #270, #459). The traffic: not checked.
+- **Grip is part of the Handling Tuner now**, in percent and for each model. What you had set isn't taken along: set it again there.
+- **Coming Soon in the Wardrobe and Vehicle pages** (D-E-N-U, #446): Clothes, Barber, Nails, Tattoo and Mod Shop Anywhere are grayed out,
+  for a later version. Wardrobe Anywhere is on top now, with Kerosene's own pages under Classic Wardrobe.
+- **ViceHook 0.33.0** in both zips (0.14.5 had 0.29.2). It keeps the last 10 copies of your saves in `%LOCALAPPDATA%\ViceHook\save-backups`;
+  `backup=0` under `[saves]` in `ViceHook.ini` turns that off.
+- **Page titles use the Pricedown font from your own game**, with accents and Russian letters too. ViceHook reads it, thanks to 0x000NULL.
+- **New weapon descriptions**: 73 weapons have a short line in Kerosene's own words, in all 11 languages. The Item Spawner's rows no longer
+  show the game's descriptions.
+- **No Spread and the Gunplay sliders say that enemies with the same gun get them too.**
+
+### Addon API 1.4
+
+For addon makers. Addons made for API 1.0 to 1.3 keep working. Every call, and what hasn't been tried in game: the [addons
+guide](https://kerosene.gg/docs/addons/), or [docs/ADDONS.md](docs/ADDONS.md).
+
+- **Cars**: one car's weight, grip, brakes, steering and gears (`vehicle_handling_*`), a new car's plate (`vehicle_plate_*`), and traffic
+  that stops for it (`vehicle_siren_traffic`).
+- **Map and messages**: markers on the game's own map (`marker_*`), and the game's objectives, hints, subtitles, notices, button prompts and
+  pop-ups, with the button the player pressed (`game_show`, `game_poll`).
+- **Sound and radio**: sounds at a place or on something that moves (`sound_*`), and a folder of songs as a radio station
+  (`radio_station_*`). The player sets Addon Sound Volume.
+- **World and picture**: everything that's loaded and which mod it belongs to (`world_list`, `entity_owner_*`, `spawn_budget`), and
+  exposure, sunlight and the game's looks over any weather (`picture_*`).
+- **Bodies and clothes**: anyone fat, thin or strong, single bones, and what people wear (`ped_body_*`, `ped_bone_*`, `ped_worn_*`). The
+  player's own settings win, and children can't be changed.
+- **Weapons and live game values**: give weapons, ammo, how a weapon shoots and one in the wheel (`weapon_*`, `wheel_item_*`), and 41
+  numbers of the running game, four of which can be changed (`game_value_*`).
+- **Phone, screenshots and drawing**: apps on the in-game phone (`phone_app_*`), PNGs of the screen (`screenshot`), `draw_gradient` and
+  `draw_image_part`.
+- **Three new events, and `has_feature`**: the wheel, the phone and a ped the game dressed (events not checked), and whether a group of
+  calls works on this PC, with the reason.
+- **Folders and `addon.json`** (Yannam-Builds, #381): `get_game_dir`, `get_tools_dir` and `kerosene.paths`. An `addon.json` can say what an
+  addon needs changed outside the game.
+- **It goes back when the addon stops**: switched off, removed, updated, crashed too often, or with Turn Everything Off. Plates, given
+  weapons and ammo stay.
+- **Addon Details and Shared Limits**: players see what each addon is changing right now, and one addon can't use up the cars, peds, markers
+  and sounds that all share. Not every share was tried in game.
+- **Street Race and API Test**: `examples\street-race` is a whole race in small files with comments for beginners, and API Test tries all
+  171 calls with bad input.
+- **Fixed for addons**: odd values can't break a row or a list, spawned cars and peds are never made twice, busy moments no longer lose
+  events, and Lua mods always get an answer. Mostly checked by tests.
+
+### Known limits
+
+The ones you're most likely to meet. All of them: [docs/KNOWN-LIMITS.md](docs/KNOWN-LIMITS.md).
+
+- **No menu after a crash?** ViceHook leaves a plugin out of the next start when its own code crashed the game, Kerosene too. To turn it back on,
+  open ViceHook's console (the key left of 1) and type `mods on Kerosene.asi`.
+- **Nerr 7**: 0.14.5's `update.bat` can say FAILED at the end although Kerosene was installed. Run `update.bat` once more to check.
+- **SHADDER 12 without ray tracing** most likely doesn't load Kerosene: that mode has another mods folder.
+- **DarlingLucia from its portable zip**: ViceHook doesn't copy your saves there. Back them up yourself.
+- **Saved police cars** (#412): the paint doesn't come back, and can't be set on that car.
+- **A car that already lost its wheels** (#363, #395): Back to Stock may not bring them back. Spawn the car again.
+- **Clear Identification** (#394): the clothing icon can stay while your character is in underwear.
+- **Skip Cutscenes** (#400): some can't be skipped; it gives up after 10 seconds.
+- **Always Shoeless** (#374): change clothes while it's on, and your save keeps the outfit without shoes until you put some on.
+- **A plate** can only be set in the first second after a car is made, so a car that's already there keeps its own.
+- **New texts**: Chinese has all but 82. The other languages show about 1,000 in English.
+
+### Developer notes
+
+- **No image size check** (#532): the build stamp and the bytes at each address decide. The log names every address that differs.
+- **Undo list** (`src/undo.h`, `src/undo.cpp`): to ViceHook all addons are one plugin, so Kerosene keeps what each one changed. The last one wins, and
+  the earlier value comes back when it stops. The Handling Tuner and KERO Radio go through it too.
+- **Addon calls**: `src/addon_*.inl` (parts of `addons.cpp`), with their way back in `src/undo_*.inl`. Shares are `undo::Pool` and `kShare`; past one,
+  a call returns `KEROSENE_LIMIT` at once.
+- **ViceHook's newer calls** (`src/vhx.h`, `src/vhx_calls.inc`): 120 calls in 46 features, looked up once and never imported, so Kerosene.asi loads
+  on every ViceHook since 0.3.1.
+- **Built with ViceHook 0.33.0's SDK**: 45 new calls since 0.29.2, none gone.
+- **Titles** (`src/gamefont.cpp`): `gameAtlasSdf` and `drawImagePartSdf`. `data/pricedown` is gone.
+- **Heat** (#394, `src/heat.cpp`): through ViceHook's `gameField` calls; the memory search only runs when those can't.
+- **Cameras** (`src/camera_motion.h`, `src/camera_feel.cpp`, `src/mouse_turn.h`): one core for the Spooner, the Detached Freecam and Noclip.
+- **Window procedures** (#385, `src/window_chain.h`): a message that goes round between Kerosene and an overlay is handed to the game.
+- **Saved loadouts** (#413): `util::fmt` cut lines at 1,024 bytes; it takes any length now. `src/saved_lines.h` reads the lines older versions cut.
+- **Hair colour** (#407): a colour goes through the look's own build. `hair_colour_build=0` in `settings.ini` turns that off.
+- **Planes** (`src/plane_boost.h`), **Everyone Ignores You** (`src/ignore_you.h`), **the menu's pages** (`src/menu_stack.h`) and **wardrobe rules**
+  (`src/wardrobe_rules.h`) each have a test of their own in `tests/`.
+- **On top of the pull requests**: theme files still in use go at the next start (#315), Surface Grip's hook goes off before its code is freed (#302),
+  Always Clean also works on foot (#401), and Lock Current Weight switches itself off when another mod keeps changing it (#311).
+- **Workshop** (#381): `.lsix` and `.bc1` files are allowed, and an optional `addon.json` says what an addon needs changed outside the game. Kerosene
+  writes that to `Kerosene\workshop\pending-actions.json` and never changes game files itself.
+- **Signing**: `release.bat`'s own zips are for testing. The release script gets `Kerosene.asi` built and signed on GitHub, and nothing unsigned can be
+  published (`docs/DEVELOPING.md`).
+- **Raw game tables and texts are out of the repo**: `npc_kit_items.json`, `flags.json` and the game's item and weapon descriptions.
+- **Tests**: `tests/old_vicehook` loads the built .asi with stand-ins for twelve ViceHook versions, 0.3.1 to 0.33.0; `tools/check_vicehook_calls.py`
+  checks the call lists. API Test in game (Vodka): 733 passed, 0 failed, 1 skipped, with the first 135 calls.
+
+### Pull requests in this release
+
+- [#532](https://github.com/ACDevkit/Kerosene/pull/532), [0x000NULL](https://github.com/0x000NULL), "Dropped the exact image size check": every part of the menu on launchers with a native 1.0.2.1 game (ViceHook issue 102). Thank you!
+- [#381](https://github.com/ACDevkit/Kerosene/pull/381), [Yannam-Builds](https://github.com/Yannam-Builds), "Addon API 1.4 (paths), Diagnostic Log Exporter, and Workshop addon.json launcher contract": addon API 1.4's folders, `addon.json`, `.lsix` and `.bc1` files, and Export Diagnostic Log. Thank you!
+- [#394](https://github.com/ACDevkit/Kerosene/pull/394), [Bungeetaco](https://github.com/Bungeetaco), "Heat: clear through the ViceHook 0.29.0 heat fields, memory search as the fallback": the heat cleared through ViceHook (#225, #368). Thank you!
+- [#410](https://github.com/ACDevkit/Kerosene/pull/410), [SixEyedVixen](https://github.com/SixEyedVixen), "Turn Everything Off stays off when pressed before Remember Options restores": Turn Everything Off stays off right after a start. Thank you!
+- [#401](https://github.com/ACDevkit/Kerosene/pull/401), [SixEyedVixen](https://github.com/SixEyedVixen), "Vehicle > Protection & Repair: Always Clean": Always Clean. Thank you!
+- [#399](https://github.com/ACDevkit/Kerosene/pull/399), [SixEyedVixen](https://github.com/SixEyedVixen), "Player: Heal also cleans you up, and a Clean Up row": Clean Up, and Heal cleans you up too. Thank you!
+- [#373](https://github.com/ACDevkit/Kerosene/pull/373), [mokkamokacaffe](https://github.com/mokkamokacaffe), "Bodyguards: Heal injured squad members on demand": Heal Bodyguards (#299). Thank you!
+- [#283](https://github.com/ACDevkit/Kerosene/pull/283), [Syarx](https://github.com/Syarx), "Pad hotkeys: one button alone can be a hotkey": one controller button as a hotkey. Thank you!
+- [#315](https://github.com/ACDevkit/Kerosene/pull/315), [Maksim1235678901](https://github.com/Maksim1235678901), "Theme Studio: permanently delete local themes with confirmation": Delete This Theme. Thank you!
+- [#328](https://github.com/ACDevkit/Kerosene/pull/328), [selebate](https://github.com/selebate), "Add Never Hungry to Player > Health & Abilities": Never Hungry (#274). Thank you!
+- [#165](https://github.com/ACDevkit/Kerosene/pull/165), [akarakalp](https://github.com/akarakalp), "Body Shape: add twelve presets and mark the active one": twelve body presets. Thank you!
+- [#311](https://github.com/ACDevkit/Kerosene/pull/311), [Syarx](https://github.com/Syarx), "Training Levels: Weight Tier, Lock Current Weight and Update Body Now (no reload needed)": Weight Tier, Lock Current Weight and Update Body Now. Thank you!
+- [#302](https://github.com/ACDevkit/Kerosene/pull/302), [Daniel210191](https://github.com/Daniel210191), "Add Surface Grip to use asphalt, dirt track or grass grip everywhere": Surface Grip. Thank you!
+- [#226](https://github.com/ACDevkit/Kerosene/pull/226), [Syarx](https://github.com/Syarx), "World > Open Nearest Vault: the nearest bank vault door within 10 m swings open": Open Nearest Vault. Thank you!
+- [#400](https://github.com/ACDevkit/Kerosene/pull/400), [SixEyedVixen](https://github.com/SixEyedVixen), "Mission: Auto-Skip When You Fail and Skip Cutscenes": Auto-Skip When You Fail and Skip Cutscenes. Thank you!
+- [#313](https://github.com/ACDevkit/Kerosene/pull/313), [Syarx](https://github.com/Syarx), "Saved outfits: Clothes Only, outfits with clothing and accessories only": Clothes Only outfits. Thank you!
+- [#374](https://github.com/ACDevkit/Kerosene/pull/374), [mokkamokacaffe](https://github.com/mokkamokacaffe), "Wardrobe: Add Always Shoeless": Always Shoeless (#194). Thank you!
+- [#171](https://github.com/ACDevkit/Kerosene/pull/171), [akarakalp](https://github.com/akarakalp), "Noclip: Num + / Num - change the speed while flying": the noclip speed keys. Thank you!
+- [#402](https://github.com/ACDevkit/Kerosene/pull/402), [Coalmeow](https://github.com/Coalmeow), "zh-CN: complete missing translations and fix runtime i18n lookups": the Chinese translation filled in, and more texts that can be translated. Thank you!
+- [#458](https://github.com/ACDevkit/Kerosene/pull/458), [Zenitharr-git](https://github.com/Zenitharr-git), "Remove Police Siren: the siren, its sound and its lights off with the game's own remove call (#70 follow-up)": Remove Police Siren (#271), with the game call it found. Thank you!
+- [#459](https://github.com/ACDevkit/Kerosene/pull/459), [Zenitharr-git](https://github.com/Zenitharr-git), "Remove Police Siren: the car's plate stays; Police Siren no longer puts Plate 6 on (#70 follow-up)": the car keeps its own plate (#270). Thank you!
+
+One more gave the idea. Kerosene has its own version, so its code isn't in it:
+
+- [#166](https://github.com/ACDevkit/Kerosene/pull/166), [akarakalp](https://github.com/akarakalp), "Radio: play local music or control Spotify and browser playback": the idea behind KERO Radio. Spotify and browser playback aren't in it. Thank you!
+
+One is planned for a later version, and only its grayed-out rows are in:
+
+- [#446](https://github.com/ACDevkit/Kerosene/pull/446), [D-E-N-U](https://github.com/D-E-N-U), "The game's own shop menus where you stand: Barber, Nails, Tattoo, Clothes and Mod Shop Here": they say Coming Soon. Thank you!
+
+Issues, and who opened them:
+
+- [#155](https://github.com/ACDevkit/Kerosene/issues/155), [maxim2007m](https://github.com/maxim2007m): hair colour on an NPC. Fixed.
+- [#162](https://github.com/ACDevkit/Kerosene/issues/162), [ayoubelachiqi](https://github.com/ayoubelachiqi): only about 16 people found around you. Fixed.
+- [#194](https://github.com/ACDevkit/Kerosene/issues/194), [seaways0hdude](https://github.com/seaways0hdude): Always Shoeless. Added (#374).
+- [#225](https://github.com/ACDevkit/Kerosene/issues/225), [Randomx6hype](https://github.com/Randomx6hype): the police heat that never cleared on Vodka. Fixed (#394).
+- [#235](https://github.com/ACDevkit/Kerosene/issues/235), [Hadrix420](https://github.com/Hadrix420): weight in Training Levels. Added: Weight Tier (#311).
+- [#270](https://github.com/ACDevkit/Kerosene/issues/270), [Zenitharr-git](https://github.com/Zenitharr-git): Police Siren keeps your plate. Added.
+- [#271](https://github.com/ACDevkit/Kerosene/issues/271), [Zenitharr-git](https://github.com/Zenitharr-git): Remove Police Siren. Added.
+- [#274](https://github.com/ACDevkit/Kerosene/issues/274), [3DCreeper](https://github.com/3DCreeper): hunger that stays satisfied. Added: Never Hungry (#328).
+- [#299](https://github.com/ACDevkit/Kerosene/issues/299), [realmanX1](https://github.com/realmanX1): healing the bodyguards. Added (#373); the rest of the issue isn't.
+- [#305](https://github.com/ACDevkit/Kerosene/issues/305), [lschievenin](https://github.com/lschievenin): a screenshot button. Added; its key in Photo Mode is still to be checked.
+- [#353](https://github.com/ACDevkit/Kerosene/issues/353), [nowonderwhyy](https://github.com/nowonderwhyy): planes that didn't slow down. Fixed.
+- [#363](https://github.com/ACDevkit/Kerosene/issues/363), [Vektor010](https://github.com/Vektor010): wheels gone after the Mod Shop's Random Look. Partly: a car that already lost them may have to be spawned again.
+- [#368](https://github.com/ACDevkit/Kerosene/issues/368), [Vektor010](https://github.com/Vektor010): the police heat that didn't clear. Fixed (#394); its freeze was fixed in 0.14.2.
+- [#385](https://github.com/ACDevkit/Kerosene/issues/385), [Leyovertheskies](https://github.com/Leyovertheskies): a crash after the loading screen. A likely cause is fixed; still to be checked in game.
+- [#387](https://github.com/ACDevkit/Kerosene/issues/387), [Al-Rashed](https://github.com/Al-Rashed): a list of wishes. Opening vaults is in (#226); the rest isn't.
+- [#395](https://github.com/ACDevkit/Kerosene/issues/395), [nuubcake11](https://github.com/nuubcake11): rims that didn't come back. Fixed.
+- [#404](https://github.com/ACDevkit/Kerosene/issues/404), [Aveum5635](https://github.com/Aveum5635): boosted planes that couldn't brake. Fixed.
+- [#406](https://github.com/ACDevkit/Kerosene/issues/406), [TheShadowAge](https://github.com/TheShadowAge): Andy's Jacket in the wardrobe. Changed; still to be checked in game.
+- [#407](https://github.com/ACDevkit/Kerosene/issues/407), [LynxFTG](https://github.com/LynxFTG): hair colour on other models. Fixed.
+- [#408](https://github.com/ACDevkit/Kerosene/issues/408), [Dedwait](https://github.com/Dedwait): the installer calling the Vodka zip darner's. Its message is fixed.
+- [#409](https://github.com/ACDevkit/Kerosene/issues/409), [p0nx77](https://github.com/p0nx77): Everyone Ignores You when you shoot. Fixed.
+- [#411](https://github.com/ACDevkit/Kerosene/issues/411), [H8DCarnifeX](https://github.com/H8DCarnifeX): stuck on the Hotkeys page. Fixed.
+- [#412](https://github.com/ACDevkit/Kerosene/issues/412), [kongshan1109](https://github.com/kongshan1109): a saved police car's paint. Not fixed yet.
+- [#413](https://github.com/ACDevkit/Kerosene/issues/413), [kongshan1109](https://github.com/kongshan1109): saved guns losing their attachments. Fixed.
+- [#423](https://github.com/ACDevkit/Kerosene/issues/423), [qq1317552601](https://github.com/qq1317552601): a saved outfit's hair colour. Changed; still to be checked in game.
+- [#432](https://github.com/ACDevkit/Kerosene/issues/432), [esurfing-BYG](https://github.com/esurfing-BYG): Lucia's guns read from the wrong locker. That part is fixed; the rest is open.
+- [#538](https://github.com/ACDevkit/Kerosene/issues/538), [KlTlK](https://github.com/KlTlK): NPC clothes that asked for game version 1.0.2.1 on LarpSandwich. Fixed (#532); still to be checked there.
 
 ## 0.14.5-alpha (2026-12-21)
 
@@ -3530,7 +3789,7 @@ Developer notes
 ## 0.10.1-alpha (2026-12-09)
 
 **Nerr and Vodka, play as or copy any NPC, Saved NPCs, Infinite Fuel and Focus, Criminal Profile, Relationship, six
-stars and a working Reveal Map.** The larp zip works on Nerr and on [Vodka](https://github.com/skuza-oss/vodka), skuza's
+stars and a working Reveal Map.** The larp zip works on Nerr and on Vodka, skuza's
 fork of larp, and `install.bat` finds both. You can take over a person in the street or become a copy of anyone, keep
 twenty people with their outfits and star any model's looks, keep your tank and your Focus full, set and lock Jason's
 and Lucia's criminal profile and relationship, go to six stars and lock your wanted level, cash and BuckMe, and clear

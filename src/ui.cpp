@@ -13,7 +13,10 @@
 // they are (RowRef, each page's chain of links) for Favorites and Search All; / and = as the menu's keys.
 #include "kerosene.h"
 #include "tap_rescue.h"
+#include "window_chain.h"
 #include "dpad_axis.h"
+#include "menu_stack.h"
+#include "row_step.h"
 #if defined(_WIN32) && defined(_MSC_VER)
 #include <xinput.h>  // 0.14.2 (#335): the pad tap thread's XINPUT_STATE (no import: looked up by ordinal)
 #endif
@@ -527,8 +530,8 @@ ThemeWide g_wide;
 double animHz() { return double(g_wide.animFps); }
 
 // ---- Fonts (0.13.5) --------------------------------------------------------------------------------------------------
-// A part's text in one of ViceHook's fonts (drawTextFont: Segoe UI, Impact, three Bahnschrifts, Georgia), Pricedown's
-// letter pictures (the title only), or a font file in the theme's folder / an installed font by name (createFont, a
+// A part's text in one of ViceHook's fonts (drawTextFont: Segoe UI, Impact, three Bahnschrifts, Georgia), the
+// game's own Pricedown (the title only), or a font file in the theme's folder / an installed font by name (createFont, a
 // ViceHook 0.15.0 and later; older ones draw Segoe UI). Each font has where its capitals' middle sits below the top of its
 // text box, in em (so text sits in the middle of its row), and its width against Segoe UI's for measuring when
 // ViceHook can't measure it (getTextWidthFont).
@@ -611,7 +614,7 @@ int fontSlot(const std::string& given, std::string* why) {
         {"bahnschrift_semi", 3, 0.67f, 0.93f, "Bahnschrift"}, {"bahnschrift_light", 4, 0.67f, 0.99f, "Bahnschrift"},
         {"georgia", 5, 0.58f, 1.10f, "Georgia"}};
     const std::string style = ask.styled ? util::fmt("|%d|%d", ask.weight, ask.italic ? 1 : 0) : std::string();
-    if (k == "pricedown") {  // the title's letter pictures: no weights
+    if (k == "pricedown") {  // the game's own font (gamefont.cpp): no weights
         for (size_t i = 0; i < g_fonts.size(); ++i) if (g_fonts[i].key == k) return int(i);
         if (ask.styled) say(given + ": Pricedown's letters have no weights or italic: drawn as they are");
         g_fonts.push_back(FontSlot{k, 0, 0.74f, 1.f, true});
@@ -1354,6 +1357,13 @@ void playSfx(Sfx k) {
     if (s_last[k] > 0 && now - s_when[k] < 0.25 && g_vt.stop) g_vt.stop(s_last[k]);  // a held key: the newest only
     const float vol = g_wide.soundVolume * float(settings.menuSoundVolume) / 100.f;
     s_last[k] = g_vt.play(file.c_str(), vol, FALSE);
+    // (0.15.0) ViceHook keeps a sound in memory until it's stopped, also one that's over.
+    static std::vector<std::pair<int, double>> s_played;
+    while (!s_played.empty() && now - s_played.front().second > 60) {
+        if (g_vt.stop) g_vt.stop(s_played.front().first);
+        s_played.erase(s_played.begin());
+    }
+    if (s_last[k] > 0) s_played.push_back({s_last[k], now});
     s_when[k] = now;
     if (g_sfxPlayed.size() < 256) g_sfxPlayed.push_back(kSfxKeys[k]);
 }
@@ -1432,8 +1442,15 @@ Menu& Menu::info(std::string l, std::string d, std::function<std::string()> v) {
     addItem(*this, Type::Info, std::move(l), std::move(d)).value = std::move(v);
     return *this;
 }
-Menu& Menu::exp() { if (!items.empty()) items.back().badge = Badge::Exp; return *this; }
+static const std::string kSoon = "Coming soon.";  // soon()'s reason: drawValue tags such a row COMING SOON, a copy in Favorites too
+Menu& Menu::exp() { if (!items.empty() && items.back().offWhy.empty()) items.back().badge = Badge::Exp; return *this; }
 Menu& Menu::na() { if (!items.empty()) items.back().badge = Badge::NA; return *this; }
+// The row's description is left as it is: the reason is put before it when it's drawn. Favorites and Search All copy both.
+Menu& Menu::offIf(std::string why) {
+    if (!items.empty() && !why.empty()) items.back().badge = Badge::NA, items.back().offWhy = std::move(why);
+    return *this;
+}
+Menu& Menu::soon() { return offIf(i18n::tr(kSoon)); }
 Menu& Menu::val(std::function<std::string()> v) { if (!items.empty()) items.back().value = std::move(v); return *this; }
 Menu& Menu::noWrap() { if (!items.empty()) items.back().wrap = false; return *this; }
 Menu& Menu::onEnter(std::function<void()> fn) { if (!items.empty()) items.back().enter = std::move(fn); return *this; }
@@ -1441,6 +1458,7 @@ Menu& Menu::noSave() { if (!items.empty()) items.back().remember = false; return
 Menu& Menu::quietRestore() { if (!items.empty()) items.back().quiet = true; return *this; }
 Menu& Menu::keyNames() { if (!items.empty()) items.back().rawOpts = true; return *this; }
 Menu& Menu::saveAs(std::string key) { if (!items.empty()) items.back().key = std::move(key); return *this; }
+Menu& Menu::setsHotkey(Hotkey h) { if (!items.empty()) items.back().hotkeyRow = int(h); return *this; }
 Menu& Menu::markNew(const char* version) { if (!items.empty()) items.back().newIn = version; return *this; }
 Menu& Menu::rememberUnder(const char* page) { if (!items.empty()) items.back().rememberAs = page; return *this; }
 Menu& Menu::swatch(std::function<uint32_t()> c) { if (!items.empty()) items.back().swatch = std::move(c); return *this; }
@@ -1714,6 +1732,14 @@ static Chain chainFor(int id) {
 
 void push(int id) {
     if (id < 0 || id >= int(g_menus.size())) return;
+    // 0.15.0 (#411): the Main Menu goes under the first page, whoever opens it (a key binding, before the menu was opened
+    // once): without it Back had nowhere to go, and the page was the menu's first one until a restart.
+    if (menustack::homeFirst(g_nav.size(), id)) {
+        Chain chain = std::move(g_pushChain);  // it's the page's, not the Main Menu's
+        g_pushChain = nullptr;
+        push(menustack::kHome);
+        g_pushChain = std::move(chain);
+    }
     if (thisVersion(g_menus[size_t(id)].newIn)) seeNew(pageId(id));  // a new page, opened: its NEW tag has done its job
     Chain chain = chainFor(id);
     runRebuild(id);
@@ -2011,12 +2037,16 @@ const KeyName kKeyNames[] = {
 const char* const kHotkeyLabels[] = {"Open / Close Menu", "Clean Recording Mode", "Ghost Observer", "Noclip", "First Person",
                                      "Teleport to Waypoint", "Undo Last Teleport", "Auto Drive to Waypoint", "Vehicle Jump",
                                      "Restore Original Character", "Spooner Mode", "Reload Plugins", "Search All",
-                                     "Favorites", "Add / Remove Favorite"};
+                                     "Favorites", "Add / Remove Favorite", "Noclip Faster", "Noclip Slower", "Take Screenshot"};
 const char* const kHotkeyIni[] = {"menu_key", "clean_key", "ghost_key", "noclip_key", "first_person_key", "waypoint_key",
                                   "undo_teleport_key", "auto_drive_key", "vehicle_jump_key", "restore_character_key",
-                                  "spooner_key", "reload_plugins_key", "search_key", "favorites_key", "favorite_row_key"};  // reload_plugins_key isn't written: ViceHook keeps its key (ViceHook.ini)
-const int kAutoVictory[] = {VK_F7, VK_F8, VK_F9, VK_F11, VK_F5, 0, 0, 0, 0, 0, VK_F6, 0, 0, 0, VK_OEM_PLUS};
-const int kAutoDarner[] = {VK_F6, VK_F10, VK_F9, VK_F11, VK_F5, 0, 0, 0, 0, 0, VK_F12, 0, 0, 0, VK_OEM_PLUS};
+                                  "spooner_key", "reload_plugins_key", "search_key", "favorites_key", "favorite_row_key",
+                                  "noclip_faster_key", "noclip_slower_key", "screenshot_key"};  // reload_plugins_key isn't written: ViceHook keeps its key (ViceHook.ini)
+const int kAutoVictory[] = {VK_F7, VK_F8, VK_F9, VK_F11, VK_F5, 0, 0, 0, 0, 0, VK_F6, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
+// darner (v2026.12.24.04, read 2026-12-24) has F1 and F10 (menu), F2 to F4, F7 (first person), F9 (performance) and F12
+// (screenshot). F5, F6 and F8 are its on-foot, mouse and camera keys only with its own controls or its Classic mode, not
+// with the default TrueKeys. Until 0.15.0 these were F10, F9 and F12 for Clean Recording, Ghost Observer and Spooner.
+const int kAutoDarner[] = {VK_F6, VK_F8, VK_HOME, VK_F11, VK_F5, 0, 0, 0, 0, 0, VK_END, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
 // larp and its forks (0.10.2, PR #49 by Marek-Codex; issues #43 and #39). larp uses F6 (lets the mouse go, in its
 // mouse-and-keyboard mode), F7 (its first-person view, since 4.3), F9 (its performance panel) and F10 (its settings
 // menu); GIMZZY's build F2 (lets the mouse go). Read in larp-amd's source, 2026-12-06 (crates/larp-hle/src/modules/
@@ -2025,35 +2055,47 @@ const int kAutoDarner[] = {VK_F6, VK_F10, VK_F9, VK_F11, VK_F5, 0, 0, 0, 0, 0, V
 // forks (LarpCity, MiniXS, Vodka, bandaid) have them too: Kerosene's menu on F5 flipped force on-foot with every
 // opening, so W and S stopped driving after an odd number (#43, #39). So under larp the menu is F4, clean recording F3,
 // Ghost Observer F1, and F5 and F8 are larp's. Applies to larp, GIMZZY's build, larp-amd, LarpCity and bandaid.
-const int kAutoLarp[] = {VK_F4, VK_F3, VK_F1, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS};
+const int kAutoLarp[] = {VK_F4, VK_F3, VK_F1, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
 // Nerr (larp one folder down, runtime\bin\larp.exe beside "Nerr Launcher.exe") keeps F1 to F4 (settings, FPS advisor,
 // performance and pipeline panels), F7 (Menyoo) and F9 (the mouse) itself, so larp's F4 / F3 / F1 can't be its keys:
 // the menu stays on F5 there (tested on Nerr 4.0 r5 in 0.10.1; its larp has no force on-foot key: no such text in its
 // larp.exe, 2026-12-10), clean recording F8, Ghost Observer Home.
-const int kAutoNerr[] = {VK_F5, VK_F8, VK_HOME, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_END, 0, 0, 0, VK_OEM_PLUS};
+const int kAutoNerr[] = {VK_F5, VK_F8, VK_HOME, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_END, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
+// Nerr 7 (read 2026-12-24) keeps F1 to F10 (F4 its Native Controls, F5 on-foot, F7 first person, F8 vehicle camera or
+// Menyoo) and Home. It also writes Kerosene's keys itself at every Play, over "auto" and any key it uses: these are the same.
+const int kAutoNerr7[] = {VK_F11, VK_NEXT, VK_PRIOR, VK_END, VK_F12, 0, 0, 0, 0, 0, VK_DELETE, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
 // MiniXS (Androtim/MiniXS, read 2026-12-10: crates/larp-hle/src/modules/gameinput.rs, gameinput/mouse.rs) uses F1 and
 // F10 (its menu), F3 (its performance panel), F5 (force on-foot), F6 (mouse capture), F7 (first person), F8 (vehicle
 // camera auto-center) and F12 (screenshots); F9 it leaves to PresentMon.
-const int kAutoMiniXS[] = {VK_F4, VK_F2, VK_HOME, VK_F11, VK_END, 0, 0, 0, 0, 0, VK_F9, 0, 0, 0, VK_OEM_PLUS};
+const int kAutoMiniXS[] = {VK_F4, VK_F2, VK_HOME, VK_F11, VK_END, 0, 0, 0, 0, 0, VK_F9, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
 // larp-more-better (git.gtahub.st/larp-more-better, 0.13.1): larp's bin\larp.exe (and bin\larp-znver5.exe) with larp's
 // keys (F5 force on-foot, F7 first person, F8 vehicle camera auto-center, F9 its performance HUD, F10 its settings
-// panel) plus Shift+F9, Shift+F10 and Ctrl+F12 (a bug bundle). Read in v0.6.3's larp.exe and README, 2026-12-17.
+// panel) plus Shift+F9, Shift+F10 and Ctrl+F12 (a bug bundle). Read in v0.6.3's larp.exe and README, 2026-12-17;
+// the same in v0.8.1's, 2026-12-24.
 // larp's keys but First Person on End, so Ctrl+F12 never toggles it (and hotkeyPressed ignores Ctrl+F12 there).
-const int kAutoLmb[] = {VK_F4, VK_F3, VK_F1, VK_F11, VK_END, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS};
+const int kAutoLmb[] = {VK_F4, VK_F3, VK_F1, VK_F11, VK_END, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
 // Vodka (skuza's fork of larp) uses F5 (force on-foot), F6 (cursor lock), F7 (first person), F8 (vehicle camera
 // auto-center), F9 (performance HUD) and F10 (settings menu), plus [ and ] for aim sensitivity and Alt+Enter. Read in
 // Vodka's source, 2026-12-09 (crates/larp-hle/src/modules/gameinput.rs, gameinput/mnk.rs, settings/menu.rs).
 // Its default bindings.ini has no F1-F4, F11 or F12.
-const int kAutoVodka[] = {VK_F4, VK_F3, VK_F2, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_F1, 0, 0, 0, VK_OEM_PLUS};
+const int kAutoVodka[] = {VK_F4, VK_F3, VK_F2, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_F1, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
 // SHADDER (shadder6/SHADDER, 0.13.1): a fork of larp (its engine, engine\shadder-v10-engine.exe, is larp's apps\larp with
 // larp's mods.rs, LARP_* switches and Vodka's live hotkeys). Read in v10.0's engine and HOW-TO-PLAY.txt, 2026-12-17:
 // F5 on-foot mode, F6 cursor lock, F7 first person, F8 vehicle camera auto-center, F9 performance HUD, F10 its settings
 // menu, F11 borderless full screen, [ and ] aim sensitivity. Vodka's keys but F11, so Noclip goes to Home. worldsmith,
-// which SHADDER ships switched on in engine\mods, has F5, F6 and F8 (none of these).
-const int kAutoShadder[] = {VK_F4, VK_F3, VK_F2, VK_HOME, VK_F12, 0, 0, 0, 0, 0, VK_F1, 0, 0, 0, VK_OEM_PLUS};
+// which SHADDER ships switched on in engine\mods, has F5, F6 and F8 (none of these). v12.0 (read 2026-12-24): Insert cycles
+// the vehicle camera auto-center now, Page Up / Page Down are its Self Radio's, and Home opens its ReShade panel, so
+// Noclip is End (0.15.0).
+// VIctory Bogdy (3.1.1, read 2026-12-24; not played): built on Vodka, with F5 to F10 its own and F2 its Bogdy Menu.
+const int kAutoBogdy[] = {VK_F4, VK_F3, VK_END, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
+const int kAutoShadder[] = {VK_F4, VK_F3, VK_F2, VK_END, VK_F12, 0, 0, 0, 0, 0, VK_F1, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
+// DarlingLucia (0.15.0): bin\victory.exe beside bin\DarlingLucia.exe. Read in 2.5.1 and its source, 2026-12-24: F1 and F10
+// its settings, F3 its overlay, F4 and Insert its own mod menu, F5 on-foot keys, F6 the mouse, F7 first person, F8
+// auto-center, F12 screenshots, [ and ] mouse sensitivity.
+const int kAutoLucia[] = {VK_F9, VK_NEXT, VK_HOME, VK_F11, VK_END, 0, 0, 0, 0, 0, VK_PRIOR, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
 // Teleport to Waypoint, Undo Last Teleport, Auto Drive (0.11.0, akarakalp's #92 and #94), Vehicle Jump (0.11.0,
 // Gamen0ut's #72: its F3 under larp is larp's clean recording key now, and larp has no F key left) and Restore Original
-// Character (0.11.0, issue #41) have no automatic key (0 above) on any layer (Spooner Mode, 0.12.0, Kyuhl's #106, has one:
+// Character (0.11.0, issue #41) and Take Screenshot (0.15.0, #305) have no automatic key (0 above) on any layer (Spooner Mode, 0.12.0, Kyuhl's #106, has one:
 // entering a camera mode is harmless, and its key is one no emulator uses and no other automatic hotkey has): a stray press would move you, take the
 // wheel or end your model, so they're off until you pick a key for them (Settings > Hotkeys; Auto Drive's, Vehicle
 // Jump's and Restore Original Character's also on their own pages).
@@ -2061,7 +2103,8 @@ static_assert(std::size(kHotkeyLabels) == size_t(Hotkey::Count) && std::size(kHo
                   std::size(kAutoVictory) == size_t(Hotkey::Count) && std::size(kAutoDarner) == size_t(Hotkey::Count) &&
                   std::size(kAutoLarp) == size_t(Hotkey::Count) && std::size(kAutoNerr) == size_t(Hotkey::Count) &&
                   std::size(kAutoMiniXS) == size_t(Hotkey::Count) && std::size(kAutoVodka) == size_t(Hotkey::Count) &&
-                  std::size(kAutoShadder) == size_t(Hotkey::Count) && std::size(kAutoLmb) == size_t(Hotkey::Count),
+                  std::size(kAutoShadder) == size_t(Hotkey::Count) && std::size(kAutoLmb) == size_t(Hotkey::Count) &&
+                  std::size(kAutoNerr7) == size_t(Hotkey::Count) && std::size(kAutoBogdy) == size_t(Hotkey::Count) && std::size(kAutoLucia) == size_t(Hotkey::Count),
               "every hotkey table has one entry per ui::Hotkey");
 static_assert(size_t(Hotkey::Count) <= sizeof(Settings::keys) / sizeof(int), "Settings::keys holds every hotkey");
 // Where an automatic hotkey goes when its key is taken (by a key you picked for another hotkey): the first free one.
@@ -2121,19 +2164,32 @@ static bool underNerr() {
         std::wstring folder, name;
         programPath(folder, name);
         if (folder.empty() || _wcsnicmp(name.c_str(), L"larp", 4) != 0) return false;
-        const DWORD a = GetFileAttributesW((folder + L"..\\..\\Nerr Launcher.exe").c_str());
-        return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+        for (const wchar_t* exe : {L"..\\..\\Nerr Launcher.exe", L"..\\..\\Nerr.exe"}) {
+            const DWORD a = GetFileAttributesW((folder + exe).c_str());
+            if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY)) return true;
+        }
+        return false;
+    }();
+    return detected;
+}
+// Nerr 7 (0.15.0): hustler_game.dll beside its larp.exe. A folder upgraded from an older Nerr may keep Nerr Launcher.exe.
+static bool underNerr7() {
+    static const bool detected = [] {
+        std::wstring folder, name;
+        programPath(folder, name);
+        const DWORD a = GetFileAttributesW((folder + L"hustler_game.dll").c_str());
+        return underNerr() && a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
     }();
     return detected;
 }
 // larp-more-better (0.13.1): larp*.exe in bin, with BUILD.txt ("larp-more-better v0.6.3 for Windows x64") or README.md
-// ("# larp-more-better") one folder up.
+// ("# larp-more-better") one folder up. 0.8.1 has BUILD.txt in bin, and calls itself "LarpMoreBetter 0.8.1 for Windows x64".
 static bool underLarpMoreBetter() {
     static const bool detected = [] {
         std::wstring folder, name;
         programPath(folder, name);
         if (folder.empty() || _wcsnicmp(name.c_str(), L"larp", 4) != 0) return false;
-        for (const wchar_t* file : {L"..\\BUILD.txt", L"..\\README.md"}) {
+        for (const wchar_t* file : {L"BUILD.txt", L"..\\BUILD.txt", L"..\\README.md"}) {
             char head[24] = {};
             FILE* f = _wfopen((folder + file).c_str(), L"rb");
             if (!f) continue;
@@ -2141,14 +2197,14 @@ static bool underLarpMoreBetter() {
             fclose(f);
             const char* h = head;
             if (n >= 2 && h[0] == '#' && h[1] == ' ') h += 2;
-            if (strncmp(h, "larp-more-better", 16) == 0) return true;
+            if (_strnicmp(h, "larp-more-better", 16) == 0 || _strnicmp(h, "LarpMoreBetter", 14) == 0) return true;
         }
         return false;
     }();
     return detected;
 }
 // The layer, by the name of the program the game runs in: vodka*.exe (Vodka), darner*.exe, larp*.exe (listed as
-// CNF), minixs*.exe (MiniXS) and bandaid*.exe (bandaid; both forks of larp: larp's keys), else VIctory. Vodka is a fork of larp, and its releases
+// CNF), victory.exe beside DarlingLucia.exe (DarlingLucia), minixs*.exe (MiniXS) and bandaid*.exe (bandaid; both forks of larp: larp's keys), else VIctory. Vodka is a fork of larp, and its releases
 // before the rename shipped the runtime as larp.exe: a larp*.exe with vodka-launcher.exe beside it is Vodka (it has
 // Vodka's keys, not larp's).
 Layer layer() {
@@ -2157,9 +2213,17 @@ Layer layer() {
         programPath(folder, nameBuf);
         if (nameBuf.empty()) return Layer::Victory;
         const wchar_t* name = nameBuf.c_str();
-        if (_wcsnicmp(name, L"vodka", 5) == 0) return Layer::Vodka;
+        if (_wcsnicmp(name, L"vodka", 5) == 0) return Layer::Vodka;  // vodka-continued.exe too
+        // 0.15.0: Tequila and VIctory Bogdy are built on Vodka, with its keys.
+        if (_wcsnicmp(name, L"tequila", 7) == 0 || _wcsnicmp(name, L"victory-amd", 11) == 0) return Layer::Vodka;
         if (_wcsnicmp(name, L"shadder", 7) == 0) return Layer::Shadder;  // shadder-v10-engine.exe (0.13.1)
         if (_wcsnicmp(name, L"darner", 6) == 0) return Layer::Darner;
+        // 0.15.0: DarlingLucia runs the game in a victory.exe of its own, beside DarlingLucia.exe.
+        if (_wcsnicmp(name, L"darlinglucia", 12) == 0) return Layer::DarlingLucia;
+        if (_wcsnicmp(name, L"victory", 7) == 0) {
+            const DWORD a = GetFileAttributesW((folder + L"DarlingLucia.exe").c_str());
+            if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY)) return Layer::DarlingLucia;
+        }
         if (_wcsnicmp(name, L"minixs", 6) == 0) return Layer::Larp;
         if (_wcsnicmp(name, L"bandaid", 7) == 0) return Layer::Larp;
         if (_wcsnicmp(name, L"larp", 4) == 0) {
@@ -2171,6 +2235,15 @@ Layer layer() {
     return detected;
 }
 bool underDarner() { return layer() == Layer::Darner; }
+static bool programIs(const wchar_t* start) {
+    std::wstring folder, name;
+    programPath(folder, name);
+    return _wcsnicmp(name.c_str(), start, wcslen(start)) == 0;
+}
+static bool underBogdy() {
+    static const bool detected = programIs(L"victory-amd");
+    return detected;
+}
 // 0.13.1: vodka-rdna (VGLALALA's AMD fork of Vodka): the same vodka.exe, vodka-launcher.exe and keys, so it's Vodka
 // to everything here but its name, which its README beside vodka.exe gives ("# vodka-rdna").
 static bool underVodkaRdna() {
@@ -2192,8 +2265,10 @@ const char* layerName() {
         case Layer::Darner: return "darner";
         case Layer::Larp: return underMiniXS() ? "MiniXS (larp)" : underBandaid() ? "bandaid (larp)" : underNerr() ? "Nerr (larp)"
                                : underLarpMoreBetter() ? "larp-more-better (larp)" : "larp (CNF)";
-        case Layer::Vodka: return underVodkaRdna() ? "vodka-rdna (Vodka)" : "Vodka";
+        case Layer::Vodka: return underBogdy() ? "VIctory Bogdy" : programIs(L"tequila") ? "Tequila (Vodka)"
+                                : programIs(L"vodka-continued") ? "Vodka Continued" : underVodkaRdna() ? "vodka-rdna (Vodka)" : "Vodka";
         case Layer::Shadder: return "SHADDER (larp)";
+        case Layer::DarlingLucia: return "DarlingLucia";
         default: return "VIctory";
     }
 }
@@ -2223,22 +2298,42 @@ bool reservedKey(int vk, std::string* who) {
         if (who) *who = "Vodka's aim sensitivity";
         return true;
     }
-    if (layer() == Layer::Shadder && ((vk >= VK_F5 && vk <= VK_F11) || vk == VK_OEM_4 || vk == VK_OEM_6)) {  // 0.13.1
+    if (layer() == Layer::Shadder && ((vk >= VK_F5 && vk <= VK_F11) || vk == VK_OEM_4 || vk == VK_OEM_6 || vk == VK_INSERT)) {  // 0.13.1
         static const char* const actions[] = {
             "SHADDER's on-foot mode", "SHADDER's cursor lock", "SHADDER's first-person view",
             "SHADDER's vehicle camera auto-center", "SHADDER's performance HUD", "SHADDER's settings menu",
             "SHADDER's borderless full screen",
         };
-        if (who) *who = vk >= VK_F5 && vk <= VK_F11 ? actions[vk - VK_F5] : "SHADDER's aim sensitivity";
+        if (who) *who = vk >= VK_F5 && vk <= VK_F11 ? actions[vk - VK_F5] : vk == VK_INSERT ? actions[3] : "SHADDER's aim sensitivity";
         return true;
     }
-    if (underDarner() && (vk == VK_F1 || vk == VK_F2 || vk == VK_F3 || vk == VK_F7 || vk == VK_F8)) {
-        if (who) *who = vk == VK_F1 ? "darner's settings menu" : vk == VK_F2 ? "darner's what-limits-fps line"
-                      : vk == VK_F3 ? "darner's stats panel" : vk == VK_F7 ? "darner's hard GPU flush" : "darner's soft GPU flush";
-        return true;
+    struct Taken { int vk; const char* who; };
+    if (underDarner()) {
+        static const Taken kDarner[] = {
+            {VK_F1, "darner's settings menu"}, {VK_F2, "darner's what-limits-fps line"}, {VK_F3, "darner's stats panel"},
+            {VK_F4, "darner's FPS line"}, {VK_F7, "darner's first-person view"}, {VK_F9, "darner's performance panel"},
+            {VK_F10, "darner's settings menu"}, {VK_F12, "darner's screenshot"}, {0, nullptr}};
+        for (const Taken* t = kDarner; t->vk; ++t)
+            if (t->vk == vk) {
+                if (who) *who = t->who;
+                return true;
+            }
+    }
+    if (layer() == Layer::DarlingLucia) {  // 0.15.0
+        static const Taken kLucia[] = {
+            {VK_F1, "DarlingLucia's settings menu"}, {VK_F3, "DarlingLucia's performance overlay"},
+            {VK_F4, "DarlingLucia's mod menu"}, {VK_F5, "DarlingLucia's on-foot keys"},
+            {VK_F6, "DarlingLucia's mouse release"}, {VK_F7, "DarlingLucia's first-person view"},
+            {VK_F8, "DarlingLucia's camera auto-center"}, {VK_F10, "DarlingLucia's settings menu"},
+            {VK_F12, "DarlingLucia's screenshot"}, {VK_INSERT, "DarlingLucia's mod menu"},
+            {VK_OEM_4, "DarlingLucia's mouse sensitivity"}, {VK_OEM_6, "DarlingLucia's mouse sensitivity"}, {0, nullptr}};
+        for (const Taken* t = kLucia; t->vk; ++t)
+            if (t->vk == vk) {
+                if (who) *who = t->who;
+                return true;
+            }
     }
     if (layer() == Layer::Larp) {
-        struct Taken { int vk; const char* who; };
         static const Taken kLarp[] = {
             {VK_F2, "the mouse release in GIMZZY's larp"}, {VK_F5, "larp's force on-foot toggle"},
             {VK_F6, "larp's mouse release"}, {VK_F7, "larp's first-person view"},
@@ -2253,7 +2348,12 @@ bool reservedKey(int vk, std::string* who) {
             {VK_F5, "MiniXS's force on-foot toggle"}, {VK_F6, "MiniXS's mouse capture"},
             {VK_F7, "MiniXS's first-person view"}, {VK_F8, "MiniXS's vehicle camera auto-center"},
             {VK_F10, "MiniXS's settings menu"}, {VK_F12, "MiniXS's screenshot"}, {0, nullptr}};
-        const Taken* t = underMiniXS() ? kMiniXS : underNerr() ? kNerr : kLarp;
+        static const Taken kNerr7[] = {  // 0.15.0
+            {VK_F1, "Nerr's settings"}, {VK_F2, "Nerr's FPS panel"}, {VK_F3, "Nerr's performance panel"},
+            {VK_F4, "Nerr's controls menu"}, {VK_F5, "Nerr's on-foot keys"}, {VK_F6, "Nerr's mouse release"},
+            {VK_F7, "Nerr's first-person view"}, {VK_F8, "Nerr's vehicle camera, or Menyoo"}, {VK_F9, "Nerr"},
+            {VK_F10, "Nerr"}, {VK_HOME, "Nerr's ReShade panel"}, {0, nullptr}};
+        const Taken* t = underMiniXS() ? kMiniXS : underNerr7() ? kNerr7 : underNerr() ? kNerr : kLarp;
         for (; t->vk; ++t)
             if (t->vk == vk) {
                 if (who) *who = t->who;
@@ -2320,9 +2420,10 @@ static bool pickedKey(int vk) { return vk && !keyName(vk).empty() && !reservedKe
 int autoHotkey(Hotkey h) {
     switch (layer()) {
         case Layer::Darner: return kAutoDarner[int(h)];
-        case Layer::Larp: return (underMiniXS() ? kAutoMiniXS : underNerr() ? kAutoNerr : underLarpMoreBetter() ? kAutoLmb : kAutoLarp)[int(h)];
-        case Layer::Vodka: return kAutoVodka[int(h)];
+        case Layer::Larp: return (underMiniXS() ? kAutoMiniXS : underNerr7() ? kAutoNerr7 : underNerr() ? kAutoNerr : underLarpMoreBetter() ? kAutoLmb : kAutoLarp)[int(h)];
+        case Layer::Vodka: return (underBogdy() ? kAutoBogdy : kAutoVodka)[int(h)];
         case Layer::Shadder: return kAutoShadder[int(h)];
+        case Layer::DarlingLucia: return kAutoLucia[int(h)];
         default: return kAutoVictory[int(h)];
     }
 }
@@ -2335,17 +2436,23 @@ int hotkey(Hotkey h) {
     if (pickedKey(settings.keys[i])) return settings.keys[i];
     int used[int(Hotkey::Count)] = {}, n = 0;
     for (int j = 0; j < int(Hotkey::Count); ++j)
-        if (j != i && j != int(Hotkey::ReloadPlugins) && pickedKey(settings.keys[j])) used[n++] = settings.keys[j];
-    for (int j = 0; j < i; ++j)
-        if (!pickedKey(settings.keys[j])) used[n++] = hotkey(Hotkey(j));
+        if (j != int(Hotkey::ReloadPlugins) && pickedKey(settings.keys[j])) used[n++] = settings.keys[j];
     const auto free = [&](int vk) {
         for (int k = 0; k < n; ++k) if (used[k] == vk) return false;
         return !reservedKey(vk, nullptr);
     };
-    const int a = autoHotkey(h);
-    if (!a || free(a)) return a;  // 0: no automatic key (Teleport to Waypoint, Undo Last Teleport, Auto Drive), none picked
-    for (int vk : kSpare) if (free(vk)) return vk;
-    return a;
+    // The automatic ones before it first, in order (one pass: asking hotkey() for each doubled the work with every hotkey).
+    for (int j = 0;; ++j) {
+        const Hotkey o = Hotkey(j);
+        if (o != Hotkey::ReloadPlugins && (settings.keys[j] < 0 || pickedKey(settings.keys[j]))) continue;  // never h itself (above)
+        int vk = o == Hotkey::ReloadPlugins ? vhKey(1) : autoHotkey(o);
+        if (o != Hotkey::ReloadPlugins && vk && !free(vk)) {  // 0: no automatic key (Teleport to Waypoint, Auto Drive...)
+            if (noclipSpeedKey(o)) vk = 0;
+            else for (int s : kSpare) if (free(s)) { vk = s; break; }
+        }
+        if (j == i) return vk;
+        used[n++] = vk;
+    }
 }
 const char* hotkeyLabel(Hotkey h) { return kHotkeyLabels[int(h)]; }
 const char* hotkeyIniKey(Hotkey h) { return kHotkeyIni[int(h)]; }
@@ -2417,11 +2524,20 @@ const PadButton kPadButtons[] = {
     {0x0004, "Left", "Left", "Left", "Left"}, {0x0008, "Right", "Right", "Right", "Right"},
 };
 int bitCount(int m) { int n = 0; for (; m; m &= m - 1) ++n; return n; }
-bool validCombo(int c) { return c > 0 && c <= 0xFFFF && bitCount(c) == 2; }
+// 0.15.0 (#283): one button on its own (X, Y, a shoulder, a stick click, the d-pad, View) is a "combo" too; not A, B or Menu
+// (the menu's select and back, and the game's pause menu), nor LT or RT (analog, never kept from the game: every shot
+// would run it). Its button is then the hotkey's: the game doesn't get it (padGuard).
+constexpr int kNoSingle = 0x1000 | 0x2000 | 0x0010 | kPadLT | kPadRT;
+bool validCombo(int c) {
+    if (c <= 0 || c > 0xFFFF) return false;
+    const int n = bitCount(c);
+    return n == 2 || (n == 1 && !(c & kNoSingle));
+}
 WORD g_comboFresh = 0;  // 0.13.0: the combos whose two buttons went down within the window, this frame (padGuard)
 bool comboPressed(int c) {
     const WORD live = WORD(g_padNow & ~g_padSwallow);
     if (!validCombo(c) || (live & c) != c || (g_padPrev & c) == c) return false;
+    if (bitCount(c) == 1) return true;  // one button: no second to wait for
     // A combo is two buttons pressed together, not one held for gameplay and another pressed later (R1 held in cover,
     // then Left): the second has to come within the window of the first.
     return settings.padWindow <= 0 || (g_comboFresh & c) == c;
@@ -2466,22 +2582,28 @@ int padComboFromName(const std::string& s) {
     return validCombo(c) ? c : 0;
 }
 bool reservedPad(int combo, std::string* who) {
-    if (combo == (0x0200 | 0x0008)) {  // RB + d-pad right
+    if (padCombosClash(combo, 0x0200 | 0x0008)) {  // RB + d-pad right, or RB or Right alone (they'd fire on it too)
         if (who) *who = "ViceMenu's menu";
         return true;
     }
     return false;
 }
 bool captureLonePad() { return g_capturing && g_capLone; }
+bool padCombosClash(int a, int b) {  // the same combo, or one button on its own that's part of the other
+    if (a <= 0 || b <= 0) return false;
+    return a == b || ((a & b) && (bitCount(a) == 1 || bitCount(b) == 1));
+}
 bool padComboHeld(int combo) { return validCombo(combo) && (WORD(g_padNow & ~g_padSwallow) & combo) == combo; }
 bool padComboPressed(int combo) { return !textInputActive() && !g_capturing && comboPressed(combo); }
 // A hotkey's key, or its pad combo, went down this frame. A combo with a button the open menu moves with (the d-pad, A,
 // B) waits until the menu is closed, so it never moves the menu as well.
 bool hotkeyPressed(Hotkey h) {
     if (textInputActive() || g_capturing) return false;
-    if (h != Hotkey::ReloadPlugins && keyPressed(hotkey(h))) {  // ViceHook runs its own reload key
+    const int vk = hotkey(h);  // looked up once: it isn't free, and this runs for every hotkey every frame
+    // While flying with noclip, its speed keys change the speed: a hotkey on one of them waits (its pad combo doesn't).
+    if (h != Hotkey::ReloadPlugins && keyPressed(vk) && !noclip::ownsKey(vk)) {  // ViceHook runs its own reload key
         // larp-more-better's Ctrl+F12 (its bug bundle) is its own, not an F12 for a hotkey (0.13.1)
-        if (!(hotkey(h) == VK_F12 && (keyMods(VK_F12) & kModCtrl) && underLarpMoreBetter())) return true;
+        if (!(vk == VK_F12 && (keyMods(VK_F12) & kModCtrl) && underLarpMoreBetter())) return true;
     }
     const int c = padCombo(h);
     if (!c || (isOpen() && (c & kPadNav))) return false;
@@ -2577,7 +2699,8 @@ static void captureTick(double now) {
             g_captured = kPadCaptured | g_capFirst | lowest(WORD(fresh & ~g_capFirst));
         } else if (g_capFirst && !(live & g_capFirst)) {
             if (g_capFirst == 0x2000 && !live) g_captured = 0;  // B alone: cancel
-            else g_capLone = true;
+            else if (!live && validCombo(g_capFirst)) g_captured = kPadCaptured | g_capFirst;  // 0.15.0: one button alone
+            else g_capLone = true;  // A or Menu alone: hold it and press another
             g_capFirst = 0;
         }
     }
@@ -2737,6 +2860,7 @@ void padGuard(bool reading, double now) {
     int n = 0;
     WORD all = 0;
     for (int h = 0; h < int(Hotkey::Count); ++h) {
+        if (noclipSpeedKey(Hotkey(h)) && !noclip::active()) continue;  // the game's while you don't fly
         const int c = padCombo(Hotkey(h));
         if (validCombo(c)) combos[n++] = c;
     }
@@ -2758,6 +2882,10 @@ void padGuard(bool reading, double now) {
             for (int i = 0; i < n; ++i) {
                 if (!(combos[i] & bit)) continue;
                 const WORD other = WORD(combos[i] & ~bit);
+                if (!other) {  // 0.15.0: a hotkey on this one button: it's the hotkey's, never handed to the game
+                    chord = true;
+                    continue;
+                }
                 int y = 0;
                 while (y < 15 && !(other & (1u << y))) ++y;
                 const bool otherNew = (fresh & other) != 0;
@@ -3436,7 +3564,7 @@ struct GuardFwd {
     volatile uint64_t fn;     // guardProc, or 0
     uint64_t orig;            // the procedure it was put in front of
     uint64_t callWindowProc;  // user32!CallWindowProcW
-    uint64_t pad;
+    uint64_t top;             // 0.15.0 (#385): the message being handed on (window_chain.h)
     uint8_t code[64];
 };
 std::vector<std::pair<HWND, GuardFwd*>> g_guards;
@@ -3506,7 +3634,7 @@ LRESULT CALLBACK guardProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         break;
     default: break;
     }
-    return f ? CallWindowProcW(reinterpret_cast<WNDPROC>(f->orig), h, m, wp, lp) : DefWindowProcW(h, m, wp, lp);
+    return f ? winchain::pass(f->orig, f->top, h, m, wp, lp) : DefWindowProcW(h, m, wp, lp);
 }
 void guardPut64(uint8_t*& p, uint64_t v) { memcpy(p, &v, 8); p += 8; }
 void guardPut(uint8_t*& p, std::initializer_list<uint8_t> b) { for (uint8_t x : b) *p++ = x; }
@@ -3549,28 +3677,45 @@ HWND keyWindow() {
     }
     return fg;
 }
+// Whose code an address is in, for the log: the module's file name.
+std::string moduleAt(uint64_t a) {
+    HMODULE mod = nullptr;
+    char path[MAX_PATH] = "";
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCSTR>(a), &mod) || !GetModuleFileNameA(mod, path, MAX_PATH))
+        return "an unknown module";
+    const char* name = strrchr(path, '\\');
+    return name ? name + 1 : path;
+}
 void guardAttach(HWND w) {
     if (!w || guardOf(w)) return;
     GuardFwd* f = static_cast<GuardFwd*>(GetPropW(w, kGuardProp));  // a forwarder from an earlier load
     if (!f) {
         f = makeGuard();
         if (!f || !f->callWindowProc) return;
+        // 0.15.0: known before Kerosene's goes in, so a message in between still reaches the game (as the Spooner's)
+        f->orig = static_cast<uint64_t>(GetWindowLongPtrW(w, GWLP_WNDPROC));
+        if (!f->orig) return;
         const LONG_PTR was = SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(f->code));
         if (!was) return;  // the code page stays unused: harmless
         f->orig = static_cast<uint64_t>(was);
         SetPropW(w, kGuardProp, f);
         util::log("input: key messages of window %p seen by Aerosine (the menu's quick taps; kept from the game and other "
-                  "mods only while typing)", (void*)w);
+                  "mods only while typing), in front of %s's", (void*)w, moduleAt(f->orig).c_str());
     }
     g_guards.push_back({w, f});
     InterlockedExchange64(reinterpret_cast<volatile LONG64*>(&f->fn), reinterpret_cast<LONG64>(&guardProc));
 }
 // Every frame: typing (keep the keys), or not (only the releases of kept keys, until they're all let go).
 void typingGuard(bool typing) {
+    if (const uint64_t with = winchain::g_circleWith.exchange(0))
+        util::log("input: %s put its window procedure in front of Aerosine's again, and the game window's messages went "
+                  "round between the two (#385): Aerosine hands them to the game's own from now on", moduleAt(with).c_str());
     // 0.14.2 (#335): on the game's window from the start (not only once a text box was used), so its key messages give
     // the menu the taps ViceHook's once-a-frame read missed; once a second while the game is in front.
     static DWORD s_attachAt = 0;
-    if (!typing && GetTickCount() - s_attachAt >= 1000) {
+    // 0.15.0 (#385): not with tap_rescue=0, which is as before 0.14.2.
+    if (!typing && tapRescueOn() && GetTickCount() - s_attachAt >= 1000) {
         s_attachAt = GetTickCount();
         guardAttach(keyWindow());
     }
@@ -3871,15 +4016,6 @@ void text(const std::string& s, float x, float cy, float size, uint32_t c, int a
 }
 
 namespace {
-// Pricedown only has Latin glyphs.  UTF-8 text is rendered by ViceHook's normal
-// font instead, so translated headings remain visible when a non-English locale
-// is selected (and this also handles future locales without special casing them).
-bool hasNonAscii(const std::string& s) {
-    for (unsigned char c : s)
-        if (c >= 0x80) return true;
-    return false;
-}
-
 void textShadow(const std::string& s, float x, float cy, float size, uint32_t c, int align) {
     text(s, x + PX(1), cy + PY(1), size, th::Shadow, align);
     text(s, x, cy, size, c, align);
@@ -4409,80 +4545,19 @@ int titleTex(Menu& m) {
     return m.tex;
 }
 
-// ---- Pricedown headings: one PNG per character from Kerosene\pricedown (tools\make_pricedown_glyphs.py) ----
+// ---- Pricedown headings: the game's own font, drawn by ViceHook (gamefont.cpp, 0.15.0) ----
 namespace pd {
-enum Set { White, Gold };
-struct Glyph { float adv = 0.f, width = 0.f; int tex[2] = {-1, -1}; };
-Glyph g_glyphs[128];
-std::map<int, float> g_kern;  // (a << 8 | b) -> adjust
-float g_cap = 1.f, g_pad = 0.f, g_height = 1.f, g_baseline = 0.f;
-int g_state = 0;  // 0 not loaded, 1 ready, -1 missing
-
-bool ready() {
-    if (!settings.pricedown) return false;
-    if (g_state) return g_state > 0;
-    g_state = -1;
-    std::string text;  // util::readLines, not ifstream(wstring): that constructor is MSVC-only and breaks the simulator
-    for (const std::string& l : util::readLines(util::dataDir() + L"pricedown\\metrics.txt")) text += l + "\n";
-    std::istringstream in(text);
-    std::string kind;
-    int glyphs = 0;
-    while (in >> kind) {
-        if (kind == "font") {
-            in >> g_cap >> g_pad >> g_height >> g_baseline;
-        } else if (kind == "c") {
-            int code; float adv, width;
-            in >> code >> adv >> width;
-            if (code < 32 || code > 126) continue;
-            Glyph& g = g_glyphs[code];
-            g.adv = adv; g.width = width;
-            if (code == 32) continue;
-            for (int s = 0; s < 2; ++s)
-                g.tex[s] = loadTexture(util::fmt("pricedown\\%c_%03d.png", s ? 'g' : 'w', code));
-            if (g.tex[0] >= 0 && g.tex[1] >= 0) ++glyphs;
-        } else if (kind == "k") {
-            int a, b; float k;
-            in >> a >> b >> k;
-            g_kern[a << 8 | b] = k;
-        } else {
-            std::getline(in, kind);
-        }
-    }
-    if (glyphs >= 90) g_state = 1;
-    else util::log("Aerosine\\pricedown\\ letters missing: headings use the overlay font");
-    return g_state > 0;
-}
-
-float kern(unsigned char a, unsigned char b) {
-    auto it = g_kern.find(int(a) << 8 | int(b));
-    return it == g_kern.end() ? 0.f : it->second;
-}
+bool can(const std::string& s) { return settings.pricedown && gamefont::can(s); }
 
 // Width of s in screen units when its capitals are capH (screen-height units) tall. track: extra space between
 // letters, as a share of the capital height (0.13.0: the picture card's big names, whose outlines otherwise touch).
-float width(const std::string& s, float capH, float track = 0.f) {
-    const float sx = capH / g_cap * (g_winH / g_winW);
-    float px = 0.f;
-    for (size_t i = 0; i < s.size(); ++i) {
-        const unsigned char c = (unsigned char)s[i];
-        if (c >= 32 && c <= 126)
-            px += g_glyphs[c].adv + (i + 1 < s.size() ? kern(c, (unsigned char)s[i + 1]) + (c == ' ' ? 0.f : track * g_cap) : 0.f);
-    }
-    return px * sx;
-}
+float width(const std::string& s, float capH, float track = 0.f) { return gamefont::width(s, track) * capH * (g_winH / g_winW); }
 
-// Draws s with its capitals centred on cy; align 0 left, 1 centre, 2 right.
-void draw(const std::string& s, float x, float cy, float capH, Set set, float opacity, int align, float track = 0.f) {
-    const float sy = capH / g_cap, sx = sy * (g_winH / g_winW);
-    float pen = x - (align == 1 ? width(s, capH, track) * 0.5f : align == 2 ? width(s, capH, track) : 0.f);
-    const float top = SnapY(cy - (g_baseline - g_cap * 0.5f) * sy);
-    for (size_t i = 0; i < s.size(); ++i) {
-        const unsigned char c = (unsigned char)s[i];
-        if (c < 32 || c > 126) continue;
-        const Glyph& g = g_glyphs[c];
-        if (g.tex[set] >= 0) drawImage(g.tex[set], pen - g_pad * sx, top, g.width * sx, g_height * sy, opacity * g_alpha);
-        pen += (g.adv + (i + 1 < s.size() ? kern(c, (unsigned char)s[i + 1]) + (c == ' ' ? 0.f : track * g_cap) : 0.f)) * sx;
-    }
+// Draws s in white with its capitals centred on cy; align 0 left, 1 centre, 2 right.
+void draw(const std::string& s, float x, float cy, float capH, int align, float track = 0.f) {
+    const float left = x - (align == 1 ? width(s, capH, track) * 0.5f : align == 2 ? width(s, capH, track) : 0.f);
+    const uint32_t alpha = uint32_t(std::lround(std::clamp(g_alpha, 0.f, 1.f) * 255.f));
+    gamefont::draw(s, SnapX(left) * g_winW, SnapY(cy + capH * 0.5f) * g_winH, capH * g_winH, track, 0xFFFFFF00u | alpha, g_winW, g_winH);
 }
 }  // namespace pd
 }  // namespace
@@ -4608,6 +4683,10 @@ void panelVGrad(float x, float y, float w, float h, uint32_t top, uint32_t bot) 
 namespace {
 bool gateExperimental(const Item& it) {
     if (it.badge == Badge::NA || (it.badge == Badge::Exp && !settings.experimental)) playSfx(SfxError);
+    if (!it.offWhy.empty()) {
+        util::notify("%s: %s", it.label.c_str(), it.offWhy.c_str());
+        return false;
+    }
     if (it.badge == Badge::NA) {
         util::notify("%s: not available in this game build", it.label.c_str());
         return false;
@@ -4626,16 +4705,13 @@ void adjust(Item& it, int dir) {
     switch (it.type) {
     case Type::Toggle: *it.b = !*it.b; changed = true; break;
     case Type::Int: {
-        int v = std::max(it.imin, std::min(it.imax, *it.i + dir * it.istep));
+        const int v = dir == rowstep::kToStart ? it.imin : rowstep::stepInt(*it.i, dir, it.istep, it.imin, it.imax);
         changed = v != *it.i;
         *it.i = v;
         break;
     }
     case Type::Float: {
-        float k = std::round((*it.f - it.fmin) / it.fstep) + float(dir);
-        float v = it.fmin + k * it.fstep;
-        if (v >= it.fmax - it.fstep * 0.01f) v = it.fmax;
-        if (v <= it.fmin + it.fstep * 0.01f) v = it.fmin;
+        const float v = rowstep::stepFloat(*it.f, dir, it.fstep, it.fmin, it.fmax);
         changed = std::fabs(v - *it.f) > 1e-6f;
         *it.f = v;
         break;
@@ -4662,6 +4738,7 @@ void adjust(Item& it, int dir) {
 
 void activate(Item& it) {
     usedNew(it);
+    if (!it.offWhy.empty()) { gateExperimental(it); return; }  // every kind of row says why (a plain N/A number says nothing)
     if ((it.type == Type::Action && it.fn) || (it.type == Type::Link && it.badge != Badge::NA) || (it.type == Type::List && it.enter))
         if (it.badge == Badge::None || (it.badge == Badge::Exp && settings.experimental)) playSfx(SfxSelect);
     switch (it.type) {
@@ -4836,16 +4913,13 @@ bool runRow(int menu, int index) {
     case Type::Int: {
         if (it.enter) { activate(it); break; }
         if (!gateExperimental(it)) break;
-        const int step = std::max(1, it.istep);
-        adjust(it, *it.i + step > it.imax ? -((it.imax - it.imin) / step + 1) : +1);
+        adjust(it, rowstep::lastInt(*it.i, std::max(1, it.istep), it.imax) ? rowstep::kToStart : +1);
         say();
         break;
     }
     case Type::Float: {
         if (!gateExperimental(it)) break;
-        const float step = it.fstep > 0 ? it.fstep : 1.f;
-        const int k = int(std::round((*it.f - it.fmin) / step));
-        adjust(it, *it.f >= it.fmax - step * 0.01f ? -(k + 1) : +1);
+        adjust(it, rowstep::lastFloat(*it.f, it.fstep > 0 ? it.fstep : 1.f, it.fmax) ? rowstep::kToStart : +1);
         say();
         break;
     }
@@ -5032,6 +5106,7 @@ bool goToRef(const RowRef& r, bool run) {
             clampScroll(f, int(items.size()));
             Item& link = items[size_t(li)];
             const int target = link.target;
+            if (!link.offWhy.empty()) { gateExperimental(link); return true; }  // found, and off: it says why, on that link
             if (link.badge == Badge::NA || !gateExperimental(link)) return lost("can't open (N/A or experimental) link", k);
             activate(link);  // what the link sets up, then its page
             if (g_nav.back().menu != target) return lost("another page opened from link", k);
@@ -5058,8 +5133,9 @@ bool runItem(Item& it) {
 }
 bool hotkeyUsesKey(int vk) {
     if (vk <= 0 || vk >= 256) return false;
+    if (noclip::ownsKey(vk)) return true;  // the Noclip speed keys are a hotkey's only while flying
     for (int j = 0; j < int(Hotkey::Count); ++j)
-        if (hotkey(Hotkey(j)) == vk) return true;
+        if (!noclipSpeedKey(Hotkey(j)) && hotkey(Hotkey(j)) == vk) return true;
     return false;
 }
 
@@ -5082,8 +5158,8 @@ std::string valueText(const Item& it) {
     }
 }
 float fraction(const Item& it) {
-    if (it.type == Type::Int && it.imax > it.imin) return float(*it.i - it.imin) / float(it.imax - it.imin);
-    if (it.type == Type::Float && it.fmax > it.fmin) return (*it.f - it.fmin) / (it.fmax - it.fmin);
+    if (it.type == Type::Int) return rowstep::share(*it.i, it.imin, it.imax);
+    if (it.type == Type::Float) return rowstep::share(*it.f, it.fmin, it.fmax);
     return 0.f;
 }
 
@@ -5144,7 +5220,7 @@ float drawValue(const Item& it, float right, float rowY, float cy, bool sel) {
     const uint32_t acc = accent();
     float end = right;
     if (it.badge == Badge::NA) {
-        const std::string na = i18n::tr("N/A");
+        const std::string na = !it.offWhy.empty() && it.offWhy == i18n::tr(kSoon) ? i18n::tr("COMING SOON") : i18n::tr("N/A");
         badge(na.c_str(), right, cy, th::NA);
         return right - std::max(PX(52), estW(na, th::TextSmall) + PX(18));  // a longer translation (N/D, Н/Д...)
     }
@@ -5791,7 +5867,7 @@ void drawCardFace(const Card& c, float cx, float top, float cw, float ch, float 
         const float room = cw - padX * 2.f - PX(4);
         const float base = top + ch - padY - PY(6);  // the stroke under the name sits here
         const std::string head = i18n::heading(c.title);
-        if (settings.pricedown && pd::ready() && !hasNonAscii(head)) {
+        if (pd::can(head)) {
             constexpr float kTrack = 0.10f;  // a tenth of the capital height between letters
             const float want = std::min(ch * 0.15f, PY(38)), least = want * 0.62f;
             std::vector<std::string> lines{head};
@@ -5816,7 +5892,7 @@ void drawCardFace(const Card& c, float cx, float top, float cw, float ch, float 
             const float lineH = cap * 1.32f;
             float cy = base - PY(9) - cap * 0.5f - lineH * float(lines.size() - 1);
             for (const std::string& l : lines) {
-                pd::draw(l, cx + padX + slide, cy, cap, pd::White, 1.f, 0, kTrack);
+                pd::draw(l, cx + padX + slide, cy, cap, 0, kTrack);
                 cy += lineH;
             }
         } else {
@@ -5899,6 +5975,7 @@ void drawMenu() {
     auto rowDesc = [&](const Item* it) {  // a row's description as the box shows it (before the theme's case)
         std::string d = it ? it->desc : i18n::tr("Nothing here yet.");
         if (it && tagsOn() && thisVersion(it->newIn)) d = util::fmt(i18n::tr("New in %s.").c_str(), it->newIn) + " " + d;
+        if (it && !it->offWhy.empty()) d = it->offWhy + (d.empty() ? "" : " ") + d;  // why it's off comes first (0.15.0)
         if (it && it->badge == Badge::Exp)
             d += settings.experimental ? "  [" + i18n::tr("EXP: built on natives not yet checked in game") + "]"
                                        : "  [" + i18n::tr("EXP: locked, see Settings") + "]";
@@ -5920,8 +5997,10 @@ void drawMenu() {
         auto mix = [](size_t h, size_t v) { return h ^ (v + size_t(0x9E3779B97F4A7C15ull) + (h << 6) + (h >> 2)); };
         size_t sig = mix(mix(mix(std::hash<int>{}(f.menu), size_t(n)), size_t(tagsOn()) | size_t(settings.experimental) << 1),
                          mix(size_t(sDesc.textCase), size_t(g_allSeenPatches)));
-        for (const Item& it : m.items)
+        for (const Item& it : m.items) {
             sig = mix(sig, mix(std::hash<std::string>{}(it.desc), size_t(reinterpret_cast<uintptr_t>(it.newIn)) ^ size_t(it.badge)));
+            if (!it.offWhy.empty()) sig = mix(sig, std::hash<std::string>{}(it.offWhy));
+        }
         if (sig != s_pageSig || descW != s_pageW || std::fabs(room - s_pageRoom) > 0.002f || s_pageBase != th::TextDesc ||
             s_pagePad != descPadY || s_pageFont != sDesc.font) {
             TextScope ts(sDesc);  // measured in the description's font
@@ -6085,15 +6164,15 @@ void drawMenu() {
         } else {
             TextScope ts(sTitle);
             const std::string title = cased(g_nav.size() == 1 ? i18n::tr("MAIN MENU") : i18n::heading(m.title), sTitle.textCase);
-            // Pricedown's letters are white pictures: a theme's own title_text colour, size or font draws the title as
+            // The game's Pricedown is drawn in white: a theme's own title_text colour, size or font draws the title as
             // text instead; title_font = pricedown asks for the letters.
             const bool pdFont = sTitle.font > 0 && size_t(sTitle.font) < g_fonts.size() && g_fonts[size_t(sTitle.font)].pricedown;
             const bool ownLook = sTitle.has(QText) || sTitle.has(QTextSize) || (sTitle.font > 0 && !pdFont);
-            if (pd::ready() && !hasNonAscii(title) && (pdFont || !ownLook)) {
+            if ((pdFont || !ownLook) && pd::can(title)) {
                 float cap = th::TitleH * 0.50f * sTitle.scale;
                 const float tw = pd::width(title, cap), room = w * 0.68f;
                 if (tw > room) cap *= room / tw;
-                pd::draw(title, tax, tcy, cap, pd::White, 1.f, talign);
+                pd::draw(title, tax, tcy, cap, talign);
             } else {
                 label(fit(title, w * 0.68f, sTitle.textSize), tax, tcy, sTitle.textSize, sTitle.text, sTitle.textShadow, talign);
             }
@@ -6490,6 +6569,28 @@ static void worldsmithNoteTick(double now) {
                    "Settings > Hotkeys, or worldsmith another in its own settings.")).c_str());
 }
 
+// 0.15.0: Insert is SHADDER 12's camera auto-center and ViceHook's plugin reload as shipped, so one press did both: under
+// SHADDER the reload moves to Pause (ViceHook.ini keeps it). Once (settings.ini shadder_insert): a key picked later stays.
+// The same under DarlingLucia (its mod menu).
+static void shadderInsertTick() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    const Layer l = layer();
+    if (l != Layer::Shadder && l != Layer::DarlingLucia) return;
+    if (!vhKeysChangeable() || vhKey(1) != VK_INSERT) return;
+    const std::wstring file = util::dataDir() + L"settings.ini";
+    util::Ini ini;
+    ini.load(file);
+    if (ini.geti("shadder_insert", 0) != 0) return;
+    const bool pause = vhSetKey(1, VK_PAUSE);
+    if (!pause && !vhSetKey(1, 0)) return;
+    ini.seti("shadder_insert", 1);
+    ini.save(file, nullptr);
+    util::log("%s has Insert itself: ViceHook's plugin reload is %s now (Settings > Hotkeys > Reload Plugins)", layerName(),
+              pause ? "on Pause" : "off");
+}
+
 // ---- The Theme Studio's view of the theme engine (0.13.5, studio.cpp) ------------------------------------------------
 ThemeRef themeRef(int idx) {
     ThemeRef r;
@@ -6725,6 +6826,7 @@ bool themePlaySound(const std::wstring& path) {
 void tick(double now, float dt) {
     ++g_frameNo;
     worldsmithNoteTick(now);
+    shadderInsertTick();
     displayCaptureTick(now);
     updateInput(now);
     captureTick(now);

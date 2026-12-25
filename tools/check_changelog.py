@@ -8,7 +8,7 @@ summary unreadable in 0.10.1's first draft. So, for the newest release (or the o
   - every top-level bullet under Added, Fixed and Changed starts with a **bold lead**, at most 90 characters;
   - no two bullets of a section have the same lead;
   - its sections are ones the website knows: Added, Fixed, Changed, Removed, Known issues, Known limits, Not done,
-    Research notes, Developer notes.
+    Research notes, Developer notes, Addon API 1.4 (any number), Pull requests in this release.
 Developer notes and research notes are exempt (the website folds them away).
 
 usage: python tools/check_changelog.py [CHANGELOG.md] [--version 0.10.1-alpha] [--all]
@@ -18,7 +18,7 @@ import re
 import sys
 
 SECTIONS = ['Added', 'Fixed', 'Changed', 'Removed', 'Known issues', 'Known limits', 'Not done', 'Research notes',
-            'Developer notes']
+            'Developer notes', 'Pull requests in this release', r'Addon API \d+\.\d+']
 CHECKED = ['Added', 'Fixed', 'Changed', 'Removed']
 MAX_LEAD = 90
 
@@ -56,16 +56,17 @@ def check(version, body):
     problems = []
     lines = body.strip('\n').split('\n')
     headings = [l.strip() for l in lines if re.fullmatch(r'[A-Z][A-Za-z ]+', l.strip()) and not l.startswith(('-', ' '))]
+    headings += [l[4:].strip() for l in lines if l.startswith('### ')]  # since 0.12.0
     for h in headings:
-        if h not in SECTIONS:
+        if not any(re.fullmatch(s, h) for s in SECTIONS):
             problems.append(f'unknown section "{h}" (the website knows: {", ".join(SECTIONS)})')
-    parts = re.split(r'^(' + '|'.join(map(re.escape, SECTIONS)) + r')\s*$', body, flags=re.M)
+    parts = re.split(r'^(?:### )?(' + '|'.join(SECTIONS) + r')\s*$', body, flags=re.M)
     intro = parts[0].strip()
     if not re.match(r'^\*\*[\s\S]+?\*\*', intro):
         problems.append('the release doesn\'t start with a **bold headline** sentence')
     for i in range(1, len(parts), 2):
         title, block = parts[i], parts[i + 1]
-        if title not in CHECKED:
+        if title not in CHECKED and not title.startswith('Addon API'):
             continue
         seen = {}
         for n, item in enumerate(bullets(block), 1):

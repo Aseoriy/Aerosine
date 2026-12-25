@@ -1,7 +1,7 @@
 #!/bin/sh
 # Regenerate /tmp/wm2/*.json. Needs: /tmp/vr/vicerpf, /tmp/wm (lib.py, weapon_slots.json, finishes.json), /tmp/wc (items.json, cat_sp.json, en text)
 set -e
-G=$HOME/mnt/GTA6.Xbox.v1.0.2.1; S=/tmp/wm2/scripts; R=/tmp/wm2/raw
+G=${GAME:-$HOME/mnt/GTA6}; S=/tmp/wm2/scripts; R=/tmp/wm2/raw
 mkdir -p $R
 cp $HOME/mnt/Kerosene/tools/re/cat/catalog_sp.zmt $HOME/mnt/Kerosene/tools/re/shop_swatches.zmt $R/
 python3 $S/dec2.py $R/catalog_sp.zmt 756e62e7 $R/cat_sp2.json          # catalog with nested template children resolved
