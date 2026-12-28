@@ -366,6 +366,72 @@ void beforeOff() {
     g_nextPoll = 0;  // written on the next tick, without what was switched off
 }
 
+// Aerosine's Profiles (aero_profiles.cpp): every option that isn't at its default, as it is now. Options of pages not
+// built this session are at what's remembered for them.
+std::map<std::string, std::string> snapshot() {
+    noteNewPages();
+    std::map<std::string, std::string> out;
+    if (g_enabled) out = g_values;
+    for (int id = 0; id < ui::menuCount(); ++id)
+        forRows(id, [&](ui::Item& it, const std::string& k) {
+            if (isOff(it) || expHidden(it) || g_waiting.count({id, k})) return;
+            const std::string v = valueOf(it);
+            const auto d = g_defaults.find(k);
+            if (d != g_defaults.end() && d->second == v) out.erase(k);
+            else out[k] = v;
+        });
+    return out;
+}
+
+bool ready() { return g_loaded && g_snapped && (g_restored || !g_enabled); }
+
+// Every option to what `want` has for it, or to its default when it has nothing: how many changed. Each change runs the
+// option's own code, as a press in the menu does. First what goes back to its default, then the rest, so an option that
+// switches another one on or off has the last word only within the profile.
+int apply(const std::map<std::string, std::string>& want) {
+    if (!ready()) return -1;
+    noteNewPages();
+    int changed = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int id = 0; id < ui::menuCount(); ++id) {
+            if (!ui::get(id).remember) continue;
+            if (pass == 1 && ui::get(id).rebuild) {
+                const std::string page = pageName(id) + ".";
+                const auto first = want.lower_bound(page);
+                if (first != want.end() && first->first.rfind(page, 0) == 0) ui::rebuildMenu(id);
+            }
+            std::vector<std::string> keys;
+            forRows(id, [&](ui::Item&, const std::string& k) { if ((want.count(k) != 0) == (pass == 1)) keys.push_back(k); });
+            for (const std::string& k : keys) {
+                ui::Item* it = findRow(id, k);  // found again each time: change code may rebuild the page
+                if (!it || isOff(*it) || expHidden(*it)) continue;
+                const std::map<std::string, std::string>::const_iterator w = want.find(k), d = g_defaults.find(k);
+                if (w == want.end() && d == g_defaults.end()) continue;
+                const std::string v = w != want.end() ? w->second : d->second;
+                int vi = 0; float vf = 0; bool vb = false;
+                if (!parse(*it, v, &vi, &vf, &vb)) continue;  // it has it already, or can't have it
+                if (it->type == ui::Type::Toggle) *it->b = vb;
+                else if (it->type == ui::Type::Float) *it->f = vf;
+                else *it->i = vi;
+                ++changed;
+                util::log("profiles: %s = %s", k.c_str(), v.c_str());
+                if (it->quiet || !it->fn) continue;
+                const auto action = it->fn;  // a copy, as in ui::adjust
+                action();
+            }
+        }
+    }
+    // Pages not built this session: what's remembered for them is the profile's now, for when they are.
+    if (g_enabled) {
+        std::set<std::string> built;
+        eachKey([&](const std::string& k) { built.insert(k); });
+        for (auto it = g_values.begin(); it != g_values.end();) it = !built.count(it->first) && !want.count(it->first) ? g_values.erase(it) : std::next(it);
+        for (const auto& w : want) if (!built.count(w.first)) g_values[w.first] = w.second;
+    }
+    g_soon = true;
+    return changed;
+}
+
 void forget() {
     g_values.clear();
     g_waiting.clear();

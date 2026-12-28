@@ -201,7 +201,7 @@ int32_t rel32(const uint8_t* b) {
 }
 bool inImage(uintptr_t p) { return p >= g_base && p < g_base + kImageSize; }
 
-// The build, once a session.
+// The build, once a session. A bigger image is fine (LMB 0.9's own larp.exe: the game's sections, then its own).
 bool checkBuild() {
     if (g_state) return g_state > 0;
     g_base = reinterpret_cast<uintptr_t>(getGameBase());
@@ -209,7 +209,7 @@ bool checkBuild() {
     if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4) ||
         !peek(g_base + pe + 0x18 + 0x38, &size, 4)) {
         unavailable("the game image can't be read");
-    } else if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) {
+    } else if (stamp != KEROSENE_GAME_BUILD || size < kImageSize) {
         unavailable(util::fmt("it needs game build 1.0.2.1 (this one is %08X, %08X bytes)", stamp, size));
     } else {
         g_state = 1;

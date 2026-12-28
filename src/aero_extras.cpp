@@ -3,7 +3,7 @@
 //
 //   World     Blackout (EXP; Saltline: beta)   SET_ARTIFICIAL_LIGHTS_STATE(true): the city's lights out. Held every 2 s
 //                                              while on (a story script may turn them back on), false once when off.
-//             Start 1010's Mural Hunt (EXP)      Aerosine's own, not Saltline's: see Find 1010's Murals below.
+//             Missed Story Content (EXP rows)     Aerosine's own, not Saltline's: see Missed story content below.
 //   Vehicle   Seat Belt (Saltline: works)      SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(you, 1) in any vehicle, so a crash
 //                                              doesn't throw you through the windscreen. Kerosene's No Vehicle Ejection
 //                                              (Player > Health & Abilities) does the same on bikes only, and gives the
@@ -183,20 +183,43 @@ void killPlayer() {
     util::log("extras: kill player: health set to 0");
 }
 
-// ---- Find 1010's Murals ------------------------------------------------------------------------------------------
-// The hunt starts when you open the comments of @1010's Snapmatic post, which the game only shows for a part of
-// chapter 3. In the story flow (pack/story000 .. flow_core.zmt, flow_routes.zmt; build 1.0.2.1) that is one node, 57695A0B,
-// waiting for the result "continue"; the six nodes behind it are the five murals and the hunt. The node goes on waiting
-// after the post is gone, so giving it that result starts the hunt as the comments do. Found by comparing the active nodes
-// before and after the comments, then done on a 58% save (2026-12-21): the map listed the hunt at 0 / 5.
-// ("completed", 362E5B2F, ends the node without starting anything: the hunt is then lost in that save.)
-constexpr uint32_t kMuralsWait = 0x57695A0Bu;
-constexpr uint32_t kMuralsNodes[] = {0xF5025FF2u, 0x08845A64u, 0xB48D94E4u, 0x4CFD555Bu, 0x908F9392u, 0x90C310E2u};
-constexpr const char* kMuralsPost = "post 0x57695A0B 0x304D4EDD";  // joaat("continue")
+// ---- Missed story content ----------------------------------------------------------------------------------------
+// Both hunts start when you open the comments of a Snapmatic post. In the story flow (pack/story000 .. flow_core.zmt,
+// flow_routes.zmt; build 1.0.2.1) each post is one node (type 35A6102BAC061A71) waiting for the result "continue". It has
+// no end date and nothing cancels it, so it goes on waiting after the post is gone from the feed, and giving it that result
+// starts the hunt as the comments do. ("completed", 362E5B2F, ends the node without starting anything: the hunt is then
+// lost in that save.)
+//   1010's murals: 57695A0B -> the five murals and the hunt. Found by comparing the active nodes before and after the
+//     comments, then done on a 58% save (2026-12-21): the map listed the hunt at 0 / 5.
+//   Peewees' billboards: 93487AC0 (@Peewees: "WAiNK our promotional billboards to enter!") -> DE262D47, the objective
+//     "billboardspuzzle", which nothing else starts. Read in the flow files only (2026-12-27), not tried in game yet. Of
+//     the 11 posts of this kind these are the two that start something you can't get another way.
+struct Hunt {
+    const char* name;
+    const char* desc;
+    const char* log;
+    uint32_t wait;
+    uint32_t nodes[6];  // any of them active: it's on
+    const char* post;   // wait's result joaat("continue")
+    const char* started;
+};
+constexpr Hunt kHunts[] = {
+    {"Start 1010's Mural Hunt", "Find 1010's Murals, when you missed @1010's Snapmatic post in chapter 3. In free roam. Save first; press twice.",
+     "1010's murals", 0x57695A0Bu, {0xF5025FF2u, 0x08845A64u, 0xB48D94E4u, 0x4CFD555Bu, 0x908F9392u, 0x90C310E2u},
+     "post 0x57695A0B 0x304D4EDD", "The hunt has started: Map > Exploration > Find 1010's Murals"},
+    {"Start Peewees' Billboard Hunt", "Find Peewees Billboards, when you missed @Peewees' Snapmatic post. Look for the post on their "
+     "profile first: its comments start it too. In free roam. Save first; press twice.",
+     "Peewees' billboards", 0x93487AC0u, {0xDE262D47u}, "post 0x93487AC0 0x304D4EDD",
+     "The hunt has started: look for Find Peewees Billboards on the map and a text on your phone"},
+};
+constexpr int kHuntCount = int(sizeof kHunts / sizeof *kHunts);
 
-enum class Murals { Idle, Start, Check };
-Murals g_murals = Murals::Idle;
-double g_muralsArmed = 0, g_muralsNext = 0, g_muralsUntil = 0;
+enum class Step { Idle, Start, Check };
+Step g_step = Step::Idle;
+int g_hunt = 0, g_huntPage = -1;
+double g_huntArmed = 0, g_huntNext = 0, g_huntUntil = 0;
+enum class At { Unknown, NotNow, Waiting, On };
+At g_at[kHuntCount] = {};
 
 template <class F>
 F hook(const char* name) {
@@ -214,61 +237,82 @@ bool activeNodes(std::vector<uint32_t>* out) {
     return true;
 }
 
-int muralsActive(const std::vector<uint32_t>& nodes) {
-    int n = 0;
-    for (uint32_t id : kMuralsNodes) n += std::find(nodes.begin(), nodes.end(), id) != nodes.end() ? 1 : 0;
-    return n;
+At huntAt(const Hunt& h, const std::vector<uint32_t>& nodes) {
+    auto on = [&nodes](uint32_t id) { return id && std::find(nodes.begin(), nodes.end(), id) != nodes.end(); };
+    for (uint32_t id : h.nodes)
+        if (on(id)) return At::On;
+    return on(h.wait) ? At::Waiting : At::NotNow;
 }
 
-void muralsPressed() {
-    if (g_murals != Murals::Idle) return;
+void huntPressed(int which) {
+    if (g_step != Step::Idle) return;
     const double t = util::now();
-    if (t > g_muralsArmed) {
-        g_muralsArmed = t + 6.0;
+    if (t > g_huntArmed || which != g_hunt) {
+        g_hunt = which;
+        g_huntArmed = t + 6.0;
         return util::notify("Make a manual save first, then press again within 6 s to start the hunt");
     }
-    g_muralsArmed = 0;
+    g_huntArmed = 0;
     if (!hook<decltype(&::flowRun)>("flowRun") || !hook<decltype(&::getFlowState)>("getFlowState"))
         return util::notify("This needs a newer ViceHook");
-    g_murals = Murals::Start;
-    g_muralsNext = t;
-    g_muralsUntil = t + 5.0;
+    g_step = Step::Start;
+    g_huntNext = t;
+    g_huntUntil = t + 5.0;
 }
 
-void muralsDone(const char* text) {
-    g_murals = Murals::Idle;
-    util::log("extras: 1010's murals: %s", text);
+void huntDone(const char* text) {
+    g_step = Step::Idle;
+    util::log("extras: %s: %s", kHunts[g_hunt].log, text);
     util::notify("%s", i18n::tr(text).c_str());
+    if (ui::isOpen() && ui::currentMenu() == g_huntPage) ui::refresh();
 }
 
-void muralsTick(double now) {
-    if (g_murals == Murals::Idle || now < g_muralsNext) return;
-    g_muralsNext = now + 0.25;  // each look searches the script heaps for the flow: not every frame
-    const bool late = now > g_muralsUntil;
+void huntTick(double now) {
+    if (g_step == Step::Idle || now < g_huntNext) return;
+    const Hunt& h = kHunts[g_hunt];
+    g_huntNext = now + 0.25;  // each look searches the script heaps for the flow: not every frame
+    const bool late = now > g_huntUntil;
     std::vector<uint32_t> nodes;
-    if (g_murals == Murals::Check) {
-        if (activeNodes(&nodes) && muralsActive(nodes) > 0)
-            return muralsDone("The hunt has started: Map > Exploration > Find 1010's Murals");
-        if (late) muralsDone("The hunt didn't start: load the save you made before");
+    if (g_step == Step::Check) {
+        if (activeNodes(&nodes) && huntAt(h, nodes) == At::On) return huntDone(h.started);
+        if (late) huntDone("The hunt didn't start: load the save you made before");
         return;
     }
     // The flow can't be read on some frames (ViceHook says so): look again until the time is up.
     VhFlow flow{};
     if (!hook<decltype(&::getFlowState)>("getFlowState")(&flow) || !activeNodes(&nodes)) {
-        if (late) muralsDone("The story can't be read right now: try again in free roam");
+        if (late) huntDone("The story can't be read right now: try again in free roam");
         return;
     }
-    if (!flow.running || !flow.ticking || flow.busy) return muralsDone("Not during a mission: try again in free roam");
-    if (muralsActive(nodes) > 0) return muralsDone("The hunt is already on: Map > Exploration > Find 1010's Murals");
-    if (std::find(nodes.begin(), nodes.end(), kMuralsWait) == nodes.end())
-        return muralsDone("This save isn't waiting for the hunt: it's too early in the story, or the hunt is done");
+    if (!flow.running || !flow.ticking || flow.busy) return huntDone("Not during a mission: try again in free roam");
+    const At at = huntAt(h, nodes);
+    if (at == At::On) return huntDone("The hunt is already on");
+    if (at != At::Waiting) return huntDone("This save isn't waiting for the hunt: it's too early in the story, or the hunt is done");
     char out[1024] = {};
-    const int ok = hook<decltype(&::flowRun)>("flowRun")(kMuralsPost, out, int(sizeof(out)));
+    const int ok = hook<decltype(&::flowRun)>("flowRun")(h.post, out, int(sizeof(out)));
     out[sizeof(out) - 1] = 0;
-    util::log("extras: 1010's murals: flow %s -> %d: %s", kMuralsPost, ok, out);
-    if (ok != 1) return muralsDone("The game didn't take it: nothing was started");
-    g_murals = Murals::Check;
-    g_muralsUntil = now + 8.0;
+    util::log("extras: %s: flow %s -> %d: %s", h.log, h.post, ok, out);
+    if (ok != 1) return huntDone("The game didn't take it: nothing was started");
+    g_step = Step::Check;
+    g_huntUntil = now + 8.0;
+}
+
+int buildHunts() {
+    g_huntPage = ui::create("Missed Story Content");
+    ui::get(g_huntPage).rebuild = [](ui::Menu& m) {
+        std::vector<uint32_t> nodes;
+        const bool read = activeNodes(&nodes);  // once as the page opens
+        for (int i = 0; i < kHuntCount; ++i) {
+            g_at[i] = read ? huntAt(kHunts[i], nodes) : At::Unknown;
+            m.action(kHunts[i].name, kHunts[i].desc, [i] { huntPressed(i); })
+                .exp()
+                .val([i] {
+                    const At at = g_at[i];
+                    return at == At::Unknown ? std::string() : i18n::tr(at == At::On ? "started" : at == At::Waiting ? "waiting for you" : "not now");
+                });
+        }
+    };
+    return g_huntPage;
 }
 
 }  // namespace
@@ -282,10 +326,8 @@ void addWorldRows(int worldMenu) {
         .exp();
     if (!has(kArtificialLights)) ui::get(worldMenu).na();
     ui::get(worldMenu)
-        .action("Start 1010's Mural Hunt",
-                "Starts Find 1010's Murals when you missed the Snapmatic post. Chapter 3 on, in free roam. Save first; press twice.",
-                [] { muralsPressed(); })
-        .exp();
+        .link("Missed Story Content", buildHunts(), "Start side content you can miss for good: the hunts that only start "
+              "from a Snapmatic post.");
 }
 
 void addVehicleRows(int vehicleMenu) {
@@ -313,7 +355,7 @@ void addTeleportRows(int teleportMenu) {
 }
 
 void tick(double now) {
-    muralsTick(now);
+    huntTick(now);
 
     // Blackout: held every 2 s while on, given back once.
     if (g_blackout) {
@@ -356,8 +398,8 @@ void tick(double now) {
 void reset() {
     g_blackout = g_seatBelt = g_neverDirty = false;
     g_killArmed = 0;
-    g_murals = Murals::Idle;
-    g_muralsArmed = 0;
+    g_step = Step::Idle;
+    g_huntArmed = 0;
     if (g_blackoutSet) { setLights(false); g_blackoutSet = false; }
     if (g_beltPed.valid()) { belt(g_beltPed, false); g_beltPed = Ped{}; }
 }

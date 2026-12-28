@@ -7,6 +7,59 @@ Aerosine has its own versions from 1.0.0-alpha; the entries from 0.15.0-alpha do
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
 
+## 1.2.0-alpha (2026-12-28)
+
+**Get Away Clean, a live page of what the police know, Auto-Forget, Profiles, Save Backups and a second hunt you can miss.**
+
+### Added
+
+- **Get Away Clean** (Player > Police, with a hotkey you can set): clears your stars, the search after them, your crime
+  record, and what the police know about you and the other lead.
+- **What the Police Know**: whether they know your outfit, appearance and vehicle, what they know about the other lead,
+  whether an officer has a clear line to you, and how far you are from where they saw you last.
+- **Auto-Forget** (EXP): change clothes, hat, glasses or hair, or get into another vehicle out of police sight, and they
+  forget the old one. What you keep on, they still know.
+- **Profiles** (Settings): keep every option under a name and switch between whole sets, up to 20.
+- **Save Backups** (Settings): ViceHook's copies of your saves. Make one now, or put one back at the next start; the saves
+  it replaces are kept. Needs ViceHook 0.32.0.
+- **Start Peewees' Billboard Hunt** (EXP): Find Peewees Billboards, when you missed @Peewees' Snapmatic post.
+
+### Changed
+
+- **Missed Story Content**: a page in World for the two hunts, saying whether your save still waits for each.
+
+### Known limits
+
+- Started in game on Vodka Continued, but the new rows haven't each been tried there yet. The billboard hunt was found in
+  the game's story files: save before you start it.
+- **Save Backups on Vodka Continued**: ViceHook doesn't find its save folder by itself. Name the folder in
+  `mods\ViceHook.ini`, as `folder=` under `[saves]`.
+- The new texts are English only for now.
+
+## 1.1.1-alpha (2026-12-27)
+
+**Cops Forget works on LMB 0.9, with new rows for your appearance and for who you were with.**
+
+### Added
+
+- **Your Appearance in Cops Forget**: the police forget your hair, face, hat and glasses, and still know your clothes.
+- **Who You Were With in Cops Forget**: the police forget the other lead, Jason or Lucia: their look and their vehicle.
+
+### Fixed
+
+- **Cops Forget and the outfit covers on LMB 0.9**: both said they need game build 1.0.2.1 although it is that build. LMB
+  0.9 plays the game from its own, bigger `larp.exe`, and the size no longer has to match.
+- **Your Outfit clears the clothes**: it cleared the hair, face, hat and glasses before, and Who You Are the clothes.
+
+### Changed
+
+- **Your Appearance replaces Who You Are**.
+- **Cops Forget works during a heat too**: the icon under the minimap that goes with the row is hidden.
+
+### Known limits
+
+- Not played in game yet.
+
 ## 1.1.0-alpha (2026-12-25)
 
 **Aerosine on Kerosene 0.15.0-alpha: your own songs on the car radio, a Handling Tuner, a better Police Siren, your own

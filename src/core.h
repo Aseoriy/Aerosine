@@ -505,7 +505,7 @@ extern Settings settings;
 // Search and Favorites (0.13.0): open the menu on Search All (typing) and on Favorites; no automatic key.
 enum class Hotkey : uint8_t { Menu, CleanMode, Ghost, Noclip, FirstPerson, Waypoint, UndoTeleport, AutoDrive, VehicleJump,
                               RestoreCharacter, Spooner, ReloadPlugins, Search, Favorites, FavoriteRow,
-                              NoclipFaster, NoclipSlower, Screenshot, Count };
+                              NoclipFaster, NoclipSlower, Screenshot, GetAway, Count };  // GetAway: Aerosine 1.2.0
 // NoclipFaster / NoclipSlower (0.15.0): . and , unless changed, only while flying (noclip::ownsKey): the rest of the time the
 // keys are the game's, a key binding's or an addon's. When another hotkey has the key they have none (Num + / - still work).
 inline bool noclipSpeedKey(Hotkey h) { return h == Hotkey::NoclipFaster || h == Hotkey::NoclipSlower; }

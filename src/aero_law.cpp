@@ -15,9 +15,11 @@
 //        while both are on, no new incident is made, and whenever stars or a wanted incident remain the wanted level, the
 //        crime record and the witnesses are cleared and the police's descriptions of you made void (Cops Forget's look
 //        and vehicle), so nothing comes back when Never Wanted goes off. Natives, plus Cops Forget when it's usable.
-//   Cops Forget (Saltline: works)  your vehicle, your outfit, who you are, your whole look: the police's descriptions of
-//        you made void through the game's own recognition checks (game functions by RVA, build 1.0.2.1 only); where you
-//        were last seen: the wanted incident's last-seen point 1.5 km away (natives). The wanted level stays.
+//   Cops Forget (Saltline: works)  your vehicle, your outfit, your appearance, your whole look: the police's descriptions
+//        of you made void through the game's own recognition checks (game functions by RVA, build 1.0.2.1 only); who you
+//        were with: the same for the other lead, whose descriptions are in a law record of their own (nothing in yours
+//        names them); where you were last seen: the wanted incident's last-seen point 1.5 km away (natives). The wanted
+//        level stays. While a heat is on, the icon that goes with the row is hidden too (heat::hideKnown).
 //
 // How the game keeps what the police know (1.0.2.1, Saltline law.rs): each ped has a law record (0x144F68B80, from the
 // entity's id at +0x9C) with a slot per law faction; a slot holds a person description (0x60 bytes, in use when byte
@@ -27,13 +29,15 @@
 // clearing its in-use mark; the outfit or the identity alone by zeroing that group's fields. None of the law natives
 // touch these (trainer47), hence the game functions.
 //
-// Safety: the RVA parts run only when the image's build stamp and size are 1.0.2.1's (the build Saltline's RVAs were
-// read from) and every function's first bytes match; otherwise they stay off, logged once, and the native parts still
-// work. Every raw read and write, and every call into the game's code, is under SEH; a fault turns Cops Forget off for
+// Safety: the RVA parts run only when the image's build stamp is 1.0.2.1's (the build Saltline's RVAs were read from),
+// the image is at least as big as that file's and every function's first bytes match; otherwise they stay off, logged
+// once, and the native parts still work. A bigger image is fine (1.1.1): LMB 0.9 plays the game from its own larp.exe,
+// the same sections at the same addresses with its own added after them (0B545000 bytes). Every raw read and write, and every call into the game's code, is under SEH; a fault turns Cops Forget off for
 // the session. Writes go only to descriptions the game's own checks returned, after a VirtualQuery check.
 #include "kerosene.h"
 #include "aero_law.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -95,7 +99,7 @@ Vector3 farFrom(const Vector3& me, const Vector3& seen) {
 }
 
 // ==== Cops Forget: the game's recognition checks, by RVA (build 1.0.2.1) =============================================
-constexpr uint32_t kImageSize = 0x0B06D000u;
+constexpr uint32_t kImageSize = 0x0B06D000u;  // the Xbox file's; a port's own .exe may be bigger, never smaller
 struct Code {
     const char* name;
     uint32_t rva;
@@ -115,6 +119,11 @@ const Code kAppearanceCheck = {"appearance recognition", 0x02DC4350u, 21,
 const Code kIdentityCheck = {"identity recognition", 0x010AA230u, 21,
                              {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0xA0, 0x00,
                               0x00, 0x00, 0x40, 0x8A, 0xAC, 0x24}};
+// What a ped looks like now, as a description (the recognition checks make one of you this way to compare with what is
+// known). Only What the Police Know and Auto-Forget need it: missing, just they say less or stay off.
+const Code kDescribe = {"look reader", 0x04FD5630u, 21,
+                        {0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00, 0x41, 0x83, 0xF8,
+                         0x01, 0x7F, 0x7F, 0x48, 0x89}};
 const Code* const kCode[] = {&kResolvePed, &kRecord, &kVehicleCheck, &kAppearanceCheck, &kIdentityCheck};
 
 constexpr uintptr_t kEntityId = 0x9C;        // an entity's id
@@ -122,10 +131,14 @@ constexpr uintptr_t kOwnFaction = 0xCC00;    // the record's own law faction
 constexpr uintptr_t kPersonInUse = 0x5E;     // a person description's in-use byte (1)
 constexpr uintptr_t kVehicleInUse = 0x40;    // a vehicle description's in-use byte (bit 0)
 constexpr int kMost = 128;                   // descriptions of one kind found at most
-// A person description's two fill groups (Saltline trainer49): what the ped wears (the appearance check reads +0x00 to
-// +0x18) and who the ped is (the identity check reads +0x20 to +0x28 with three of the clothes' fields).
-constexpr uintptr_t kOutfitFields[] = {0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x48, 0x4C, 0x50};
-constexpr uintptr_t kIdentityFields[] = {0x20, 0x24, 0x28, 0x34, 0x38, 0x3C, 0x40, 0x44, 0x54};
+// A person description's two fill groups, as the game's own copy (0x144FD5720) splits them. Appearance: hair +0x00, face
+// +0x04, hat +0x08, glasses +0x10 (each with its pack after it), a third worn piece +0x18 (a mask, by its place), the
+// hair's length and colour +0x4C, +0x50. Outfit: tops +0x20 and +0x24, trousers +0x28, and what describes them. Saltline (and Aerosine before 1.1.1) had
+// the two the wrong way round. A police heat record holds this same description from its +0x10 (0x142AECE10 copies it),
+// and there the hair, hat and glasses are the appearance icon, the shirt and trousers the clothing one (heat.cpp, checked
+// in game).
+constexpr uintptr_t kAppearanceFields[] = {0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x48, 0x4C, 0x50};
+constexpr uintptr_t kOutfitFields[] = {0x20, 0x24, 0x28, 0x34, 0x38, 0x3C, 0x40, 0x44, 0x54};
 
 enum Kind { kVehicle, kAppearance, kIdentity };
 const Code& codeOf(Kind k) { return k == kVehicle ? kVehicleCheck : k == kAppearance ? kAppearanceCheck : kIdentityCheck; }
@@ -190,6 +203,15 @@ bool callCheck(uintptr_t fn, uintptr_t record, uint32_t faction, float* match, u
         return false;
     }
 }
+using DescribeFn = void (*)(uint8_t* out, uintptr_t entity, int depth, uint8_t outfit, uint8_t appearance);
+bool callDescribe(uintptr_t fn, uintptr_t entity, uint8_t* out) {
+    __try {
+        reinterpret_cast<DescribeFn>(fn)(out, entity, 1, 1, 1);  // as the appearance check calls it
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
 // [p, p + n) is committed memory we may read (write: and write), page by page.
 bool mapped(uintptr_t p, size_t n, bool write) {
     const uintptr_t end = p + n;
@@ -215,6 +237,7 @@ bool poke32(uintptr_t, uint32_t) { return false; }
 bool callResolve(uintptr_t, const void*, uintptr_t*) { return false; }
 bool callRecord(uintptr_t, uint32_t, uintptr_t*) { return false; }
 bool callCheck(uintptr_t, uintptr_t, uint32_t, float*, uintptr_t*) { return false; }
+bool callDescribe(uintptr_t, uintptr_t, uint8_t*) { return false; }
 bool mapped(uintptr_t, size_t, bool) { return false; }
 #endif
 
@@ -231,7 +254,7 @@ bool check() {
     if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4) ||
         !peek(g_base + pe + 0x18 + 0x38, &size, 4)) {
         g_why = "the game image can't be read";
-    } else if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) {
+    } else if (stamp != KEROSENE_GAME_BUILD || size < kImageSize) {
         g_why = util::fmt("it needs game build 1.0.2.1 (this one is %08X, %08X bytes)", stamp, size);
     } else {
         for (const Code* c : kCode) {
@@ -275,12 +298,13 @@ uintptr_t recordOf(const Ped& p, std::string* why) {
 }
 
 // The description of `kind` the game's check matches best now (0: none, or a fault).
-uintptr_t best(uintptr_t record, Kind kind) {
+uintptr_t best(uintptr_t record, Kind kind, float* howMuch = nullptr) {
     uint32_t faction = 0;
     if (!get(record + kOwnFaction, &faction)) return 0;
     float match = 0.f;
     uintptr_t d = 0;
     if (!callCheck(g_base + codeOf(kind).rva, record, faction, &match, &d)) { fault(codeOf(kind).name); return 0; }
+    if (howMuch) *howMuch = match;
     return d;
 }
 
@@ -336,8 +360,8 @@ int voidAll(uintptr_t record, std::initializer_list<Kind> kinds) {
     return n;
 }
 
-enum What { kForgetVehicle, kForgetOutfit, kForgetIdentity, kForgetLook };
-const char* const kWhatLog[] = {"vehicle", "outfit", "identity", "look"};
+enum What { kForgetVehicle, kForgetOutfit, kForgetAppearance, kForgetLook };
+const char* const kWhatLog[] = {"vehicle", "outfit", "appearance", "look"};
 
 // The police forget `what` of ped p: how many descriptions changed; -1 when it can't be done (*why).
 int forget(const Ped& p, What what, std::string* why) {
@@ -349,9 +373,9 @@ int forget(const Ped& p, What what, std::string* why) {
     if (what == kForgetVehicle) n = voidAll(record, {kVehicle});
     else if (what == kForgetLook) n = voidAll(record, {kAppearance, kIdentity});
     else {
-        const uintptr_t* fields = what == kForgetOutfit ? kOutfitFields : kIdentityFields;
+        const uintptr_t* fields = what == kForgetOutfit ? kOutfitFields : kAppearanceFields;
         const size_t count = what == kForgetOutfit ? sizeof kOutfitFields / sizeof *kOutfitFields
-                                                   : sizeof kIdentityFields / sizeof *kIdentityFields;
+                                                   : sizeof kAppearanceFields / sizeof *kAppearanceFields;
         for (uintptr_t d : personDescriptions(record)) {
             for (size_t i = 0; i < count; ++i)
                 if (mapped(d + fields[i], 4, true)) poke32(d + fields[i], 0);
@@ -359,16 +383,45 @@ int forget(const Ped& p, What what, std::string* why) {
         }
     }
     if (g_state < 0) { *why = g_why; return -1; }  // a fault on the way
-    util::log("police: cops forget your %s: %d description(s) changed", kWhatLog[what], n);
+    util::log("police: cops forget the %s of %s: %d description(s) changed", kWhatLog[what],
+              p == game::me() ? "you" : "the other lead", n);
     return n;
 }
 
 void forgetRow(What what) {
-    static const char* const kThing[] = {"your vehicle", "your outfit", "who you are", "your look"};
+    static const char* const kThing[] = {"your vehicle", "your outfit", "your appearance", "your look"};
     std::string why;
     const int n = forget(game::me(), what, &why);
-    if (n < 0) return util::notify("Cops Forget is off: %s", i18n::tr(why).c_str());
-    util::notify(n ? "The police forgot %s" : "The police didn't know %s", i18n::tr(kThing[what]).c_str());
+    // After a chase the search has its own copy of the description: the icons under the minimap.
+    const bool heat = heat::hideKnown(what == kForgetAppearance || what == kForgetLook,
+                                      what == kForgetOutfit || what == kForgetLook, what == kForgetVehicle);
+    if (n < 0 && !heat) return util::notify("Cops Forget is off: %s", i18n::tr(why).c_str());
+    util::notify(n > 0 || heat ? "The police forgot %s" : "The police didn't know %s", i18n::tr(kThing[what]).c_str());
+}
+
+// Who you were with: the other lead's own law record, their look and vehicle. As someone else (a model, an NPC): both leads'.
+void forgetCompanion() {
+    std::string why;
+    if (!check()) return util::notify("Cops Forget is off: %s", i18n::tr(g_why).c_str());
+    const int you = game::lead();
+    std::string names;
+    bool here = false;
+    int n = 0;
+    for (int lead : {1, 0}) {
+        if (lead == you) continue;
+        const Ped p = game::leadPedNow(lead);
+        if (!game::exists(p) || p == game::me()) continue;
+        here = true;
+        names += (names.empty() ? "" : ", ") + i18n::tr(lead ? "Jason" : "Lucia");
+        for (What what : {kForgetLook, kForgetVehicle}) {
+            const int one = forget(p, what, &why);
+            if (one > 0) n += one;
+            else if (one < 0) util::log("police: who you were with: %s: %s", lead ? "Jason" : "Lucia", why.c_str());  // no record: not known
+            if (g_state < 0) return util::notify("Cops Forget is off: %s", i18n::tr(g_why).c_str());
+        }
+    }
+    if (!here) return util::notify("%s isn't around right now", i18n::tr(you == 1 ? "Lucia" : you == 0 ? "Jason" : "Your partner").c_str());
+    util::notify(n ? "The police forgot %s" : "The police didn't know %s", names.c_str());
 }
 
 bool lastSeenSupported() { return has(kWantedIncidentForPed) && has(kIncidentPosition) && has(kSetIncidentLastSeen); }
@@ -388,6 +441,234 @@ void forgetLastSeen() {
     util::log("police: where you were seen: incident %d, seen at (%.1f, %.1f, %.1f), now (%.1f, %.1f, %.1f)", incident,
               was.x, was.y, was.z, to.x, to.y, to.z);
     util::notify("The police lost where they saw you last");
+}
+
+// ==== What the Police Know: a look at the same descriptions, nothing changed ===========================================
+struct Look {
+    alignas(16) uint8_t raw[0x80] = {};  // a person description (0x60 bytes), with room to spare
+    uint32_t at(uintptr_t off) const { uint32_t v; std::memcpy(&v, raw + off, 4); return v; }
+};
+int g_describe = 0;  // 0 not checked, 1 usable, -1 not
+// How the ped with this law record looks now. False: it can't be told.
+bool describe(uintptr_t record, Look* out) {
+    if (g_state <= 0 || g_describe < 0) return false;
+    const uintptr_t fn = g_base + kDescribe.rva;
+    if (!g_describe) {
+        uint8_t now[24] = {};
+        const bool ok = mapped(fn, kDescribe.n, false) && peek(fn, now, kDescribe.n) && memcmp(now, kDescribe.head, kDescribe.n) == 0;
+        g_describe = ok ? 1 : -1;
+        if (!ok) util::log("police: the game's %s isn't as expected: Auto-Forget is off", kDescribe.name);
+        if (!ok) return false;
+    }
+    uintptr_t entity = 0;
+    if (!get(record + 8, &entity) || !(entity &= ~uintptr_t(15))) return false;  // the record's own ped, as the check reads it
+    *out = Look{};
+    if (!callDescribe(fn, entity, out->raw)) {
+        g_describe = -1;
+        util::log("police: the game's %s faulted: Auto-Forget is off for this session", kDescribe.name);
+        return false;
+    }
+    return out->raw[kPersonInUse] == 1;
+}
+
+// The pieces that say what somebody wears, and what goes with each (its pack, colours): forgotten together.
+struct Piece { uintptr_t key; uintptr_t with[4]; int withs; bool outfit; };
+constexpr Piece kPieces[] = {
+    {0x20, {}, 0, true}, {0x24, {}, 0, true}, {0x28, {}, 0, true},
+    {0x00, {0x48, 0x4C, 0x50}, 3, false}, {0x04, {}, 0, false}, {0x08, {0x0C}, 1, false},
+    {0x10, {0x14}, 1, false}, {0x18, {0x1C}, 1, false},
+};
+
+enum class Knows { No, Old, Partly, Yes };  // Old: only pieces you don't wear now
+Knows compare(const Look& known, const Look* now, bool outfit) {
+    int has = 0, same = 0;
+    for (const Piece& p : kPieces) {
+        if (p.outfit != outfit || !known.at(p.key)) continue;
+        ++has;
+        same += !now || known.at(p.key) == now->at(p.key);
+    }
+    return !has ? Knows::No : same == has ? Knows::Yes : same ? Knows::Partly : Knows::Old;
+}
+struct Known { bool read = false; Knows outfit = Knows::No, face = Knows::No, car = Knows::No; };
+
+Known knownOf(const Ped& p) {
+    Known k;
+    std::string why;
+    if (!check() || !game::exists(p)) return k;
+    const uintptr_t record = recordOf(p, &why);
+    if (!record) return k;
+    Look now;
+    const bool told = describe(record, &now);
+    for (Kind kind : {kAppearance, kIdentity}) {
+        Look known;
+        const uintptr_t d = best(record, kind);
+        if (!d || !mapped(d, 0x60, false) || !peek(d, known.raw, 0x60)) continue;
+        k.outfit = std::max(k.outfit, compare(known, told ? &now : nullptr, true));
+        k.face = std::max(k.face, compare(known, told ? &now : nullptr, false));
+    }
+    float match = 0.f;
+    if (best(record, kVehicle, &match)) k.car = match >= 0.999f ? Knows::Yes : match > 0.f ? Knows::Partly : Knows::Old;
+    k.read = g_state > 0;
+    return k;
+}
+
+// Can a police officer near you see you now? Their way of looking doesn't count, so this errs towards yes.
+bool policeSee(const Ped& me) {
+    namespace eng = engine;
+    const eng::Handle you = toHandle(me);
+    const eng::Vec3 chest = eng::entity::position(you);
+    const eng::Handle car = eng::ped::inAnyVehicle(you) ? eng::ped::vehicleUsing(you) : eng::Handle{};
+    int looked = 0;
+    for (const Ped& e : game::nearbyPeds(120.f, 128)) {
+        const eng::Handle h = toHandle(e);
+        const models::Model* m = models::find(models::PEDS, eng::entity::model(h));
+        if (!m || (m->category != "Police & Law" && m->category != "SWAT & Tactical" && m->category != "Military & Coast Guard")) continue;
+        if (eng::ped::isKilled(h) || bodyguards::isBodyguard(e)) continue;
+        if (++looked > 12) return true;  // that many around you: one of them does
+        eng::Vec3 eyes = eng::entity::position(h), at;
+        eyes.z += 0.6f;
+        eng::Handle hit;
+        const eng::Handle own = eng::ped::inAnyVehicle(h) ? eng::ped::vehicleUsing(h) : h;
+        const auto seen = eng::world::probe(eyes, chest, own, &at, &hit);
+        if (seen != eng::world::Probe::Hit || hit == you || (car.valid() && hit == car) || eng::dist(at, chest) <= 0.65f) return true;
+    }
+    return false;
+}
+
+int g_knowPage = -1;
+struct Seen { Known you, lead[2]; bool here[2] = {}; bool sees = false; double at = -1; } g_seen;  // lead: 0 Lucia, 1 Jason
+const Seen& seen() {  // read again twice a second, only while the page draws it
+    const double now = util::now();
+    if (g_seen.at >= 0 && now - g_seen.at < 0.5 && now >= g_seen.at) return g_seen;
+    g_seen = Seen{};
+    g_seen.at = now;
+    const Ped me = game::me();
+    if (!game::exists(me)) return g_seen;
+    g_seen.you = knownOf(me);
+    g_seen.sees = policeSee(me);
+    for (int lead : {0, 1}) {
+        const Ped p = game::leadPedNow(lead);
+        if (lead == game::lead() || !game::exists(p) || p == me) continue;
+        g_seen.here[lead] = true;
+        g_seen.lead[lead] = knownOf(p);
+    }
+    return g_seen;
+}
+std::string knowsText(bool read, Knows k, bool car) {
+    if (!read) return "-";
+    if (k == Knows::Yes) return i18n::tr("Known");
+    if (k == Knows::Partly) return i18n::tr(car ? "One like it" : "Partly known");
+    if (k == Knows::Old) return i18n::tr(car ? "Another one" : "An old one");
+    return i18n::tr("Not known");
+}
+std::string leadText(int lead) {
+    const Seen& s = seen();
+    if (!s.here[lead]) return i18n::tr("Not around");
+    const Known& k = s.lead[lead];
+    if (!k.read) return "-";
+    std::string out;
+    auto add = [&out](Knows w, const char* what) { if (w != Knows::No) out += (out.empty() ? "" : ", ") + i18n::tr(what); };
+    add(k.outfit, "Outfit");
+    add(k.face, "Appearance");
+    add(k.car, "Vehicle");
+    return out.empty() ? i18n::tr("Not known") : out;
+}
+std::string lastSeenText() {
+    const Ped p = game::me();
+    if (!lastSeenSupported() || !game::exists(p)) return "-";
+    const int incident = incidentOf(p);
+    const Vector3 at = incident >= 0 ? incidentPos(incident) : Vector3{};
+    if (incident < 0 || zero(at)) return i18n::tr("Not looking");
+    return util::fmt("%.0f m", dist2d(game::coords(p), at));
+}
+
+// ==== Auto-Forget: what you changed out of the police's sight ==========================================================
+bool g_auto = false;
+double g_nextAuto = 0;
+Ped g_autoPed;
+Look g_autoLook, g_autoNext;      // what they may know you by; a change waiting to be the same twice (a change of clothes takes a moment)
+Vehicle g_autoCar;
+
+bool samePieces(const Look& a, const Look& b) {
+    for (const Piece& p : kPieces)
+        if (a.at(p.key) != b.at(p.key)) return false;
+    return true;
+}
+
+// The pieces of `was` you don't wear any more, taken out of every description that has them. How many went.
+int forgetChanged(uintptr_t record, const Look& was, const Look& now) {
+    int n = 0;
+    bool outfitLeft = false;
+    for (const Piece& p : kPieces) outfitLeft = outfitLeft || (p.outfit && was.at(p.key) && was.at(p.key) == now.at(p.key));
+    for (uintptr_t d : personDescriptions(record)) {
+        for (const Piece& p : kPieces) {
+            const uint32_t old = was.at(p.key);
+            uint32_t known = 0;
+            if (!old || old == now.at(p.key) || !get(d + p.key, &known) || known != old || !mapped(d + p.key, 4, true)) continue;
+            poke32(d + p.key, 0);
+            for (int i = 0; i < p.withs; ++i)
+                if (mapped(d + p.with[i], 4, true)) poke32(d + p.with[i], 0);
+            ++n;
+        }
+        if (!outfitLeft)  // nothing of the outfit is the same: what describes it goes too
+            for (uintptr_t f : {0x34, 0x38, 0x3C, 0x40, 0x44, 0x54})
+                if (mapped(d + f, 4, true)) poke32(d + f, 0);
+    }
+    if (n && !outfitLeft) heat::hideKnown(false, true, false);
+    return n;
+}
+
+// Every vehicle they know but the one you're in now: how many.
+int forgetOtherVehicles(uintptr_t record) {
+    std::vector<std::pair<uintptr_t, uint8_t>> mine;
+    int n = 0;
+    for (int i = 0; i < kMost && g_state > 0; ++i) {
+        float match = 0.f;
+        uint8_t was = 0;
+        const uintptr_t d = best(record, kVehicle, &match);
+        if (!d || !setAside(d, kVehicle, &was)) break;
+        if (match >= 0.999f) mine.push_back({d, was});
+        else ++n;
+    }
+    for (auto& m : mine) poke8(m.first + inUseAt(kVehicle), m.second);  // back as it was
+    if (n && mine.empty()) heat::hideKnown(false, false, true);
+    return n;
+}
+
+void autoTick(const Ped& me) {
+    std::string why;
+    if (!check() || !game::exists(me)) return;
+    const uintptr_t record = recordOf(me, &why);
+    Look now;
+    if (!record || !describe(record, &now)) return;
+    const engine::Handle you = toHandle(me);
+    const Vehicle car = engine::ped::inAnyVehicle(you) ? game::vehicle() : Vehicle{};
+    if (me != g_autoPed) {  // the first look, another character, a load
+        g_autoPed = me;
+        g_autoLook = g_autoNext = now;
+        g_autoCar = car;
+        return;
+    }
+    const bool changed = !samePieces(now, g_autoLook) && samePieces(now, g_autoNext);
+    const bool moved = car.valid() && car != g_autoCar;
+    g_autoNext = now;
+    if (!changed && !moved) return;
+    const bool sees = policeSee(me);
+    int pieces = 0, cars = 0;
+    if (!sees && changed) pieces = forgetChanged(record, g_autoLook, now);
+    if (!sees && moved && g_autoCar.valid()) cars = forgetOtherVehicles(record);
+    if (changed) g_autoLook = now;
+    if (moved) g_autoCar = car;
+    util::log("police: auto-forget: %s%s%s: %d piece(s), %d vehicle(s) forgotten", changed ? "a change of look" : "",
+              changed && moved ? " and " : "", moved ? "another vehicle" : "", pieces, cars);
+    if (sees) util::log("police: auto-forget: a police officer could see it");
+    if (pieces) util::notify("The police don't know your new look");
+    if (cars) util::notify("The police don't know this vehicle");
+}
+
+void autoChanged() {
+    g_autoPed = Ped{};
+    g_nextAuto = 0;
 }
 
 // ==== Clean Record (on Kerosene's Never Wanted) =======================================================================
@@ -430,6 +711,49 @@ void cleanChanged() {
     g_nextClean = 0;
     util::notify(check() ? "Clean Record on: your record, the witnesses and what the police know of you are cleared"
                          : "Clean Record on: your record and the witnesses are cleared (Cops Forget is off here)");
+}
+
+// ==== Get Away Clean: the stars, the search, the record and what they know of you and the other lead, in one go ==========
+double g_cleanUntil = 0, g_nextWipe = 0;
+constexpr double kWipeFor = 4.0;  // police still looking at you note you down again: wiped again until the stars are gone
+
+int wipe() {
+    int n = 0;
+    std::string why;
+    for (int lead : {-1, 0, 1}) {
+        const Ped p = lead < 0 ? game::me() : game::leadPedNow(lead);
+        if (!game::exists(p) || (lead >= 0 && p == game::me())) continue;
+        for (What what : {kForgetLook, kForgetVehicle})
+            if (check()) n += std::max(0, forget(p, what, &why));
+    }
+    return n;
+}
+
+void getAway() {
+    const Ped p = game::me();
+    if (!game::exists(p)) return util::notify("No player");
+    util::log("police: get away clean: %d star(s)", starsOf(p));
+    player::clearWanted();  // Clear Wanted Level: the stars, then the heat; it says how that went
+    cleanRecord(p, true);
+    heat::hideKnown(true, true, true);
+    g_nextWipe = util::now() + 0.5;
+    g_cleanUntil = util::now() + kWipeFor;
+}
+
+void getAwayTick(double now) {
+    if (g_cleanUntil <= 0 || now < g_nextWipe) return;
+    g_nextWipe = now + 0.5;
+    const bool last = now >= g_cleanUntil;
+    const Ped p = game::me();
+    if (!game::exists(p)) { g_cleanUntil = 0; return; }
+    wipe();
+    if (!last) return;
+    g_cleanUntil = 0;
+    const int stars = starsOf(p);
+    util::log("police: get away clean: done, %d star(s) left", stars);
+    if (stars > 0) return;  // Clear Wanted Level said so
+    if (g_state > 0) util::notify("You got away clean: the police know nothing about you");
+    else util::notify("The stars and your record are cleared, but Cops Forget is off: %s", i18n::tr(g_why).c_str());
 }
 
 // ==== Stealth ===========================================================================================================
@@ -547,6 +871,12 @@ bool copsForgetSupported(std::string* why) {
 }
 
 void tick(double now) {
+    if (ui::hotkeyPressed(ui::Hotkey::GetAway)) getAway();
+    getAwayTick(now);
+    if (g_auto && now >= g_nextAuto) {
+        g_nextAuto = now + 0.5;
+        autoTick(game::me());
+    }
     const Ped p = game::me();
     if (!p.valid()) return;
     // ---- Stealth: the flags every second (story scripts set them back), the per-frame natives, the peds, the lure ----
@@ -589,6 +919,8 @@ void tick(double now) {
 
 void reset() {
     g_clean = false;
+    g_auto = false;
+    g_cleanUntil = 0;
     g_stealth = false;
     if (g_stealthOn) stealthOff();
 }
@@ -596,7 +928,14 @@ void reset() {
 int buildMenu() {
     const int id = ui::create("Police");
     const int forgetM = ui::create("Cops Forget");
+    g_knowPage = ui::create("What the Police Know");
     ui::get(id)
+        .action("Get Away Clean", "Everything at once: your stars, the search after them, your crime record, and what "
+                "the police know about you and whoever you were with.", getAway);
+    settingsm::hotkeyRow(ui::get(id), ui::Hotkey::GetAway, "Get Away Clean Hotkey");
+    ui::get(id)
+        .link("What the Police Know", g_knowPage, "Live: whether they know your outfit, your appearance, your vehicle and "
+              "the other lead, and whether one of them can see you.")
         .toggle("Stealth", &g_stealth, "Enemies, people and police take no notice of you, even right in front of them; "
                 "gunfire, noise and crimes they see bring no reaction. Enemies already fighting you stop. Anyone you hurt "
                 "can fight back. With stars on, the police search 1.5 km away.", stealthChanged)
@@ -607,7 +946,34 @@ int buildMenu() {
         .exp()  // Saltline: beta, not yet confirmed in play
         .val(cleanValue)
         .link("Cops Forget", forgetM, "Make the police forget what they know of you, one thing at a time. Your wanted "
-              "level stays.");
+              "level stays.")
+        .toggle("Auto-Forget", &g_auto, "Change clothes, your hat, glasses or hair, or get into another vehicle where no "
+                "police can see you, and they forget the old one. What you keep on, they still know.", autoChanged)
+        .exp();
+    ui::get(g_knowPage).rebuild = [](ui::Menu& m) {
+        std::string why;
+        const bool ok = copsForgetSupported(&why);
+        const std::string off = ok ? std::string() : util::fmt(i18n::tr("Not available: %s.").c_str(), i18n::tr(why).c_str());
+        m.info("Wanted Level", "Your stars now.", [] { return util::fmt("%d", starsOf(game::me())); })
+            .info("Search Level", "The search after the stars are gone: 3 down to 1, then it's over.", heat::levelText)
+            .info("Can They See You", "Whether an officer within 120 m has a clear line to you, whichever way they look.",
+                  [] { return i18n::tr(seen().sees ? "Yes" : "No"); })
+            .info("Where They Saw You", "How far you are from where the police saw you last.", lastSeenText)
+            .info("Your Outfit", "Partly known: you changed some of it. An old one: they know clothes you don't wear now.",
+                  [] { return knowsText(seen().you.read, seen().you.outfit, false); })
+            .offIf(off)
+            .info("Your Appearance", "Hair, face, hat and glasses. Partly known: you changed some of it.",
+                  [] { return knowsText(seen().you.read, seen().you.face, false); })
+            .offIf(off)
+            .info("Your Vehicle", "The one you're in, or were in last. Another one: they know a vehicle, but not this one.",
+                  [] { return knowsText(seen().you.read, seen().you.car, true); })
+            .offIf(off);
+        for (int lead : {1, 0}) {
+            if (lead == game::lead()) continue;
+            m.info(lead ? "Jason" : "Lucia", "What they know about whoever you were with.", [lead] { return leadText(lead); }).offIf(off);
+        }
+        m.action("Get Away Clean", "Makes them forget all of it, and clears your stars and the search.", getAway);
+    };
     ui::get(forgetM).rebuild = [](ui::Menu& m) {
         std::string why;
         const bool ok = copsForgetSupported(&why);
@@ -615,14 +981,17 @@ int buildMenu() {
         m.action("Your Vehicle", i18n::tr("The police forget the vehicle you are in, or were in last: seen in it again, "
                  "they have to recognise it anew. Your wanted level stays.") + off, [] { forgetRow(kForgetVehicle); });
         if (!ok) m.na();
-        m.action("Your Outfit", i18n::tr("The police forget what you wear; they still know who you are. Your wanted "
+        m.action("Your Outfit", i18n::tr("The police forget your clothes; they still know your appearance. Your wanted "
                  "level stays.") + off, [] { forgetRow(kForgetOutfit); });
         if (!ok) m.na();
-        m.action("Who You Are", i18n::tr("The police forget your face and build; they still know your outfit. Your "
-                 "wanted level stays.") + off, [] { forgetRow(kForgetIdentity); });
+        m.action("Your Appearance", i18n::tr("The police forget your hair, face, hat and glasses; they still know "
+                 "your clothes. Your wanted level stays.") + off, [] { forgetRow(kForgetAppearance); });
         if (!ok) m.na();
-        m.action("Your Whole Look", i18n::tr("Outfit and identity together: the police forget what you look like. Your "
+        m.action("Your Whole Look", i18n::tr("Outfit and appearance together: the police forget what you look like. Your "
                  "wanted level stays.") + off, [] { forgetRow(kForgetLook); });
+        if (!ok) m.na();
+        m.action("Who You Were With", i18n::tr("The police forget Jason or Lucia, whichever of them you aren't: their "
+                 "look and their vehicle. They have to be out in the world.") + off, forgetCompanion);
         if (!ok) m.na();
         m.action("Where You Were Last Seen", "While they hunt you: the police lose where they saw you last and search "
                  "1.5 km away. Seen again, they know where you are.", forgetLastSeen);

@@ -95,6 +95,7 @@ bool playAsNpc(const Ped& ped);               // waits: worker fiber only (contr
 bool playingAsNpc();                          // you're playing as such an NPC (it's left in the world afterwards)
 const char* npcSwitchBlocked();               // why you can't switch into an NPC now; nullptr when you can
 int lead();                                   // 1 you're Jason, 0 Lucia, -1 neither (a model, an NPC)
+Ped leadPedNow(int lead);                     // that lead's ped in the world now (1 Jason, 0 Lucia); check exists()
 int leadOf(const Ped& p);                     // the same for any ped: the lead whose ped it is, -1 neither
 bool switchLead(bool toJason, std::string* why = nullptr);  // the character swap: control into the other lead (worker fiber)
 int leadOfModel(uint64_t key);                // 1 Jason's own body, 0 Lucia's, -1 neither (0.13.1, #177: "Become Jason" is a swap)
@@ -217,6 +218,7 @@ int hasRider(const Ped& p);  // No Vehicle Ejection
 // 0.13.1 (#177): into lead `want` (1 Jason, 0 Lucia) for real: from a model or an NPC back to your story character first,
 // then the character swap. Worker fiber. 1 swapped (or brought back into them), 0 you're them already, -1 couldn't (why).
 int swapTo(int want, std::string* why = nullptr);
+void clearWanted();  // Clear Wanted Level: the stars, then the heat (UI fiber; it says how it went)
 void swapNotify(int want, int result, const std::string& why);  // what that swap says: done, already, or why not
 }  // namespace player
 // Story-mode cash through the game's own inventory code (wallet.cpp). Build 1.0.2.1 only: every call is
@@ -386,6 +388,8 @@ bool* outfitIcon();          // the icon switches: off erases that part of the d
 bool* faceIcon();
 bool* carIcon();
 void iconsChanged();
+// Cops Forget: the same switches off, silently. False: no heat now, or this ViceHook has no police fields (no search is made).
+bool hideKnown(bool face, bool outfit, bool car);
 void tick(double now);
 #if !(defined(_WIN32) && defined(_MSC_VER))
 void setTestMemory(const void* p, size_t n);  // simulator only: the memory the search goes through
@@ -771,6 +775,11 @@ void pageBuilt(int id);   // a dynamic page built its rows (ui.cpp): the first b
 void forget();            // Settings > Forget Remembered Options
 void beforeOff();         // before Turn Everything Off / Reset Kerosene: options still waiting to come back do so now
 int count();              // remembered options in settings.ini
+// Aerosine's Profiles: every option not at its default (key -> value), and all of them set to such a list (what isn't in it
+// to its default; each runs its change code). apply: how many changed, -1 while the options of last time wait to come back.
+std::map<std::string, std::string> snapshot();
+int apply(const std::map<std::string, std::string>& want);
+bool ready();
 void tick(double now);
 }  // namespace remember
 // Sandbox (sandbox.cpp, 0.12.0, by Gamen0ut, pull request #174; asked for in issue #126): Shockwave, Force Field, Gravity

@@ -2382,7 +2382,7 @@ constexpr Part kParts[] = {
 };
 #undef CALLS
 // What Kerosene uses itself and no addon call is planned for.
-constexpr VF kNoName[] = {VF::TextLabels, VF::NewItems, VF::OtherMenus, VF::SupportReport};
+constexpr VF kNoName[] = {VF::TextLabels, VF::NewItems, VF::OtherMenus, VF::SupportReport, VF::SaveCopies};
 constexpr bool everyFeatureKnown() {
     for (int i = 0; i < int(VF::Count); ++i) {
         bool found = false;

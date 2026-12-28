@@ -4,6 +4,8 @@
 #include "kerosene.h"
 #include "aero_extras.h"
 #include "aero_law.h"
+#include "aero_profiles.h"
+#include "aero_saves.h"
 #include "aero_filter.h"
 #include "aero_filter_kits.h"
 #include "aero_road.h"
@@ -652,7 +654,7 @@ void save() {
                          "# Hotkeys (menu_key, clean_key, ghost_key, noclip_key, first_person_key, waypoint_key, undo_teleport_key,\n"
                          "# auto_drive_key, vehicle_jump_key, restore_character_key, spooner_key, search_key, favorites_key,\n"
                          "# favorite_row_key: the open menu's Add / Remove Favorite key, = unless changed; noclip_faster_key and\n"
-                         "# noclip_slower_key: . and , unless changed, only while flying in Noclip; screenshot_key):\n"
+                         "# noclip_slower_key: . and , unless changed, only while flying in Noclip; screenshot_key, get_away_key):\n"
                          "# F1-F12, B-Z (not W/A/S/D), 0-9, Home, End,\n"
                          "# Page Up, Page Down, Delete, Insert (once ViceHook's plugin reload has another key), Num 9, Num *, Num /,\n"
                          "# Num -, Num +, Num ., Scroll Lock, Pause, ; ' , . / [ ] =, none (no key; not for menu_key),\n"
@@ -878,6 +880,10 @@ int buildMenu() {
         .link("Reset Aerosine", resetkero::buildMenu(), "Every setting back to default, and Jason and Lucia back to "
               "how they were before Aerosine, together or separately. Your saves stay.")
         .markNew("0.12.0")
+        .link("Profiles", aeroprofiles::buildMenu(), "Keep whole sets of options, such as one for normal play and one for "
+              "chaos, and switch between them at once.")
+        .link("Save Backups", aerosaves::buildMenu(), "Copies of your game saves: make one now, or put one back at the "
+              "next start.")
         .link("Advanced", advancedM, "Updates, addon settings, diagnostics, reloading the data files, unloading Aerosine.")
         .link("About", about, "Version, credits and licences.");
 
@@ -910,6 +916,7 @@ int buildMenu() {
             {H::VehicleJump, "Your vehicle hops."},
             {H::RestoreCharacter, "Back to Jason or Lucia as they were (Restore Original Character)."},
             {H::Screenshot, "Saves the game's picture as a PNG, without the menu. A key works in Photo Mode too, a pad combo doesn't."},
+            {H::GetAway, "Clears your stars, the search, and everything the police know about you and whoever you were with."},
             {H::ReloadPlugins, ""},
         };
         static_assert(std::size(kOrder) == size_t(H::Count), "every hotkey on the page");

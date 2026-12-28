@@ -117,6 +117,13 @@ int main() {
     g_tier = 0, frames(120);
     check(*heat::faceIcon() && *heat::outfitIcon() && *heat::carIcon(), "the heat over by itself: every switch back on");
 
+    // Cops Forget: one look hidden, nothing said, no search; with no heat nothing happens
+    heatOn(3), fresh();
+    check(heat::hideKnown(true, false, false) && !g_look[0] && g_look[1] && g_look[2] && g_tier == 3, "Cops Forget hides the appearance only");
+    check(g_notes.empty() && !has(g_logs, "searched"), "and says nothing itself, no search");
+    g_tier = 0, frames(120);
+    check(*heat::faceIcon() && !heat::hideKnown(true, true, true) && *heat::faceIcon(), "no heat: the switches stay on");
+
     // a read fails, the backup search finds the record, then the reads work again: ViceHook gives back what it hid
     record(), heatOn(3), fresh();
     heat::clearIdentification(), settle();

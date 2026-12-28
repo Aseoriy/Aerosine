@@ -1,4 +1,4 @@
-# Aerosine v1.1.0-alpha
+# Aerosine v1.2.0-alpha
 
 <p align="center">A free, open-source story-mode mod menu for <b>GTA VI</b>, built on <a href="https://github.com/ACDevkit/Kerosene">Kerosene</a> and the <b>ViceHook</b> SDK, with more on top.</p>
 
@@ -14,7 +14,7 @@ please don't send Aerosine problems to them: open an [issue here](https://github
 
 - **Request My Car:** pick any of your cars from a list, and it's brought to a road near you and marked on the map.
   The game's personal vehicle is added by itself; **Add the Car I'm In** adds any other (kept in `my_cars.ini`).
-- **Police page** (Player > Police): **Stealth**, **Clean Record** (a thorough Never Wanted) and **Cops Forget**.
+- **Police page** (Player > Police): **Stealth**, **Clean Record** (a thorough Never Wanted), **Cops Forget**, **Get Away Clean**, **What the Police Know** and **Auto-Forget**.
 - **Clear Road** (EXP): while you drive fast, traffic ahead keeps to its lane instead of swerving or pulling out in
   front of you.
 - **Content Filter page:** what happens to intimate cutscenes (play, a skip key, auto skip, speed up or remove),
@@ -23,7 +23,9 @@ please don't send Aerosine problems to them: open an [issue here](https://github
 - **Scenes page** (World > Scenes): skip the cutscene playing now, set how fast cutscenes play, and see a log of the
   scenes the game plays.
 - **Small extras:** Blackout, Seat Belt, Never Dirty, Kill Player, To Objective, Forward 5 m and Copy My Position.
-- **Start 1010's Mural Hunt:** starts Find 1010's Murals (the '95 Grotti Cheetah) after you missed the Snapmatic post.
+- **Missed Story Content** (World): starts Find 1010's Murals (the '95 Grotti Cheetah) or Find Peewees Billboards after you missed the Snapmatic post.
+- **Profiles** (Settings): whole sets of options kept by name, switched at once.
+- **Save Backups** (Settings): make a copy of your saves, or put one back at the next start (ViceHook 0.32.0 or newer).
 - **Play Time Export:** the game's own TIME PLAYED stat is written to `Aerosine\playtime.json` every 30 seconds (read
   only, nothing in your save changes), so launchers such as Sail can show your real play time.
 
@@ -73,7 +75,7 @@ Installing by hand and troubleshooting: [release/INSTALL.txt](release/INSTALL.tx
 
 ## Everything from Kerosene
 
-Aerosine 1.1.0-alpha includes all of Kerosene 0.15.0-alpha, including:
+Aerosine 1.2.0-alpha includes all of Kerosene 0.15.0-alpha, including:
 
 - **New in Kerosene 0.15.0:** KERO Radio (your own songs in `mods\Aerosine\radio`), Handling Tuner, Surface Grip, My
   License Plate, Take Screenshot, Body Presets, Never Hungry, Skip Cutscenes, and a police heat that clears again.

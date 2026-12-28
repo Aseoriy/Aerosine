@@ -168,6 +168,32 @@ int main() {
     a = false, g_disk.clear(), start(), ui::settings.experimental = true, store("P.Row", "1"), page("P"), exp(0, &a), go();
     check(a && stored("P.Row") == "1", "Experimental on from the start: restored as before");
 
+    // Aerosine's Profiles: snapshot and apply
+    using Map = std::map<std::string, std::string>;
+    a = b = false, ran = 0, g_disk.clear(), start(), page("P"), page("Q"), row(0, &a, "", [&] { ++ran; }), row(1, &b, "");
+    check(remember::apply({}) == -1, "profiles: nothing before last time's options are back");
+    go(), a = true;
+    const Map saved = remember::snapshot();
+    check(saved == Map{{"P.Row", "1"}}, "profiles: only what isn't at its default is kept");
+    a = false, b = true, run(4);
+    check(remember::apply(saved) == 2 && a && !b && ran == 1, "profiles: its options on, the others back, change code run");
+    run(4);
+    check(stored("P.Row") == "1" && stored("Q.Row") == "-", "profiles: remembered for the next start too");
+    check(remember::apply(saved) == 0 && ran == 1, "profiles: switching to it again changes nothing");
+    check(remember::apply({}) == 1 && !a && ran == 2, "profiles: all defaults");
+    check(remember::apply({{"P.Gone", "1"}, {"P.Row", "x"}}) == 0 && !a, "profiles: an option that's gone or a bad value: left alone");
+
+    a = b = false, start(), g_disk.clear(), page("P"), g_menus[0].rebuild = [&](ui::Menu&) { row(0, &a, ""); }, go();
+    check(remember::apply({{"P.Row", "1"}}) == 1 && a, "profiles: a page not opened yet is built for it");
+
+    a = b = false, start(), g_disk.clear(), page("P"), row(0, &a, "", [&] { b = false; }), row(0, &b, ""), go(), b = true;
+    check(remember::apply({{"P.Row", "1"}, {"P.Row#2", "1"}}) == 2 && a && b, "profiles: an option that switches another off, both in the profile");
+
+    a = false, start(), g_disk.clear(), page("P"), row(0, &a, kOld), go();
+    check(remember::apply({{"P.Row", "1"}}) == 0 && !a, "profiles: a row that can't be used stays off");
+    a = false, start(), g_disk.clear(), page("P"), row(0, &a, ""), go(), remember::setEnabled(false), a = true;
+    check(remember::snapshot() == Map{{"P.Row", "1"}} && remember::apply({}) == 1 && !a, "profiles: with Remember Options off too");
+
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail != 0;
 }

@@ -439,7 +439,7 @@ void clearWantedTick(double now) {
 }
 
 void releaseWantedLock();  // below, with Lock Wanted Level
-void clearWanted() {
+void clearWantedNow() {
     sixCapOff();
     if (g_lockWanted) g_lockedWanted = 0;
     releaseWantedLock();  // 0.14.2 (#348): a held chase let go at once, so the police can drop the crime during the hold
@@ -1482,7 +1482,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .toggle("Police Ignore You", &S.policeIgnore, "Police won't react to you.", changed(&State::policeIgnore))
         .rememberUnder("player")  // on the Player page before 0.11.0: its remembered value comes back here
         .action("Clear Wanted Level", "Clears your wanted level and the heat after it, so the police don't come "
-                "back. Also puts the 5-star cap back after 6 stars.", clearWanted)
+                "back. Also puts the 5-star cap back after 6 stars.", clearWantedNow)
         .integer("Stars", &S.wanted, 0, 6, 1, "%d", "Pick a level, then Set Wanted Level. 6 is the sixth star, above "
                  "the game's usual cap.")
         .action("Set Wanted Level", "Clears, then raises your wanted level to the stars above.", [] {
@@ -1631,5 +1631,7 @@ void tick(double now) {
     if (S.neverWanted) PLAYER::SET_MAX_WANTED_LEVEL(0);
     if (S.stamina) PED::_RESTORE_PED_STAMINA(p, 100.f);
 }
+
+void clearWanted() { clearWantedNow(); }
 
 }  // namespace player

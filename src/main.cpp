@@ -6,6 +6,8 @@
 #include "aero_filter.h"
 #include "aero_filter_kits.h"
 #include "aero_law.h"
+#include "aero_profiles.h"
+#include "aero_saves.h"
 #include "aero_mycar.h"
 #include "aero_road.h"
 #include "aero_playtime.h"
@@ -312,6 +314,7 @@ void uiMain() {
             PERF("heat::tick", heat::tick(now));
             PERF("aerolaw::tick", aerolaw::tick(now));
             PERF("remember::tick", remember::tick(now));
+            PERF("aerosaves::tick", aerosaves::tick(now));
             PERF("updates::tick", updates::tick(now));
             PERF("workshop::tick", workshop::tick(now));  // the Workshop (0.13.5): its downloads' results, its start check
             PERF("weapons::tick", weapons::tick(now));

@@ -663,6 +663,8 @@ constexpr uint32_t kLeadJason = 0x072B3FF4u, kLeadLucia = 0xD058819Fu;  // joaat
 Ped leadPed(uint32_t pers) { return PERSCHAR::_GET_PERSCHAR_PED_INDEX(PERSCHAR::VI_GET_PERSISTENT_CHARACTER(pers)); }
 }  // namespace
 
+Ped leadPedNow(int lead) { return leadPed(lead == 1 ? kLeadJason : kLeadLucia); }
+
 int lead() {
     const Ped m = me();
     if (!exists(m)) return -1;

@@ -534,6 +534,16 @@ bool* faceIcon() { return &g_faceIcon; }
 bool* carIcon() { return &g_carIcon; }
 void iconsChanged() { icons(); }
 
+bool hideKnown(bool face, bool outfit, bool car) {
+    double tier = 0;
+    if (getGameVersion() != KEROSENE_GAME_BUILD || !fieldsWhy().empty() || !fieldGet(kTierField, &tier) || tier <= 0) return false;
+    if (face) g_faceIcon = false;
+    if (outfit) g_outfitIcon = false;
+    if (car) g_carIcon = false;
+    g_fieldHeat = true;  // tick gives the switches back when this heat ends
+    return applyLooks();
+}
+
 void tick(double now) {  // UI fiber: the search's answers every frame; once a second, drops the records the game has ended
     pump(now);
     if ((g_fieldHeat || g_heatUnseen) && now >= g_nextCheck && !busy()) {  // the fields' heat ended by itself: the icons are the game's again (forgetGone's job below)
