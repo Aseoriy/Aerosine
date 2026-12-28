@@ -8,9 +8,9 @@
 // the version info on Aerosine.asi and the installer's version marker use it. Bump it for every build you hand out.
 #define AEROSINE_VERSION_MAJOR  1
 #define AEROSINE_VERSION_MINOR  2
-#define AEROSINE_VERSION_PATCH  0
+#define AEROSINE_VERSION_PATCH  1
 #define AEROSINE_VERSION_TAG    "alpha"          // "alpha", "beta", "rc1", "" for a release
-#define AEROSINE_VERSION_STRING "1.2.0-alpha"
+#define AEROSINE_VERSION_STRING "1.2.1-alpha"
 
 // The Kerosene version Aerosine is based on. Addons and the Workshop check "kerosene >= x" against it, and the menu's
 // NEW tags follow its release series, so it moves only when Kerosene's code is merged in.

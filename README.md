@@ -1,4 +1,4 @@
-# Aerosine v1.2.0-alpha
+# Aerosine v1.2.1-alpha
 
 <p align="center">A free, open-source story-mode mod menu for <b>GTA VI</b>, built on <a href="https://github.com/ACDevkit/Kerosene">Kerosene</a> and the <b>ViceHook</b> SDK, with more on top.</p>
 
@@ -75,7 +75,7 @@ Installing by hand and troubleshooting: [release/INSTALL.txt](release/INSTALL.tx
 
 ## Everything from Kerosene
 
-Aerosine 1.2.0-alpha includes all of Kerosene 0.15.0-alpha, including:
+Aerosine 1.2.1-alpha includes all of Kerosene 0.15.0-alpha, including:
 
 - **New in Kerosene 0.15.0:** KERO Radio (your own songs in `mods\Aerosine\radio`), Handling Tuner, Surface Grip, My
   License Plate, Take Screenshot, Body Presets, Never Hungry, Skip Cutscenes, and a police heat that clears again.

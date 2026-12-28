@@ -7,6 +7,22 @@ Aerosine has its own versions from 1.0.0-alpha; the entries from 0.15.0-alpha do
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
 
+## 1.2.1-alpha (2026-12-28)
+
+**Hotfix: the Content Filter now works on cutscenes, and its outfit covers work next to ExtendedShops.**
+
+### Fixed
+
+- **Content Filter, cutscenes**: they weren't filtered in any version of Aerosine so far ("the game's anim scene setup
+  wasn't found"). The search for the game's scene code now finds it. World > Scenes (skip, speed) uses the same
+  search.
+- **Content Filter, outfit covers**: they were off when another mod had hooked the same game function first, as
+  ExtendedShops does. Both now work together.
+
+### Known limits
+
+- Checked against the game's files and with tests, not yet in a cutscene in game.
+
 ## 1.2.0-alpha (2026-12-28)
 
 **Get Away Clean, a live page of what the police know, Auto-Forget, Profiles, Save Backups and a second hunt you can miss.**

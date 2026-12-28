@@ -11,9 +11,11 @@
 //   [rip + handler]`. So:
 //   1. ViceHook's nativeWatch shows every CREATE_ANIM_SCENE a game script makes: each scene's object is copied then.
 //   2. CREATE_ANIM_SCENE's handler is found in the game's code by its id (every handler's cold block writes its own
-//      64-bit id with `mov r64, imm64`; the `cmp dword [rcx+10h], 0` / `js` in front of it is the handler), then the
-//      setup among the functions it calls first, then the method handlers in the setup. No address of a game build is
-//      written here; the search runs a slice per frame, once, a few frames after the start.
+//      64-bit id with `mov r64, imm64`), then the setup among the functions called around it, then the method handlers
+//      in the setup. On 1.0.2.1 the cold block is the handler's own end, so the calls just in front of the id are looked
+//      at first (1.2.1: before, only the handler's first bytes led there, and its compiler put an instruction between
+//      them; a hook may also have changed them). A block set apart is still followed back through its `js`. No address
+//      of a game build is written here; the search runs a slice per frame, once, a few frames after the start.
 //   3. The scenes are polled (IsRunning, GetRate): one that starts running is the scene playing; skip and the rate
 //      act on the newest of them. Saltline detours Start and SetRate instead; this port changes no game code.
 //   4. The content filter (aero_filter.cpp) tags the scenes it cares about as they're made (setClassifier): those are
@@ -283,8 +285,8 @@ bool isSetup(uintptr_t s) {
            bound(s, span, joaatExact("IsRunning"));
 }
 
-uintptr_t findSetup(uintptr_t handler) {
-    for (uintptr_t t : callTargets(handler, spanOf(handler, 0x300))) {
+uintptr_t findSetup(uintptr_t from, size_t len) {
+    for (uintptr_t t : callTargets(from, spanOf(from, len))) {
         const uintptr_t f = throughThunk(t);
         if (secOf(f) && isSetup(f)) return f;
         for (uintptr_t s : callTargets(f, spanOf(f, 0x200)))
@@ -296,9 +298,14 @@ uintptr_t findSetup(uintptr_t handler) {
 void resolve() {
     if (g_idHits.empty()) return fail("CREATE_ANIM_SCENE's code wasn't found in this game build");
     for (uintptr_t m : g_idHits) {
-        const uintptr_t h = handlerNear(m);
-        if (!h) continue;
-        const uintptr_t setup = findSetup(h);
+        const Sec* s = secOf(m);
+        if (!s) continue;
+        const uintptr_t from = m - s->a > 0x100 ? m - 0x100 : s->a;  // the handler is 0x79 bytes on 1.0.2.1
+        uintptr_t setup = findSetup(from, static_cast<size_t>(m - from));
+        if (!setup) {
+            const uintptr_t h = handlerNear(m);
+            if (h) setup = findSetup(h, 0x300);
+        }
         if (!setup) continue;
         const size_t span = spanOf(setup, 0x8000);
         std::string list;

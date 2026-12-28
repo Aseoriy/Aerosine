@@ -24,8 +24,13 @@
 //     instruction or the new jump, never half of either.
 //   - The hook works out what the lookup would (rcx = [base] + kind * 48) and calls its target with the hash, or with the
 //     replacement's hash (sorted table, binary search; a replacement this build lacks falls back to the kit asked for).
+// When another mod hooked the lookup first (1.2.1; ExtendedShops does, with MinHook)
+//   Its hook is a `jmp rel32` over the first 5 bytes, the rest of the lookup stays as it was. The covers go in front of it:
+//   the page's second part jumps to that mod's hook instead of doing the lookup's own work, the hook here passes every
+//   lookup on to it (with the replacement's hash), and the jump is turned to the page in one aligned 8-byte store.
 // Taking it out (reset(), and DllMain on unload / hot reload)
-//   The slot goes back to the rewritten code, the two bytes go back, then reset waits (up to 250 ms) until no thread is
+//   The slot goes back to the rewritten code, the bytes changed go back (only while they are still the ones written
+//   here: a mod that hooked the lookup later keeps its jump, and the page stays valid behind it), then reset waits (up to 250 ms) until no thread is
 //   inside the hook. The jump left in the padding is unreachable and leads into the page that stays.
 #include "kerosene.h"
 #include "aero_filter_kits.h"
@@ -95,14 +100,20 @@ void remember(uint32_t h) {
 }
 
 using Target = uintptr_t (*)(uintptr_t map, uint64_t hash);
+using Lookup = uintptr_t (*)(uint64_t kind, uint64_t hash);
+uintptr_t g_next = 0;  // the other mod's hook the lookups go on to (0: none, the lookup's own target)
+
+uintptr_t goOn(uint64_t kind, uint64_t hash) {
+    if (g_next) return reinterpret_cast<Lookup>(g_next)(kind, hash);
+    // What the lookup's own first instructions do: rcx = [base] + kind * 48, then on to its target.
+    const uintptr_t map = *reinterpret_cast<const volatile uintptr_t*>(g_basePtr) + uintptr_t(uint8_t(kind)) * 48u;
+    return reinterpret_cast<Target>(g_target)(map, hash);
+}
 
 // In place of the kit lookup: kind in cl (only its low byte is read), the kit's hash in edx; the kit's data or null.
 uintptr_t kitHook(uint64_t kind, uint64_t hash) {
     g_inside.fetch_add(1);
     const uint8_t k = uint8_t(kind);
-    // What the lookup's own first instructions do: rcx = [base] + kind * 48, then on to its target.
-    const uintptr_t map = *reinterpret_cast<const volatile uintptr_t*>(g_basePtr) + uintptr_t(k) * 48u;
-    const Target f = reinterpret_cast<Target>(g_target);
     uintptr_t r = 0;
     bool done = false;
     if (k == 0) {
@@ -118,7 +129,7 @@ uintptr_t kitHook(uint64_t kind, uint64_t hash) {
                 else hi = mid;
             }
             if (lo < g_count && t[lo].src == h && (t[lo].set & mask)) {
-                r = f(map, (hash & 0xFFFFFFFF00000000ull) | t[lo].dst);
+                r = goOn(kind, (hash & 0xFFFFFFFF00000000ull) | t[lo].dst);
                 if (r) {
                     done = true;
                     g_swaps.fetch_add(1, std::memory_order_relaxed);
@@ -127,7 +138,7 @@ uintptr_t kitHook(uint64_t kind, uint64_t hash) {
             }
         }
     }
-    if (!done) r = f(map, hash);
+    if (!done) r = goOn(kind, hash);
     g_inside.fetch_sub(1);
     return r;
 }
@@ -135,6 +146,7 @@ uintptr_t kitHook(uint64_t kind, uint64_t hash) {
 // ==== the game's code (build 1.0.2.1) =================================================================================
 constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint32_t kHandlerRva = 0x03E862D0u;            // _GET_KIT_CATEGORY's handler (research/native_impls.tsv)
+constexpr uint32_t kLookupRva = 0x00065FB0u;             // the kit lookup, when a hook hides the way to it
 constexpr uint64_t kGetKitCategory = 0xDD880D8F2B9452E2ull;
 constexpr size_t kLen = 22;                              // the lookup's bytes, its jmp included
 const uint8_t kHead[13] = {0x0F, 0xB6, 0xC1, 0x48, 0x8D, 0x0C, 0x40, 0xC1, 0xE1, 0x04, 0x48, 0x03, 0x0D};
@@ -185,10 +197,19 @@ bool copyTo(uintptr_t p, const void* in, size_t n) {
         return false;
     }
 }
-bool store16(uintptr_t p, uint16_t v) {  // p is 2-byte aligned: one store
+// `now` in place of `was`, in one store; false when something else is there. p is aligned to the value's size.
+bool swap16(uintptr_t p, uint16_t was, uint16_t now) {
     __try {
-        InterlockedExchange16(reinterpret_cast<volatile SHORT*>(p), static_cast<SHORT>(v));
-        return true;
+        return InterlockedCompareExchange16(reinterpret_cast<volatile SHORT*>(p), static_cast<SHORT>(now),
+                                            static_cast<SHORT>(was)) == static_cast<SHORT>(was);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool swap64(uintptr_t p, uint64_t was, uint64_t now) {
+    __try {
+        return InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(p), static_cast<LONG64>(now),
+                                            static_cast<LONG64>(was)) == static_cast<LONG64>(was);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -217,10 +238,14 @@ bool checkBuild() {
     return g_state > 0;
 }
 
-// The kit lookup at c: its 22 bytes as outfits.rs checks them; *base / *target: where it reads and jumps.
-bool isLookup(uintptr_t c, uintptr_t* base, uintptr_t* target) {
+// The kit lookup at c: its 22 bytes as outfits.rs checks them; *base / *target: where it reads and jumps. *next: 0, or
+// where another mod's `jmp rel32` over its first 5 bytes leads (the 17 after them are the lookup's own then).
+bool isLookup(uintptr_t c, uintptr_t* base, uintptr_t* target, uintptr_t* next) {
     uint8_t b[kLen];
-    if (!inImage(c) || !peek(c, b, kLen) || memcmp(b, kHead, sizeof kHead) != 0 || b[17] != 0xE9) return false;
+    *next = 0;
+    if (!inImage(c) || !peek(c, b, kLen) || memcmp(b + 5, kHead + 5, sizeof kHead - 5) != 0 || b[17] != 0xE9) return false;
+    if (b[0] == 0xE9) *next = static_cast<uintptr_t>(static_cast<intptr_t>(c + 5) + rel32(b + 1));
+    else if (memcmp(b, kHead, 5) != 0) return false;
     *base = static_cast<uintptr_t>(static_cast<intptr_t>(c + 17) + rel32(b + 13));
     *target = static_cast<uintptr_t>(static_cast<intptr_t>(c + kLen) + rel32(b + 18));
     return inImage(*base) && inImage(*target);
@@ -241,6 +266,18 @@ std::vector<uintptr_t> callTargets(uintptr_t at, size_t n) {
 }
 
 // _GET_KIT_CATEGORY's handler -> its function -> that function's first call: the kit lookup.
+bool useLookup(uintptr_t c) {
+    uintptr_t base = 0, target = 0, next = 0;
+    if (!isLookup(c, &base, &target, &next)) return false;
+    g_at = c;
+    g_basePtr = base;
+    g_target = target;
+    g_next = next;
+    util::log("filter: kit lookup at +%llX (reads +%llX, goes on to +%llX)%s", (unsigned long long)(c - g_base),
+              (unsigned long long)(base - g_base), (unsigned long long)(target - g_base),
+              next ? ", hooked by another mod: the covers go in front of it" : "");
+    return true;
+}
 bool findLookup() {
     const uintptr_t handler = g_base + kHandlerRva;
     uint8_t h[0x80];
@@ -254,17 +291,10 @@ bool findLookup() {
     for (uintptr_t fn : callTargets(handler, idAt)) {
         uint8_t j[5];
         if (peek(fn, j, 5) && j[0] == 0xE9) fn = static_cast<uintptr_t>(static_cast<intptr_t>(fn + 5) + rel32(j + 1));  // a thunk
-        for (uintptr_t c : callTargets(fn, 0x40)) {
-            uintptr_t base = 0, target = 0;
-            if (!isLookup(c, &base, &target)) continue;
-            g_at = c;
-            g_basePtr = base;
-            g_target = target;
-            util::log("filter: kit lookup at +%llX (reads +%llX, goes on to +%llX)", (unsigned long long)(c - g_base),
-                      (unsigned long long)(base - g_base), (unsigned long long)(target - g_base));
-            return true;
-        }
+        for (uintptr_t c : callTargets(fn, 0x40))
+            if (useLookup(c)) return true;
     }
+    if (useLookup(g_base + kLookupRva)) return true;  // the function in between may be hooked too
     unavailable("the kit lookup wasn't found (its first bytes differ: another mod may have changed it)");
     return false;
 }
@@ -290,7 +320,15 @@ uint8_t* allocNear(uint64_t at) {
 
 // The lookup's own code with absolute addresses (rax = kind on the way out, as the game's leaves it):
 //   movzx eax, cl / lea rcx, [rax+rax*2] / shl ecx, 4 / mov r10, base / add rcx, [r10] / mov r11, target / jmp r11
+// With another mod's hook there: mov r11, its hook / jmp r11.
 void origCode(uint8_t out[kOrigLen]) {
+    if (g_next) {
+        memset(out, 0xCC, kOrigLen);
+        out[0] = 0x49, out[1] = 0xBB;
+        memcpy(out + 2, &g_next, 8);
+        out[10] = 0x41, out[11] = 0xFF, out[12] = 0xE3;
+        return;
+    }
     static const uint8_t a[] = {0x0F, 0xB6, 0xC1, 0x48, 0x8D, 0x0C, 0x40, 0xC1, 0xE1, 0x04, 0x49, 0xBA};
     size_t n = 0;
     memcpy(out + n, a, sizeof a), n += sizeof a;
@@ -337,38 +375,64 @@ bool buildStub(const uint8_t pad[5]) {
     return true;
 }
 
-// Writes the padding (when given) and then the entry's first two bytes.
-bool writeCode(const uint8_t* pad, uint16_t entry) {
-    DWORD old = 0, tmp = 0;
-    if (!VirtualProtect(reinterpret_cast<void*>(g_at), kLen + 5, PAGE_EXECUTE_READWRITE, &old)) return false;
-    bool ok = !pad || copyTo(g_at + kLen, pad, 5);
-    if (ok) ok = store16(g_at, entry);
-    VirtualProtect(reinterpret_cast<void*>(g_at), kLen + 5, old, &tmp);
-    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(g_at), kLen + 5);
-    return ok;
+// The lookup's bytes writable for as long as this lives (its first 8 and the padding after it are in the same range).
+struct Writable {
+    DWORD old = 0;
+    bool ok;
+    Writable() : ok(VirtualProtect(reinterpret_cast<void*>(g_at), kLen + 5, PAGE_EXECUTE_READWRITE, &old) != FALSE) {}
+    ~Writable() {
+        DWORD tmp = 0;
+        if (ok) VirtualProtect(reinterpret_cast<void*>(g_at), kLen + 5, old, &tmp);
+        FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(g_at), kLen + 5);
+    }
+};
+
+uint64_t g_wasEntry = 0, g_ourEntry = 0;  // the lookup's first 8 bytes before and after, when another mod's hook was there
+
+// `jmp page` as written at `from`.
+bool jumpToPage(uintptr_t from, uint8_t out[5]) {
+    const int64_t rel = int64_t(reinterpret_cast<uintptr_t>(g_stub)) - int64_t(from + 5);
+    if (rel < INT32_MIN || rel > INT32_MAX) { unavailable("the jump page is out of reach"); return false; }
+    const int32_t r32 = int32_t(rel);
+    out[0] = 0xE9;
+    memcpy(out + 1, &r32, 4);
+    return true;
 }
 
 // Hooks the lookup (its bytes checked again: another mod may have changed them since).
 bool install() {
     if (g_patched) return true;
-    uintptr_t base = 0, target = 0;
+    uintptr_t base = 0, target = 0, next = 0;
     uint8_t pad[5];
-    if ((g_at & 1) || !isLookup(g_at, &base, &target) || base != g_basePtr || target != g_target ||
-        !peek(g_at + kLen, pad, 5)) {
+    if ((g_at & 7) || !isLookup(g_at, &base, &target, &next) || base != g_basePtr || target != g_target ||
+        (g_stub && next != g_next) || !peek(g_at + kLen, pad, 5)) {
         unavailable("the kit lookup's code changed (another mod may have hooked it)");
         return false;
     }
-    const bool padFree = pad[0] == 0xE9 || (pad[0] == 0xCC && pad[1] == 0xCC && pad[2] == 0xCC && pad[3] == 0xCC && pad[4] == 0xCC);
-    if (!padFree) { unavailable("there's no room after the kit lookup for the jump"); return false; }
-    if (!buildStub(pad)) { unavailable("no memory near the game for the jump page"); return false; }
-    uint8_t jmp[5] = {0xE9};
-    const int64_t rel = int64_t(reinterpret_cast<uintptr_t>(g_stub)) - int64_t(g_at + kLen + 5);
-    if (rel < INT32_MIN || rel > INT32_MAX) { unavailable("the jump page is out of reach"); return false; }
-    const int32_t r32 = int32_t(rel);
-    memcpy(jmp + 1, &r32, 4);
-    if (!writeCode(jmp, kEntryJump)) { unavailable("the game's code can't be changed"); return false; }
+    g_next = next;  // a mod may have hooked it since it was found
+    uint8_t jmp[5];
+    if (next) {
+        const uint8_t none[5] = {0xCC, 0xCC, 0xCC, 0xCC, 0xCC};
+        if (!buildStub(none)) { unavailable("no memory near the game for the jump page"); return false; }
+        if (!jumpToPage(g_at, jmp)) return false;
+        if (!peek(g_at, &g_wasEntry, 8)) { unavailable("the kit lookup's code can't be read"); return false; }
+        g_ourEntry = g_wasEntry;
+        memcpy(&g_ourEntry, jmp, 5);
+        Writable w;
+        if (!w.ok || !swap64(g_at, g_wasEntry, g_ourEntry)) { unavailable("the game's code can't be changed"); return false; }
+    } else {
+        const bool padFree = pad[0] == 0xE9 || (pad[0] == 0xCC && pad[1] == 0xCC && pad[2] == 0xCC && pad[3] == 0xCC && pad[4] == 0xCC);
+        if (!padFree) { unavailable("there's no room after the kit lookup for the jump"); return false; }
+        if (!buildStub(pad)) { unavailable("no memory near the game for the jump page"); return false; }
+        if (!jumpToPage(g_at + kLen, jmp)) return false;
+        Writable w;
+        if (!w.ok || !copyTo(g_at + kLen, jmp, 5) || !swap16(g_at, kEntryOriginal, kEntryJump)) {
+            unavailable("the game's code can't be changed");
+            return false;
+        }
+    }
     g_patched = true;
-    util::log("filter: outfit covers hooked (%d swaps, page %p)", g_loaded, g_stub);
+    util::log("filter: outfit covers hooked (%d swaps, page %p%s)", g_loaded, g_stub, next ? ", in front of another mod's hook" : "");
     return true;
 }
 
@@ -376,8 +440,9 @@ void uninstall() {
     if (!g_stub) return;
     setSlot(false);  // from here no thread enters this DLL from the game's lookup
     if (g_patched) {
-        if (writeCode(nullptr, kEntryOriginal)) g_patched = false;
-        else util::log("filter: outfit covers: the kit lookup's bytes couldn't be put back (the jump page stays in use)");
+        Writable w;
+        if (w.ok && (g_next ? swap64(g_at, g_ourEntry, g_wasEntry) : swap16(g_at, kEntryJump, kEntryOriginal))) g_patched = false;
+        else util::log("filter: outfit covers: the kit lookup's bytes aren't the ones put there (the jump page stays in use)");
     }
     // A thread that read the slot just before it changed may not have counted itself yet: give it a moment.
     Sleep(2);
