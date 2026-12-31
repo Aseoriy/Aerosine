@@ -209,11 +209,11 @@ authors, or the authors of Script Hook V.
 
 ## vicerpf (MIT)
 
-The release zip's `vicerpf\` folder holds vicerpf.exe from the [vicerpf 0.17.1
-release](https://github.com/0x000NULL/vicerpf/releases/tag/v0.17.1) and vicerpf_mods.dll from the [vicerpf-modloader
+The release zip's `vicerpf\` folder holds vicerpf.exe from the [vicerpf 0.18.0
+release](https://github.com/0x000NULL/vicerpf/releases/tag/v0.18.0) and vicerpf_mods.dll from the [vicerpf-modloader
 0.2.10 release](https://github.com/0x000NULL/vicerpf-modloader/releases/tag/v0.2.10), both by Ethan Aldrich under the
-MIT licence, unchanged and checked against their SHA-256 when the release is built. vicerpf's own `LICENSE` and
-`THIRD_PARTY_NOTICES.md` are beside it in that folder.
+MIT licence, unchanged and checked against their SHA-256 when the release is built. vicerpf's own `LICENSE`,
+`THIRD_PARTY_NOTICES.md` and `LICENSES.md` (the libraries in vicerpf.exe) are beside it in that folder.
 
 ## Kerosene
 

@@ -293,13 +293,18 @@ void ifSlow(double since, const char* did, Kind kind);
 
 // The game can drop a marker by itself (a load may do that).
 constexpr uint64_t kBlipExists = 0xBF7F4C4E327D05E8ull;  // DOES_BLIP_EXIST
-bool blipThere(int id) { return !game::nativeOk(kBlipExists) || HUD::DOES_BLIP_EXIST(id); }
+// Markers moved off their car or ped. ViceHook 0.39.0 gives one a new number in the game then: its own calls still take the
+// old one, but the game can't be asked about it, so it counts as there until ViceHook has removed it.
+std::vector<int> g_renumbered;
+bool renumbered(int id) { return std::find(g_renumbered.begin(), g_renumbered.end(), id) != g_renumbered.end(); }
+void forgetNumber(int id) { g_renumbered.erase(std::remove(g_renumbered.begin(), g_renumbered.end(), id), g_renumbered.end()); }
+bool blipThere(int id) { return renumbered(id) || !game::nativeOk(kBlipExists) || HUD::DOES_BLIP_EXIST(id); }
 void markerOff(const Key&, int id) {
-    if (vhx::calls().mapMarkerRemove(id) || !blipThere(id)) return;
+    if (vhx::calls().mapMarkerRemove(id) || !blipThere(id)) return forgetNumber(id);
     room(g_kept);
     g_kept.push_back({id, 0});  // the game kept it
 }
-// ViceHook leaves a marker where its car or ped was last.
+// ViceHook leaves a marker where its car or ped was last (since 0.39.0 it goes with it).
 bool markerThere(Entry& e) {
     if ((e.key.a || e.key.b) && !game::exists(entityOf(e.key))) return false;
     return util::now() - e.since < kNew || blipThere(e.id);
@@ -1145,6 +1150,7 @@ Limit noPlace(Owner o, const Key& k) {
 int made(Owner o, const Key& key, int id, Value value = {}) {  // the room is there already
     if (!id) return 0;
     // An id the game has given again isn't the one it kept, nor one that it dropped since. Each kind, and look, has its own.
+    if (key.kind == Kind::Marker) forgetNumber(id);
     if (key.kind == Kind::Marker) g_kept.erase(std::remove_if(g_kept.begin(), g_kept.end(), [id](const Kept& k) { return k.id == id; }), g_kept.end());
     g_list.erase(std::remove_if(g_list.begin(), g_list.end(), [&](const Entry& e) { return e.id == id && e.key.kind == key.kind && e.key.sub == key.sub; }), g_list.end());
     g_list.emplace_back();
@@ -1383,6 +1389,7 @@ bool moveMarker(Owner o, int id, Vector3 at) {
     const int i = thingOf(o, Kind::Marker, id);
     if (i < 0 || closed(o) || !finite({at.x, at.y, at.z}) || !vhx::ready(vhx::Feature::MapMarkers)) return false;
     // ViceHook lets go of the car or ped even when the game refuses the move: then the entry still goes with that one.
+    if ((g_list[i].key.a || g_list[i].key.b) && getHookVersion() >= 0x002700 && !renumbered(id)) g_renumbered.push_back(id);
     if (!vhx::calls().mapMarkerMove(id, at)) return false;
     g_list[i].key.a = g_list[i].key.b = 0;
     return true;
@@ -1875,7 +1882,7 @@ void tick(double now) {
         bool gone = false;
         look("map marker", [&] { gone = vhx::calls().mapMarkerRemove(id) || !blipThere(id); });
         if (!gone && last) util::log("undo: the game kept map marker %d", id);
-        if (gone || last) g_kept.erase(g_kept.begin() + i);
+        if (gone || last) forgetNumber(id), g_kept.erase(g_kept.begin() + i);
     }
     for (size_t i = !g_grips.empty() && playerThere() ? g_grips.size() : 0; i-- > 0;) {
         Grip& g = g_grips[i];

@@ -251,7 +251,7 @@ marked **N/A**, and say what to use instead.
   the landing's protected second can still hurt you).
 - Heat (0.11.0, build 1.0.2.1 only; Player > Wanted Level > Heat): since 0.15.0 (#394, for #225 and #368) Clear Heat, Clear
   Wanted Level and the clothing, appearance and vehicle icons go through ViceHook's own police fields (ViceHook 0.29 or
-  newer; the zips have 0.38.1), with no memory search. With an older ViceHook, or when a field call fails, Kerosene looks
+  newer; the zips have 0.39.0), with no memory search. With an older ViceHook, or when a field call fails, Kerosene looks
   for the police records in the game's memory, as before: writable memory below 8 GB that the game is using, on a thread of
   its own, so the menu never waits for it (0.14.2, #368). That search can find nothing (seen on Vodka). ViceHook.log's
   `heat: path = ...` line says which way ran and why. After Clear Identification the clothing icon can stay while your
@@ -378,7 +378,7 @@ marked **N/A**, and say what to use instead.
   traffic ignore that siren, so Kerosene waits until the car's own siren is off. That wait isn't checked in game yet.
 - A car's handling from addons (0.15.0, addon API 1.4): at most 32 cars at once for all addons together (16 for one), siren traffic included, as ViceHook can hold
   the weight of no more. Kerosene's own Engine Power, Top Speed Boost, Grip above 100% and Surface Grip come on top. When the Handling Tuner and an addon change the same thing on a car, the last one wins. Changed gears together with
-  Drivetrain & Sound haven't been tried. How the brakes are split front to back needs ViceHook 0.30.0 or later (the zips have 0.38.1).
+  Drivetrain & Sound haven't been tried. How the brakes are split front to back needs ViceHook 0.30.0 or later (the zips have 0.39.0).
 - Map markers from addons (0.15.0, addon API 1.4): the game's own icons only, and it doesn't say when it has none of a name. Once a marker's icon
   is changed, its first one can't come back: the addon has to make a new marker. A size can be set, but it isn't known to change what you see.
   How many markers the game itself has room for isn't known; all addons together stop at 128.
@@ -457,7 +457,7 @@ marked **N/A**, and say what to use instead.
   game may shut the door again.
 - Weight Tier and Update Body Now (0.15.0, #311): game build 1.0.2.1 only. Update Body Now only works for the character you're playing, on foot and outside missions.
 - Handling Tuner (0.15.0): road vehicles only, in the driver's seat. It's in percent of what the car had when you got in: parts you fit afterwards count
-  from the next time it's switched off and on. Gears together with Drivetrain & Sound haven't been tried. Handling needs ViceHook 0.29.2 or later (the zips have 0.38.1).
+  from the next time it's switched off and on. Gears together with Drivetrain & Sound haven't been tried. Handling needs ViceHook 0.29.2 or later (the zips have 0.39.0).
 - My License Plate (0.15.0): only on a vehicle that Kerosene spawns, as the game draws a plate within a second of making the vehicle and never again. Some have no plate, and a saved
   police car gets a police number, the one painted on it (seen on a Buffalo).
   The plate's logo covers characters 4 and 5.
@@ -803,7 +803,7 @@ marked **N/A**, and say what to use instead.
   car's own grip back on all wheels when the addon stops; still to check in game. Removing an addon's radio station while you listen to it can leave the radio silent: pick another one.
   Adding a radio station, or tuning the radio to one, stops the game for 1 to 1.5 seconds each time (measured with ViceHook
   0.29.2). The time goes in ViceHook's search of the game's stations, which asks Windows about the memory before each read.
-  ViceHook 0.31.0 made those reads fast (the zips have 0.38.1): the freeze is gone there (timed in game, Vodka).
+  ViceHook 0.31.0 made those reads fast (the zips have 0.39.0): the freeze is gone there (timed in game, Vodka).
   Removing a station isn't slow. ViceHook.log names any change that takes over 50 ms: "undo: setting a radio station held the
   game up for 1466 ms".
 - World: Clear Area clears with Kerosene's own deletion and works; its **Spare Story Missions** check (by the game's

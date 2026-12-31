@@ -136,6 +136,8 @@ struct Game {
     bool noIcons = false;    // ViceHook refuses them
     std::vector<uint32_t> tunes;  // what ViceHook was asked for
     std::map<int, int> markers;  // id -> how many times the game keeps it
+    bool renumbers = false;      // ViceHook 0.39.0: a marker moved off its car or ped has another number in the game
+    std::set<int> renumbered;
     std::map<int, Follow> follow;  // of each marker ever made
     std::map<int, bool> sounds;  // id -> still playing
     int nextId = 1, keepNext = 0;
@@ -323,6 +325,7 @@ static BOOL fMarkerMove(int id, Vector3 at) {
     Faults f;
     if (!std::isfinite(at.x) || !std::isfinite(at.y) || !std::isfinite(at.z)) ++g.bad;
     if (!g.markers.count(id)) return f(FALSE);
+    if (g.renumbers && g.follow[id].on.valid()) g.renumbered.insert(id);  // ViceHook 0.39.0
     g.follow[id].on = Entity{};  // before it can refuse
     if (at.x == 666) return f(FALSE);
     g.follow[id].at = at;
@@ -577,11 +580,12 @@ static void soon(uint32_t mod, int lag) {
     if (lag <= 0) { g.mod = mod, g.soon.clear(); return; }
     g.soon.push_back({g.soon.empty() ? lag : std::max(lag, g.soon.back().frames), mod});
 }
+uint32_t getHookVersion() { return g.renumbers ? 0x002700 : 0x002601; }
 uint64_t* nativeCall() {
     if (g_native == 0xBF7F4C4E327D05E8ull) {  // DOES_BLIP_EXIST: like game::exists it isn't counted
         Faults::always('b');
         if (!g.blipNative) ++g.bad;
-        g_ret[0] = g.markers.count(int(g_args[0])) != 0;
+        g_ret[0] = g.markers.count(int(g_args[0])) != 0 && !g.renumbered.count(int(g_args[0]));
         return g_ret;
     }
     if (g_native == 0x333B03B7D4BE2E66ull) {  // _GET_MESSAGE_REQUEST_STATUS
@@ -1346,6 +1350,25 @@ static void testMarkers() {
     check(!g.markers.count(m), "and still asked for until it goes");
     undo::stop(A, "a");
     check(!undo::moveMarker(A, late, place(1)) && g.markers.size() == 1, "stopped: nothing more is moved");
+
+    // ViceHook 0.39.0: a marker moved off its car has another number in the game, which says no when asked about the old one
+    fresh();
+    g.renumbers = true;
+    const int off = undo::markerOn(A, car(0), 0), hard = undo::markerOn(A, car(0), 0), plain = undo::marker(A, Vector3{}, 0);
+    check(undo::moveMarker(A, off, place(1)) && undo::moveMarker(A, hard, place(2)) && undo::moveMarker(A, plain, place(3)), "0.39.0: moved");
+    check(g.renumbered.size() == 2, "the two that were on a car have another number");
+    frames(3, 1.1);
+    check(g.markers.size() == 3 && undo::owns(A, Kind::Marker, off) && undo::owns(A, Kind::Marker, hard), "they stay their addon's");
+    check(undo::moveMarker(A, off, place(4)) && g.follow[off].at.x == 4, "and can be moved again");
+    g.markers.erase(plain), frame(1.1);
+    check(!undo::owns(A, Kind::Marker, plain), "one the game dropped is still noticed");
+    g.markers[hard] = 2;
+    undo::remove(A, Kind::Marker, hard);
+    check(g.markers.count(hard), "one the game keeps");
+    frames(3, 1.1);
+    check(!g.markers.count(hard), "is asked for until it goes");
+    undo::stop(A, "a");
+    check(g.markers.empty(), "stopped: none left on the map");
 
     // The share
     fresh();

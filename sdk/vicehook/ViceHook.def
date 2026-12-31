@@ -1,4 +1,4 @@
-; ViceHook exports, from sdk/inc/main.h of ViceHook 0.38.1 (the official release, https://github.com/0x000NULL/vicehook),
+; ViceHook exports, from sdk/inc/main.h of ViceHook 0.39.0 (the official release, https://github.com/0x000NULL/vicehook),
 ; for building Kerosene without a ViceHook build of your own. build.bat (lib.exe) and the Makefile (llvm-lib) turn
 ; this into ViceHook.lib. Written by update_vicehook.cmd.
 LIBRARY ViceHook.dll
@@ -92,6 +92,7 @@ EXPORTS
     weaponStatClear
     pedAmmo
     pedAmmoSet
+    pedSpeech
     vehiclePedal
     gravitySet
     gravityReset
@@ -118,6 +119,11 @@ EXPORTS
     mapMarkerColour
     mapMarkerScale
     mapMarkerInfo
+    mapRouteAdd
+    mapRouteAddForEntity
+    mapRouteAddForMarker
+    mapRouteInfo
+    mapRouteRemove
     pictureDictionaryLoad
     mapSpriteAdd
     mapSpriteSwap
@@ -245,6 +251,8 @@ EXPORTS
     menuItemInfo
     menuItemUse
     menuTakeOpen
+    menuPageClear
+    menuPageRemove
     holdGameSaves
     dropHeldSaves
     autosaveRunning

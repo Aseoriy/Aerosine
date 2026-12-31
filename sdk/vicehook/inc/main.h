@@ -584,6 +584,21 @@ typedef struct VhAmmo {
 } VhAmmo;
 VH_API int pedAmmo(Ped ped, VhAmmo* out, int cap);
 VH_API BOOL pedAmmoSet(Ped ped, uint32_t weapon, int rounds, int total);
+// The line a ped is saying now (since 0.39.0). Script thread, read only. 1 with OUT filled while it talks, 0 when it is silent, -1 when it can't tell (no such ped, a build ViceHook
+// can't find the game's code in, or a call into the game that faulted, which turns this off until the next start: getHookFeature "pedSpeech"). OUT is all 0 unless it says 1. The game keeps hashes of a line, not its text. LINE is the joaat of the line's context, what
+// PLAY_PED_AMBIENT_SPEECH_NATIVE takes ("GENERIC_HI"). RECORDING is the hash of the one recording of it: the same recording
+// has the same number each time. The same RECORDING can be in many voices, so VOICE belongs to it. PLAY is a number of this one play: another PLAY means a new line has started, also when it
+// is the same recording again. POSITION is how much of it was heard and LENGTH how long it is, both in ms; POSITION is 0 for a moment before the voice starts, and the ped goes silent about 0.2 s before LENGTH, so wait for 0 and not for LENGTH.
+typedef struct VhPedSpeech {
+    uint32_t line;
+    uint32_t recording;
+    uint32_t voice;
+    uint32_t play;
+    int32_t position;
+    int32_t length;
+} VhPedSpeech;
+VH_STATIC_ASSERT(sizeof(VhPedSpeech) == 24, "VhPedSpeech keeps its size for good");
+VH_API int pedSpeech(Ped ped, VhPedSpeech* out);
 // A short gas or brake input for a car (since 0.29.2), through the game's own driver input path. Script thread. PEDAL is VH_PEDAL_GAS or VH_PEDAL_BRAKE, VALUE 0 to 1 and MS how long
 // it lasts, 1 to 200 ms: it replaces what the driver is doing with that pedal for that long, so to hold a pedal send it again each frame. TRUE when the game took it, FALSE for a bad argument, a
 // vehicle with no control component, or a build ViceHook can't find the game's code in (getHookFeature "vehiclePedal"). It works on the car's driver input, whoever is driving it.
@@ -660,11 +675,13 @@ VH_API int vehicleWheels(Ped vehicle, VhWheel* out, int cap);
 VH_API BOOL spawnObject(uint64_t modelKey, Vector3 pos, Object* out);
 VH_API BOOL spawnVehicle(uint64_t modelKey, Vector3 pos, float heading, Vehicle* out);
 VH_API BOOL spawnPed(uint64_t modelKey, Vector3 pos, float heading, Ped* out);
-// Map markers (blips), from a script fiber only (a keyboard handler gets 0/FALSE). mapMarkerAdd puts one at a position, mapMarkerAddForEntity one that
-// ViceHook moves to the entity every frame (when the entity is gone it stays at its last place: remove it); both
-// return the game's marker id, 0 when the game made none. style is the joaat of a blip style name in lowercase, 0 for
+// Map markers (blips), from a script fiber only (a keyboard handler gets 0/FALSE). mapMarkerAdd puts one at a position,
+// mapMarkerAddForEntity one that belongs to a ped, a vehicle or an object: it goes where the entity goes, and it's gone
+// when the entity is (before ViceHook 0.39.0 it stayed at the last place). Both return the game's marker id, 0 when the
+// game made none. style is the joaat of a blip style name in lowercase, 0 for
 // the pin; the four below were seen drawn on the map and the minimap (2026-12-15), and a style can make a marker
-// that is not drawn (BLIP_STYLE_ENEMY, BLIP_STYLE_PLAYER_VISIBLE did). mapMarkerMove (which ends following) and
+// that is not drawn (BLIP_STYLE_ENEMY, BLIP_STYLE_PLAYER_VISIBLE did). mapMarkerMove (which ends following; an entity's marker gets
+// a new number in the game then, so its id is only good for ViceHook's own calls after that) and
 // mapMarkerRemove take only ids these two returned and say FALSE otherwise. A plugin reload removes every marker.
 // Called anywhere else, all five do nothing and return 0/FALSE. So do mapMarkerAdd and mapMarkerMove for a position that
 // is NaN or infinite.
@@ -709,6 +726,34 @@ VH_API BOOL mapMarkerSprite(int id, uint32_t sprite);
 VH_API BOOL mapMarkerColour(int id, uint32_t colour);
 VH_API BOOL mapMarkerScale(int id, float scale);
 VH_API BOOL mapMarkerInfo(int id, VhMarkerInfo* out);
+// A route like a mission's: the line on the map and the minimap, to a place, an entity or a map marker. From a script
+// only, since 0.39.0 (GetProcAddress for older ones). The player's waypoint and its own route are never touched.
+// The game has room for one route of a mod, so there is one at a time over all plugins and Lua mods. Each mapRouteAdd*
+// returns the route's id, or 0: one is on already, the game uses that room itself, the place is 0, 0, 0, NaN or infinite, or the
+// target isn't there. ViceHook.log says so when the room is taken. To send it somewhere else, remove it and add a new one.
+// A route to an entity or a marker is made again when that has moved 10 m, every 2 seconds at most, and ends when that is
+// gone. For a moment after that it is VH_ROUTE_WORKING again, with 0 metres.
+// mapRouteAddForMarker takes an id of mapMarkerAdd, or any blip id of the game's natives.
+// The HUD shows your distance only while the player has no waypoint and no mission has a route. metres is always yours.
+// A mission can take the route's place at any time: then yours is gone, and mapRouteInfo and mapRouteRemove say FALSE.
+// A plugin reload takes the route off, and so does a fault that stops your script. It stays when the player arrives: remove it then.
+// COLOUR is the joaat of one of the game's UI colours, 0 for the missions' own. The game's scripts use these three:
+#define VH_ROUTE_OBJECTIVE 0x0490DEB3u  // COLOR_OBJECTIVE
+#define VH_ROUTE_RED 0x333FC632u        // COLOR_RED
+#define VH_ROUTE_WAYPOINT 0x2799C363u   // COLOR_WAYPOINT, as the player's own
+#define VH_ROUTE_WORKING 0  // the game is still looking for the way
+#define VH_ROUTE_READY 1
+#define VH_ROUTE_NO_PATH 2  // it found none
+typedef struct VhRouteInfo {
+    int state;     // VH_ROUTE_*
+    float metres;  // along the way, not straight. 0 until it is ready
+    int shown;     // 1 when the game shows the route now. It hides one shorter than 4 m, and all of them at times
+} VhRouteInfo;
+VH_API int mapRouteAdd(Vector3 pos, uint32_t colour);
+VH_API int mapRouteAddForEntity(Entity entity, uint32_t colour);
+VH_API int mapRouteAddForMarker(int marker, uint32_t colour);
+VH_API BOOL mapRouteInfo(int id, VhRouteInfo* out);  // FALSE for a route that is gone
+VH_API BOOL mapRouteRemove(int id);                  // FALSE for one that is gone already, and nothing happens
 // Pictures of a mod's own where the game shows its own. Newer than ViceHook 0.19.0 (GetProcAddress for older ones).
 // Script thread (0/FALSE/-1 off it). The pictures are textures of a texture dictionary the mod streams as a loose file
 // through vicerpf's mod loader (loose\<mod>\stream\<dictionary>.ztd in the mods folder, docs/PACKAGE.md; vicerpf mod pack --loose makes one).
@@ -1291,6 +1336,12 @@ VH_API int menuPageInfo(int page, char* title, int cap);
 VH_API int menuItemInfo(int page, int item, VhMenuItem* out, char* label, int labelCap, char* options, int optionsCap);
 VH_API BOOL menuItemUse(int page, int item, int value);
 VH_API int menuTakeOpen();
+// For a page whose items change while the game runs. menuPageClear takes every item out and keeps the page, with its place in
+// the menu: add its items again right after, from index 0. menuPageRemove takes the page out for good. FALSE: no such page.
+// Any thread, but change a page that is on screen from your script: a press goes by the item's index, so a page filled again from
+// another thread can give it to the item that has that index now. Since 0.39.0 (GetProcAddress for older ones).
+VH_API BOOL menuPageClear(int page);
+VH_API BOOL menuPageRemove(int page);
 
 // ---- Saves ----------------------------------------------------------------
 // Holds the game's own saves for MS more milliseconds; 0 lets them go. Held: its scripts' _QUEUE_SAVEGAME_OPERATION
@@ -1787,7 +1838,7 @@ VH_API int getHookBuild(char* out, int cap);
 VH_API BOOL supportBundle(char* outPath, int cap);
 
 // ViceHook's own keys: VH_KEY_CONSOLE (the key left of 1 on most keyboards unless changed) opens the console,
-// VH_KEY_RELOAD (Insert unless changed; since 0.37.0, none while VISE runs unless changed) reloads every plugin. Their presses never reach keyboardHandler (but see passHookKeys). getHookKey: the key's virtual-key code, 0 for none,
+// VH_KEY_RELOAD (Insert unless changed; since 0.37.0, none while VISE runs unless changed) reloads every plugin. Their presses never reach keyboardHandler (but see passHookKeys, and since 0.39.0 the reload key with Shift, Ctrl or Alt held is a key like any other). getHookKey: the key's virtual-key code, 0 for none,
 // -1 for an unknown `which`. setHookKey: vk 0 takes the key away; saved in ViceHook.ini beside ViceHook.dll ([keys]
 // console_key, reload_key), so it holds from the next start's first frame too. FALSE for a mouse or pad button, or the
 // other one's key. requestPluginReload: the plugins reload after this frame's scripts (the calling plugin too), as

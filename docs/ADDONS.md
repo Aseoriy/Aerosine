@@ -505,7 +505,7 @@ older makes such changes.
   car, or its own turn of that same bone, goes too. If the game changes a car's wheels while an addon holds its
   grip, Kerosene puts the car's own grip back on all wheels when the addon stops (still to check in game). If you're not in a car when the last radio tune ends, an earlier addon's tune isn't put back. While a mission has
   its own look on, an addon's picture preset is refused. Adding a radio station, or tuning to one, stops the game for 1 to 1.5
-  seconds on ViceHook 0.29.2. ViceHook 0.31.0 fixed that; Kerosene 0.15.0 comes with 0.33.0, 0.15.5 with 0.38.0, 0.15.6 with 0.38.1.
+  seconds on ViceHook 0.29.2. ViceHook 0.31.0 fixed that; Kerosene 0.15.0 comes with 0.33.0, 0.15.5 with 0.38.0, 0.15.6 with 0.38.1. Aerosine 1.3.0 comes with 0.39.0.
 
 *Addons > Addon Details* shows the player what your addon is changing now, so they can tell which addon is behind something odd.
 What you change without Kerosene isn't there. *Settings > Advanced > Diagnostics > Export Diagnostic Log* has the list too, and ViceHook.log gets a line when

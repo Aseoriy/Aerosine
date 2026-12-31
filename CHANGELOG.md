@@ -10,7 +10,7 @@ Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-b
 ## 1.3.0-alpha (2026-12-31)
 
 **Kerosene 0.15.6: the game's own barber, tattoo, clothes and mod shop menus where you stand, guns that stay after a save,
-nine more launchers, and ViceHook 0.38.1. Everything Aerosine adds is still there.**
+nine more launchers, and ViceHook 0.39.0. Everything Aerosine adds is still there.**
 
 ### Added
 
@@ -22,7 +22,7 @@ nine more launchers, and ViceHook 0.38.1. Everything Aerosine adds is still ther
 
 ### Changed
 
-- **ViceHook 0.38.1 in both zips** (1.2.1 had 0.33.0).
+- **ViceHook 0.39.0 in both zips** (1.2.1 had 0.33.0).
 - **Request My Car** stays beside Kerosene's new **Make It My Personal Vehicle**: the new row makes the car you drive the
   game's own personal vehicle, and Request My Car brings that one to you, or any other car on your list.
 
@@ -32,6 +32,8 @@ nine more launchers, and ViceHook 0.38.1. Everything Aerosine adds is still ther
   Both use the same function of the game. The covers wait until those clothes are in, so none you own get lost.
 - **`install.bat`**: a launcher's `.exe` dragged onto it, or given as the path, works again on newer Windows 11 (build
   26300). It was taken for a folder there, and nothing was installed.
+- **Addons' map markers** with ViceHook 0.39.0: one that's moved off its vehicle or person still belongs to its addon, and
+  goes when the addon stops.
 
 ### Known limits
 
