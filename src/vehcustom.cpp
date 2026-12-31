@@ -18,8 +18,8 @@
 //             gets the part while it's on (and loses it again when you turn it off or get out); if the part doesn't
 //             take, a capacity of its own instead (put back to 0 the same way).
 //   Parts     moved to the Mod Shop (vehshop.cpp, 0.11.1): every slot, from Gamen0ut's pull request #133.
-// A fit that doesn't show in the slot 0.4 s later is said once (the car may have no mod component: then the game
-// ignores the calls). Everything on the UI fiber: menu actions and vcustom::tick.
+// A fit that doesn't show in the slot 0.4 s later is said once (the car may have no mod component: then nothing is
+// fitted). Everything on the UI fiber: menu actions and vcustom::tick.
 #include "kerosene.h"
 
 #include <iterator>
@@ -84,7 +84,13 @@ int64_t readSlot(const Vehicle& v, uint32_t slot) {
     const uint32_t r = vh::invoke<uint32_t>(kGetSlot, v, uint64_t(slot));
     return r == slot ? -1 : int64_t(r);
 }
-void fit(const Vehicle& v, uint32_t item) { vh::invoke<void>(kFit, v, uint64_t(item), uint64_t(0)); }
+// 0.15.5 (#492): never on a vehicle that can't hold parts (vpresets::unmoddable; false then). remove() needs no such check: it only
+// gets what a slot was read to hold.
+bool fit(const Vehicle& v, uint32_t item) {
+    if (vpresets::unmoddable(v)) return false;
+    vh::invoke<void>(kFit, v, uint64_t(item), uint64_t(0));
+    return true;
+}
 void remove(const Vehicle& v, uint32_t item) { vh::invoke<void>(kRemove, v, uint64_t(item)); }
 
 // Puts item in slot the way the mod shop does: what's there off first, then the new one on; then checks it.
@@ -186,8 +192,8 @@ void tickNitro(double now) {
         g_nitroFitAt = 0;
     }
     if (!vh::invoke<bool>(kHasNitrous, v)) {
-        if (!g_nitroFitted && !g_nitroOverridden && natives() && readSlot(v, kSlotBoost) <= 0) {
-            fit(v, kNitrousBasic);  // the shop's part: the game's own nitrous, with its sound and its bar
+        if (!g_nitroFitted && !g_nitroOverridden && natives() && readSlot(v, kSlotBoost) <= 0 &&
+            fit(v, kNitrousBasic)) {  // the shop's part: the game's own nitrous, with its sound and its bar
             g_nitroFitted = true;
             g_nitroFitAt = now;
             util::log("vehicle mods: Unlimited Nitrous: fitted nitrous to a car that had none");

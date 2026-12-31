@@ -49,6 +49,9 @@
 // (gender << 4) | 1 (0x01A67930), byte 9 gets 0x04 from 0x007A0E70, byte 10 the LOD mask.
 #include "kerosene.h"
 #include "undo.h"
+#include "piece_asks.h"
+#include "look_dress.h"
+#include "look_room.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -57,6 +60,9 @@
 #include <set>
 
 namespace metaped {
+
+bool roomFor(const PieceKey& k, std::string* why);  // 0.15.5 (#551): below, with the requests counted and taken back
+void noteAsked(const PieceKey& k);
 // ViceHook says when a ped is dressed, also when it's Kerosene that does it (0.15.0). It leaves its own out for 3 s, and so do we.
 namespace {
 struct Ours { uint64_t a, b; double until; };
@@ -70,6 +76,71 @@ void note(const Ped& p) {
 bool dressedLately(const Entity& p) {
     return std::any_of(g_ours.begin(), g_ours.end(), [&, now = util::now()](const Ours& o) { return o.a == p.a && o.b == p.b && o.until >= now; });
 }
+// 0.15.5 (#551): a whole look p is dressed in goes on some frames later. Until then its pieces are counted here (full).
+namespace {
+struct Coming {
+    Ped ped;
+    size_t pieces;  // 0: not known, `was` is what they wore before it
+    double at;
+    std::vector<Component> was, last;
+    double shownAt;  // since when it hasn't changed any more (-1: it doesn't show yet)
+};
+std::vector<Coming> g_looksComing;
+constexpr double kShowsWithin = 3.0;  // a piece or a look that doesn't show by then didn't go on
+constexpr double kLookHolds = 0.4, kLookSame = 2.0;  // a look of a model's own shows whole then; one that changes nothing is what they wore already
+bool lookIsComing(const Coming& c, const Ped& p, double now) { return c.ped == p && now >= c.at && now - c.at <= kShowsWithin; }
+// What of these items goes in one build on p, and how many pieces it will wear then. held: what the game kept of the items. What's on
+// p that isn't clothing, an accessory or hair (the head, the body, tattoos, make-up) comes on top: a build may leave some of it out.
+lookroom::Fit fitLook(const Ped& p, const std::vector<uint32_t>& items, const std::vector<uint32_t>& held, const std::vector<uint32_t>& spare,
+                       size_t* pieces) {
+    std::vector<Worn> on;
+    worn(p, &on, nullptr);
+    const size_t own = size_t(std::count_if(on.begin(), on.end(), [&held](const Worn& x) {
+        return !listable(x.cat) && !hair(x.cat) && std::find(held.begin(), held.end(), x.item) == held.end(); }));
+    const lookroom::Fit f = lookroom::fit(items, held, own, size_t(kMostPieces), spare);
+    *pieces = items.empty() ? on.size() : held.size() - std::min(f.left.size(), held.size()) + own;  // no items: the ped's own old look
+    return f;
+}
+// The build filled with items, then without what there's no room for, until it fits: the game copies some of what's on the ped into it
+// (0x01AD8E10), so leaving a piece out of the list doesn't always make it shorter. fill(list, &held): 1 filled, afresh each time.
+int fillToFit(const Ped& p, const std::vector<uint32_t>& items, const std::vector<uint32_t>& spare, std::vector<uint32_t>* left, size_t* pieces,
+              const std::function<int(const std::vector<uint32_t>&, std::vector<uint32_t>*)>& fill) {
+    std::vector<uint32_t> list = items, held, out;
+    int r = fill(list, &held);
+    for (int go = 0; r == 1 && go < 8; ++go) {
+        const lookroom::Fit f = fitLook(p, list, held, spare, pieces);
+        if (f.left.empty()) break;
+        list = f.build;
+        out.insert(out.end(), f.left.begin(), f.left.end());
+        r = fill(list, &held);
+    }
+    if (!out.empty())
+        util::log("metaped: a look of %zu pieces, with what stays on more than the %d the game can hold on one ped: %zu left out of the build, %zu in it", items.size(),
+                  kMostPieces, out.size(), *pieces);
+    if (left) *left = out;
+    return r;
+}
+}  // namespace
+namespace {
+void lookComing(const Ped& p, size_t pieces, const std::vector<Component>& was) {
+    const double now = util::now();
+    g_looksComing.erase(std::remove_if(g_looksComing.begin(), g_looksComing.end(), [&](const Coming& c) {
+        return c.ped == p || !lookIsComing(c, c.ped, now); }), g_looksComing.end());
+    g_looksComing.push_back({p, pieces, now, was, {}, -1});
+}
+// The pieces to count for the look on its way onto p, who wears `on` now (0: none is).
+size_t comingPieces(const Ped& p, const std::vector<Component>& on, double now) {
+    for (Coming& c : g_looksComing) {
+        if (!lookIsComing(c, p, now)) continue;
+        if (c.pieces) return c.pieces;
+        if (differs(c.was, on) && (c.shownAt < 0 || differs(c.last, on))) c.shownAt = now, c.last = on;
+        if (now - (c.shownAt < 0 ? c.at : c.shownAt) < (c.shownAt < 0 ? kLookSame : kLookHolds)) return size_t(kMostPieces);
+        c.at = -1e9;  // it's on: what's on now is what counts
+    }
+    return 0;
+}
+}  // namespace
+void lookComing(const Ped& p, const std::vector<Component>& was) { lookComing(p, 0, was); }
 namespace {
 struct Named { uint32_t hash; const char* name; };
 // The game's script commands for one piece (0.10.0): _0x33E80177B03DA5B6 (Ped, key lo, key hi, BOOL) -> BOOL puts a loaded
@@ -155,6 +226,11 @@ const Named kBody[] = {
     {0xBB5A1E47u, "lashescolor"}, {0x83BC550Au, "haircolor"}, {0x9F7CE58Fu, "makeuplipstick"}, {0x8CBFFD53u, "makeupeyeshadow"},
     {0x424F80A0u, "makeupeyeliner"},
 };
+// 0.15.5, in game (2026-12-29): what a barber's make-up puts on Lucia in place of her own brows and lashes. No body parts: a
+// face is whole without them. (A9B16C2E goes with them; its name isn't known.)
+const Named kMakeup[] = {
+    {0xD45CC3CEu, "makeupfacefull"}, {0x0242A48Fu, "makeupbrows"}, {0x637BC818u, "makeuplashes"},
+};
 // Hair and beards: listed in Wearing Now (a catalog hairstyle replaces them), never taken off by Take Off Everything.
 const Named kHair[] = {
     {0x864B03AEu, "hair"}, {0x7C3689DCu, "althair"}, {0xDCEE8C18u, "proxyhair"},
@@ -170,10 +246,30 @@ bool accessory(uint32_t h) { return find(std::begin(kAccessories), std::end(kAcc
 bool has(const std::vector<uint32_t>& v, uint32_t h) { return std::find(v.begin(), v.end(), h) != v.end(); }
 }  // namespace
 
+// 0.15.5 (#494 maqrashi): whatever page, hotkey, outfit, undo or addon puts a piece on someone or takes one off, it ends in
+// dress, rebuild, remove, removeItem, wearPiece or removePiece below, or in looks.cpp: they all ask here first. A model is a
+// grown-up only when the game's ped data (ped_bodies.inc) gives it a grown-up's body. A child's or a baby's body, a model
+// the data doesn't have, and a body made much smaller than any other grown-up's (0.89 and 0.92 of the usual size, two story
+// characters: the data doesn't say how old they are; Lucia is 0.94) are all left alone.
+constexpr int kSmallestGrownUp = 930;
+bool mayChange(uint64_t model) {
+    const models::BuiltInPed* m = models::builtInPed(model);
+    if (!m || m->animal) return m != nullptr;
+    int scale = 0;
+    const char body = wearlook::bodyData(m->name, &scale);
+    return body && strchr("mfMFb", body) && scale >= kSmallestGrownUp;
+}
+bool handsOff(const Ped& p, std::string* why) {
+    if (!game::exists(p) || (mayChange(game::modelOf(p)) && !wearlook::leftAlone(p))) return false;
+    if (why) *why = kHandsOff;
+    return true;
+}
+
 std::string name(uint32_t h) {
     if (const Named* n = find(std::begin(kCovering), std::end(kCovering), h)) return n->name;
     if (const Named* n = find(std::begin(kAccessories), std::end(kAccessories), h)) return n->name;
     if (const Named* n = find(std::begin(kBody), std::end(kBody), h)) return n->name;
+    if (const Named* n = find(std::begin(kMakeup), std::end(kMakeup), h)) return n->name;
     if (const Named* n = find(std::begin(kHair), std::end(kHair), h)) return n->name;
     return util::fmt("%08X", h);
 }
@@ -210,14 +306,21 @@ const uint8_t kNopSig[] = {0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC,
 const uint8_t kResolveSig[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8, 0x86, 0x8F, 0x1C, 0xFB, 0x48, 0x85};
 // One piece onto any ped (0.10.0): see the top of the file.
 constexpr uint64_t kKeyRva = 0x01A67930, kResidentRva = 0x019E4DD0, kRequestRva = 0x007A0E80;
+// 0.15.5 (#551): ReleaseMetaPedAsset(const key*) takes back one request for that key, and the store of what is loaded: a
+// pointer to {items, u32 item size, u32 how many fit (1,300), i32 in use} (research/wardrobe/NOTES.md, "requests are kept").
+constexpr uint64_t kReleaseRva = 0x00C3C670, kStoreRva = 0x078A94E8;
 constexpr uint32_t kModelInfoOff = 0x20, kGenderOff = 0x264, kGenderOther = 0xF6A70676u;
 constexpr uint64_t kRemoveItemRva = 0x019E50C0;  // RemoveMetaPedItem(u32 ecs handle, u32 item, u32 hide proxy 0)
 const uint8_t kRemoveItemSig[] = {0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x44, 0x89, 0xC3, 0x89, 0xD6, 0x89, 0xCD, 0xE8};
+constexpr uint64_t kOutfitRva = 0x01143140;  // an outfit handle's record: +4 count, +8 {item, variant}[] (0x279EBA5C6B88DD2F reads it so)
+const uint8_t kOutfitSig[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8D, 0x3D, 0x6B, 0x29, 0x75, 0x06, 0x89, 0xCE};
 constexpr uint32_t kItemOff = 0x50, kRecordOff = 0x08, kRecordScan = 0x20;
 const uint8_t kKeySig[] = {0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x44, 0x89, 0xC0, 0x44, 0x89, 0xC5,
                            0x89, 0x11, 0x44, 0x89, 0x49, 0x04, 0x66, 0xC7, 0x41, 0x09};
 const uint8_t kResidentSig[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xCE, 0x48, 0x8D, 0x7C, 0x24, 0x20,
                                 0x48, 0x89, 0xF9, 0x48, 0x89, 0xF2, 0xE8};
+const uint8_t kReleaseSig[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x83, 0x39, 0x00, 0x0F, 0x84, 0x4B, 0x01, 0x00, 0x00,
+                               0x48, 0x89, 0xCE, 0x48, 0x8D, 0x4C, 0x24, 0x28, 0x48, 0x89, 0xF2};
 const uint8_t kRequestSig[] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x78, 0x4C, 0x89, 0xC8, 0x4C, 0x8B, 0x8C, 0x24, 0xB8, 0x00,
                                0x00, 0x00, 0x48, 0x89, 0xCF, 0x48, 0x8B, 0x8C, 0x24, 0xB0, 0x00, 0x00, 0x00};
 const uint8_t kMetaSig[] = {0x89, 0xC8, 0x25, 0x00, 0x00, 0x3E, 0x00, 0x3D, 0x00, 0x00, 0x06, 0x00};
@@ -244,6 +347,7 @@ using FillFn = uint64_t(__fastcall*)(uint32_t, uint64_t, const uint32_t*, uint64
 using BuildFn = uint8_t(__fastcall*)(uint32_t, uint8_t, const Delegate*, const Delegate*);
 using KeyFn = uint8_t*(__fastcall*)(uint8_t*, uint32_t, uint32_t, uint32_t);
 using ResidentFn = uint8_t(__fastcall*)(const uint8_t*);
+using ReleaseFn = void(__fastcall*)(const uint8_t*);
 using RequestFn = void*(__fastcall*)(uint8_t*, const uint8_t*, uint32_t, const float*, const Delegate*, const Delegate*);
 using RemoveItemFn = void(__fastcall*)(uint32_t, uint32_t, uint32_t);
 
@@ -364,9 +468,9 @@ uint64_t guardedMeta(uint32_t ecs) {
         return 0;
     }
 }
-// 1 started, 0 the game said no (why in *step), -1 a fault.
+// 1 filled, 0 the game said no (why in *step), -1 a fault.
 // refs: count {item, style} pairs, all put in one look inventory (count 0: the ped's own record of its look).
-int guardedDress(uint64_t ped, const uint32_t* refs, uint32_t count, int* step) {
+int guardedFill(uint64_t ped, const uint32_t* refs, uint32_t count, uint32_t* pedHandle, uint32_t* look, int* step) {
     __try {
         *step = 0;  // the ped's pool handle
         const uint64_t pool = *reinterpret_cast<const uint64_t*>(g_base + kPedPoolRva);
@@ -387,6 +491,27 @@ int guardedDress(uint64_t ped, const uint32_t* refs, uint32_t count, int* step) 
         *step = 3;  // filled
         if (!count) reinterpret_cast<FillFn>(g_base + kFillRva)(inv, ped, nullptr, 0, 0, 0);
         for (uint32_t i = 0; i < count; ++i) reinterpret_cast<FillFn>(g_base + kFillRva)(inv, ped, refs + 2 * i, 0, 0, 0);
+        *pedHandle = handle;
+        *look = inv;
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faulted = true;
+        return -1;
+    }
+}
+// 0.15.5 (#551): a filled look inventory given back unbuilt, through the game's own routine for a build that failed.
+bool guardedDrop(uint32_t inv) {
+    __try {
+        reinterpret_cast<void(__fastcall*)(const uint32_t*)>(g_base + kFailedRva)(&inv);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faulted = true;
+        return false;
+    }
+}
+// 1 started, 0 the game said no, -1 a fault.
+int guardedBuildLook(uint32_t handle, uint32_t inv, int* step) {
+    __try {
         *step = 4;  // built, then put on by the game's own completion
         BuiltCtx built{handle, inv, 0, {0, 0}, {0u, 0u}};
         const uint32_t failedCtx = inv;
@@ -441,6 +566,19 @@ int guardedRebuild(uint64_t ped, const Ped* pedRef, int* step) {
         return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         g_faulted = true;
+        return -1;
+    }
+}
+int guardedOutfit(uint32_t handle, uint32_t* out, uint32_t max) {
+    __try {
+        const uint64_t rec = reinterpret_cast<uint64_t(__fastcall*)(uint32_t)>(g_base + kOutfitRva)(handle);
+        if (!rec) return 0;
+        const uint32_t n = *reinterpret_cast<const uint32_t*>(rec + 4);
+        const uint32_t* list = *reinterpret_cast<const uint32_t* const*>(rec + 8);
+        if (!list || n > max) return 0;
+        for (uint32_t i = 0; i < n; ++i) out[i] = list[2 * i];
+        return int(n);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
         return -1;
     }
 }
@@ -503,7 +641,10 @@ int guardedWorn(uint64_t meta, Worn* out, uint32_t max) {
             w.item = *reinterpret_cast<const uint32_t*>(def + kItemOff);
             w.cat = *reinterpret_cast<const uint32_t*>(def + kCatOff);
             const uint64_t rec = *reinterpret_cast<const uint64_t*>(entry + kRecordOff);
-            if (!w.item || !readableIn(seen, rec, kRecordScan + 12)) continue;
+            if (!w.item || !readableIn(seen, rec, 8)) continue;
+            // {item, style} starts every record, one with no key too: the game's own copy of a look (0x01AD8E10) reads them there
+            if (*reinterpret_cast<const uint32_t*>(rec) == w.item) w.style = *reinterpret_cast<const uint32_t*>(rec + 4);
+            if (!readableIn(seen, rec, kRecordScan + 12)) continue;
             for (uint32_t o = 0; o <= kRecordScan; o += 4) {  // the key, checked: its item, and the 0xFF that ends every key
                 const uint8_t* k = reinterpret_cast<const uint8_t*>(rec + o);
                 uint32_t item = 0;
@@ -513,6 +654,7 @@ int guardedWorn(uint64_t meta, Worn* out, uint32_t max) {
                 memcpy(&w.key.hi, k + 8, 4);
                 w.key.gender = k[8] >> 4;
                 w.keyAt = int(o);
+                w.style = uint32_t(w.key.lo >> 32);
                 break;
             }
         }
@@ -626,6 +768,27 @@ int guardedRequest(const uint8_t* key) {
     }
 }
 
+// 0.15.5 (#551): one request for this key taken back. False: a fault.
+bool guardedRelease(const uint8_t* key) {
+    __try {
+        reinterpret_cast<ReleaseFn>(g_base + kReleaseRva)(key);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+// How many more pieces and looks the game can hold, -1 when that can't be read.
+int guardedRoom() {
+    __try {
+        const uint64_t store = *reinterpret_cast<const uint64_t*>(g_base + kStoreRva);
+        if (!readable(store, 0x18)) return -1;
+        const int fit = *reinterpret_cast<const int*>(store + 0x0C), used = *reinterpret_cast<const int*>(store + 0x10);
+        return fit > 0 && fit < 0x20000 && used >= 0 && used <= fit ? fit - used : -1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+
 // The ped's object and its MetaPed object, looked up again every time (a ped can be rebuilt or deleted).
 bool objects(const Ped& p, uint64_t* ped, uint64_t* meta, std::string* why) {
     *ped = *meta = 0;
@@ -694,15 +857,42 @@ bool canDress(std::string* why) {
     return true;
 }
 
-bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why) {
-    if (!canDress(why)) return false;
+bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why, std::vector<uint32_t>* left, const std::vector<uint32_t>& spare, const Styles& styles) {
+    if (left) left->clear();
+    if (!canDress(why) || handsOff(p, why)) return false;
     note(p);
     uint64_t ped = 0, meta = 0;
     if (!objects(p, &ped, &meta, why)) return false;
-    std::vector<uint32_t> refs;  // {item, style 0: the item's own}
-    for (uint32_t it : items) refs.insert(refs.end(), {it, 0u});
     int step = 0;
-    const int r = guardedDress(ped, refs.data(), uint32_t(items.size()), &step);
+    uint32_t handle = 0, inv = 0;
+    bool filled = false;
+    size_t pieces = 0;
+    // 0.15.5 (#551): never more than the game can hold. What another item in the list takes the place of is out of it by now.
+    int r = fillToFit(p, items, spare, left, &pieces, [&](const std::vector<uint32_t>& list, std::vector<uint32_t>* held) {
+        if (filled && !guardedDrop(inv)) return -1;
+        std::vector<uint32_t> refs;  // {item, style; 0: the item's own}
+        int styled = 0;
+        for (uint32_t it : list) {
+            const auto s = styles.find(it);
+            refs.insert(refs.end(), {it, s == styles.end() ? 0u : s->second});
+            styled += refs.back() != 0;
+        }
+        for (int go = 0;; ++go) {
+            const int ok = guardedFill(ped, refs.data(), uint32_t(list.size()), &handle, &inv, &step);
+            filled = ok == 1;
+            if (!filled) return ok;
+            if (list.empty() || !outfitItems(int(inv), held)) { *held = list; return ok; }
+            // 0.15.5 (#546): the game leaves a piece out that it knows no such style of. Its usual way, then
+            int out = 0;
+            for (size_t i = 0; styled && !go && i < refs.size(); i += 2)
+                if (refs[i + 1] && std::find(held->begin(), held->end(), refs[i]) == held->end()) refs[i + 1] = 0, ++out;
+            if (!out) return ok;
+            util::log("metaped: dress: %d piece%s of the list not taken the way asked for: asked for the usual way", out, out == 1 ? "" : "s");
+            filled = false;
+            if (!guardedDrop(inv)) return -1;
+        }
+    });
+    if (r == 1) r = guardedBuildLook(handle, inv, &step);
     static const char* const kStep[] = {"no ped slot", "no look inventory", "the look inventory wasn't tied to the ped",
                                         "fill", "the game didn't start the build", "started"};
     if (r < 0) {
@@ -714,12 +904,23 @@ bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why) {
         if (why) *why = kStep[step];
         return false;
     }
+    lookComing(p, pieces, {});
     return true;
+}
+
+// The items an outfit handle holds (0x0E21C2761D0FB0EB gives one for a lead's kept outfit). Script thread.
+bool outfitItems(int handle, std::vector<uint32_t>* out) {
+    out->clear();
+    if (!check() || (uint32_t(handle) & 0xFFFF) == 0xFFFF || !same(kOutfitRva, kOutfitSig, sizeof kOutfitSig)) return false;
+    uint32_t items[128];
+    const int n = guardedOutfit(uint32_t(handle), items, 128);
+    if (n > 0) out->assign(items, items + n);
+    return n > 0;
 }
 
 // 0.13.1: p's look built again as a whole from what it wears now (see guardedRebuild); asynchronous.
 bool rebuild(const Ped& p, std::string* why) {
-    if (!canDress(why)) return false;
+    if (!canDress(why) || handsOff(p, why)) return false;
     uint64_t ped = 0, meta = 0;
     if (!objects(p, &ped, &meta, why)) return false;
     int step = 0;
@@ -736,6 +937,8 @@ bool rebuild(const Ped& p, std::string* why) {
         util::log("metaped: rebuild: %s", kStep[step]);
         return false;
     }
+    std::vector<Component> on;
+    if (look(p, &on, nullptr)) lookComing(p, on.size(), {});  // 0.15.5 (#551): as many as now
     return true;
 }
 
@@ -753,6 +956,8 @@ bool look(const Ped& p, std::vector<Component>* out, std::string* why) {
 
 bool remove(const Ped& p, const std::vector<uint32_t>& categories, std::string* why) {
     if (categories.empty()) return true;
+    if (handsOff(p, why)) return false;
+    note(p);
     uint64_t ped = 0, meta = 0;
     if (!objects(p, &ped, &meta, why)) return false;
     const Slice s{categories.data(), uint32_t(categories.size()), 0};
@@ -805,14 +1010,31 @@ int pieceLoaded(const PieceKey& k) {
     return guardedResident(key);
 }
 
+bool releasePiece(const PieceKey& k) {
+    static int ok = 0;  // -1: not where 1.0.2.1 has it, or it faulted: nothing is taken back any more this session
+    if (ok < 0 || !canWear(nullptr)) return false;
+    if (!ok) ok = sameLogged("release", kReleaseRva, kReleaseSig, sizeof kReleaseSig) ? 1 : -1;
+    if (ok < 0) return false;
+    alignas(16) uint8_t key[16] = {};
+    memcpy(key, &k.lo, 8);
+    memcpy(key + 8, &k.hi, 4);
+    if (guardedRelease(key)) return true;
+    util::log("metaped: taking a request back faulted; switched off");
+    ok = -1;
+    return false;
+}
+int room() { return canWear(nullptr) ? guardedRoom() : -1; }
+
 bool requestPiece(const PieceKey& k, std::string* why) {
     if (!canWear(why)) return false;
+    if (!roomFor(k, why)) return false;
     alignas(16) uint8_t key[16] = {};
     memcpy(key, &k.lo, 8);
     memcpy(key + 8, &k.hi, 4);
     const int r = guardedRequest(key);
     if (r < 0) { if (why) *why = "the game's loader faulted (switched off for this session)"; util::log("metaped: request faulted; switched off"); return false; }
     if (!r && why) *why = "the game wouldn't load it";
+    if (r == 1) noteAsked(k);
     return r == 1;
 }
 
@@ -858,7 +1080,7 @@ int bodyGender(const Ped& p) {
 }
 
 bool removeItem(const Ped& p, uint32_t item, std::string* why) {
-    if (!canWear(why)) return false;
+    if (!canWear(why) || handsOff(p, why)) return false;
     note(p);
     uint64_t ped = 0, meta = 0;
     if (!objects(p, &ped, &meta, why)) return false;
@@ -879,26 +1101,71 @@ std::vector<uint32_t> simLook;
 int simRemoves = 0;
 bool supported(std::string* why) { if (simOn) return true; if (why) *why = "needs game build 1.0.2.1"; return false; }
 uint64_t pedObject(const Ped&) { return 0; }
+std::vector<uint64_t> simDefs;  // per simLook entry; 0 = the category hash stands in for the definition
+// 0.15.5: pieces whose removal makes the game build the whole look again from what is on but that call's pieces (a hoodie, in game).
+// It lands 0.3 s later over whatever happened meanwhile; any other piece is only marked, and gone at the next frame. Empty: at once.
+std::set<uint32_t> simRefit;
+struct SimBuild { double at; std::vector<uint32_t> look; std::vector<uint64_t> defs; };
+std::vector<SimBuild> simBuilds;
+std::set<uint32_t> simMarked;
+double simMarkedAt = 0;
+static void simDrop(std::vector<uint32_t>* look, std::vector<uint64_t>* defs, const std::set<uint32_t>& items) {
+    for (size_t i = defs->size(); i-- > 0;)
+        if (items.count(uint32_t((*defs)[i]))) { defs->erase(defs->begin() + i); if (i < look->size()) look->erase(look->begin() + i); }
+}
+static void simLand() {
+    const double now = util::now();
+    if (!simMarked.empty() && now > simMarkedAt) simDrop(&simLook, &simDefs, simMarked), simMarked.clear();
+    for (size_t i = 0; i < simBuilds.size();)
+        if (now >= simBuilds[i].at) simLook = simBuilds[i].look, simDefs = simBuilds[i].defs, simBuilds.erase(simBuilds.begin() + i);
+        else ++i;
+}
+static void simTakeOff(const std::set<uint32_t>& items) {
+    if (std::none_of(items.begin(), items.end(), [](uint32_t i) { return simRefit.count(i) != 0; })) {
+        simMarked.insert(items.begin(), items.end());
+        simMarkedAt = util::now();
+        return;
+    }
+    SimBuild b{util::now() + 0.3, simLook, simDefs};
+    simDrop(&b.look, &b.defs, items);
+    simBuilds.push_back(b);
+}
 bool read(const Ped&, std::vector<uint32_t>* out, std::string* why) {
     out->clear();
     if (!simOn) { if (why) *why = "needs game build 1.0.2.1"; return false; }
+    simLand();
     *out = simLook;
     return true;
 }
-std::vector<uint64_t> simDefs;  // per simLook entry; 0 = the category hash stands in for the definition
 std::function<void(const std::vector<uint32_t>&)> simDress;  // what the game's dressing does in the simulator (tests set it)
 bool canDress(std::string* why) { return supported(why); }
-bool dress(const Ped&, const std::vector<uint32_t>& items, std::string* why) {
-    if (!supported(why)) return false;
-    if (simDress) simDress(items);
+std::function<void(std::vector<uint32_t>*)> simFill;  // what the game takes out of the list by itself, or adds from what's on the ped (a test sets it)
+extern std::map<uint32_t, uint32_t> simPack; extern bool simStyles; extern std::set<uint32_t> simNoStyle;
+bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why, std::vector<uint32_t>* left, const std::vector<uint32_t>& spare, const Styles& styles) {
+    if (left) left->clear();
+    if (!supported(why) || handsOff(p, why)) return false;
+    size_t pieces = 0;
+    std::vector<uint32_t> build;
+    fillToFit(p, items, spare, left, &pieces, [&](const std::vector<uint32_t>& list, std::vector<uint32_t>* held) {
+        build = *held = list;
+        if (simFill) simFill(held);
+        return 1;
+    });
+    lookComing(p, pieces, {});
+    if (simDress) simDress(build);
+    for (const auto& [item, style] : styles)
+        if (simStyles && !simNoStyle.count(style) && std::find(build.begin(), build.end(), item) != build.end()) simPack[item] = style;
     return true;
 }
 int simRebuilds = 0;
+std::vector<uint32_t> simOutfit;  // the items of the outfit a lead keeps (a test sets it)
+bool outfitItems(int, std::vector<uint32_t>* out) { *out = simOutfit; return !out->empty(); }
 std::function<bool(const Ped&)> simRebuild;  // what the game's rebuild does in the simulator (a test can refuse or change the look)
 bool rebuild(const Ped& p, std::string* why) {
-    if (!supported(why)) return false;
+    if (!supported(why) || handsOff(p, why)) return false;
     ++simRebuilds;
     if (simRebuild && !simRebuild(p)) { if (why) *why = "the game didn't start the build"; return false; }
+    lookComing(p, simLook.size(), {});
     return true;
 }
 // A ped other than the one simLook stands for (a hidden ped Kerosene makes to read a look): its look, when a test gives one.
@@ -911,9 +1178,17 @@ bool look(const Ped& p, std::vector<Component>* out, std::string* why) {
     for (size_t i = 0; i < cats.size(); ++i) out->push_back({cats[i], i < simDefs.size() && simDefs[i] ? simDefs[i] : cats[i]});
     return true;
 }
-bool remove(const Ped&, const std::vector<uint32_t>& cats, std::string* why) {
+bool remove(const Ped& p, const std::vector<uint32_t>& cats, std::string* why) {
     if (!simOn) { if (why) *why = "needs game build 1.0.2.1"; return false; }
+    if (handsOff(p, why)) return false;
     ++simRemoves;
+    if (!simRefit.empty()) {
+        std::set<uint32_t> items;
+        for (size_t i = 0; i < simLook.size() && i < simDefs.size(); ++i)
+            if (std::find(cats.begin(), cats.end(), simLook[i]) != cats.end()) items.insert(uint32_t(simDefs[i]));
+        if (!items.empty()) simTakeOff(items);
+        return true;
+    }
     for (uint32_t c : cats)
         for (size_t i = simLook.size(); i-- > 0;)
             if (simLook[i] == c) {
@@ -927,6 +1202,9 @@ int simLoadRequests = 2;
 std::map<uint32_t, int> simRequests;
 std::set<uint32_t> simNoKey;  // items the game has no key for on this body
 std::set<uint32_t> simKeyless;  // items whose record holds no key (a story model's own pieces)
+std::map<uint32_t, uint32_t> simPack;  // how each item is worn (the pack it went on in), as the game's record of it says
+bool simStyles = true;                 // the game's build wears pieces the way it's asked to (false: always their usual way)
+std::set<uint32_t> simNoStyle;         // styles the build doesn't know
 std::set<uint32_t> simNoLoad;   // items the game takes requests for but never loads (0.12.0: NPC kit keys in game)
 bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {
     out->clear();
@@ -937,7 +1215,9 @@ bool worn(const Ped& p, std::vector<Worn>* out, std::string* why) {
         w.cat = c.cat;
         w.def = c.def;
         w.item = c.def != c.cat ? uint32_t(c.def) : 0;  // simDefs holds the item; 0 stands for a body part
-        if (w.item && !simKeyless.count(w.item)) { w.key.lo = w.item | (uint64_t(0x44E21C90u) << 32); w.key.hi = 0xFF0F0011u; w.key.gender = 1; w.keyAt = 0; }
+        const uint64_t pack = simPack.count(w.item) ? simPack[w.item] : kUsualStyle;
+        if (w.item) w.style = uint32_t(pack);  // in the record with or without a key
+        if (w.item && !simKeyless.count(w.item)) { w.key.lo = w.item | (pack << 32); w.key.hi = 0xFF0F0011u; w.key.gender = 1; w.keyAt = 0; }
         out->push_back(w);
     }
     undo::ownClothes(p, out);  // 0.15.0
@@ -948,8 +1228,9 @@ int simGender = 1;
 int bodyGender(const Ped&) { return simOn ? simGender : -1; }
 std::set<uint32_t> simUnregistered;  // items no registered kit defines (0.12.0): no key, never loaded, until the test registers them
 int itemFits(uint32_t item, int gender) { return !simOn || gender < 0 ? -1 : simNoKey.count(item) || simUnregistered.count(item) ? 0 : 1; }
-bool removeItem(const Ped&, uint32_t item, std::string* why) {
-    if (!supported(why)) return false;
+bool removeItem(const Ped& p, uint32_t item, std::string* why) {
+    if (!supported(why) || handsOff(p, why)) return false;
+    if (!simRefit.empty()) { simTakeOff({item}); return true; }
     for (size_t i = simDefs.size(); i-- > 0;)
         if (simDefs[i] == item) { simDefs.erase(simDefs.begin() + i); if (i < simLook.size()) simLook.erase(simLook.begin() + i); }
     return true;
@@ -961,7 +1242,7 @@ bool pieceKey(const Ped&, uint32_t item, PieceKey* out, std::string* why, uint32
     if (!supported(why)) return false;
     if (!item || simNoKey.count(item) || (pack && pack != 0x44E21C90u && simNoKey.count(pack)) ||
         ((!pack || pack == 0x44E21C90u) && simDefaultPackOnly.count(item))) { if (why) *why = "the game has no such piece for this body"; return false; }
-    out->lo = item;
+    out->lo = item | (uint64_t(pack) << 32);
     out->hi = 0xFF0F0001u;
     out->gender = 1;
     return true;
@@ -976,24 +1257,156 @@ int pieceLoaded(const PieceKey& k) {
     auto it = simRequests.find(uint32_t(k.lo));
     return it != simRequests.end() && it->second >= simLoadRequests ? 1 : 0;
 }
+std::map<uint32_t, int> simHeld;  // 0.15.5: the requests the game still holds, per piece or look
+int simRoom = -1;                 // how many more the game can hold (-1: not read)
+int room() { return simRoom; }
+bool releasePiece(const PieceKey& k) { --simHeld[uint32_t(k.lo)]; return true; }
 bool requestPiece(const PieceKey& k, std::string* why) {
     if (!supported(why)) return false;
+    if (!roomFor(k, why)) return false;
     ++simRequests[uint32_t(k.lo)];
+    ++simHeld[uint32_t(k.lo)];
+    noteAsked(k);
     if (simUnregistered.count(uint32_t(k.lo))) simSpoiled.insert(uint32_t(k.lo));
     return true;
 }
 #endif
 
+// 0.15.5 (#551): what was asked for is counted and taken back (piece_asks.h).
+namespace {
+asks::Ledger g_asks;
+double g_noRoomAt = -1;
+int g_takenBack = 0;  // requests, this session
+struct LookOn { Ped ped; asks::Key key; };
+std::vector<LookOn> g_looksOn;  // the look each ped was last dressed in by Kerosene
+asks::Key keyOf(const PieceKey& k) { return {k.lo, k.hi}; }
+}  // namespace
+double noRoomAt() { return g_noRoomAt; }
+void noteAsked(const PieceKey& k) { g_asks.asked(keyOf(k), util::now()); }
+// What's in, or asked for already, takes no more room. Anything new isn't asked for once the game is nearly full.
+bool roomFor(const PieceKey& k, std::string* why) {
+    const int free = room();
+    if (free < 0 || free >= asks::kRoomLeft || g_asks.holds(keyOf(k)) || pieceLoaded(k) == 1) return true;
+    const double now = util::now();
+    static double said = -60;
+    if (now - said > 10 || now < said) said = now, util::log("metaped: the game has room for only %d more pieces and looks: nothing new is asked for", free);
+    g_noRoomAt = now;
+    if (why) *why = kNoRoom;
+    return false;
+}
+void lookPut(const Ped& p, const PieceKey& k) {
+    for (LookOn& l : g_looksOn)
+        if (l.ped == p) return void(l.key = keyOf(k));
+    g_looksOn.push_back({p, keyOf(k)});
+}
+void askedTick(double now) {
+    static double next = 0;
+    if (!g_asks.size() || (now < next && next - now < 1.0)) return;
+    next = now + 0.5;
+    const int gone = g_asks.tick(
+        now, [](const asks::Key& k) { PieceKey x; x.lo = k.lo, x.hi = k.hi; return releasePiece(x) && ++g_takenBack; }, [] { return room(); },
+        [](const asks::Key& k) {
+            g_looksOn.erase(std::remove_if(g_looksOn.begin(), g_looksOn.end(), [](const LookOn& l) { return !game::exists(l.ped); }), g_looksOn.end());
+            return std::any_of(g_looksOn.begin(), g_looksOn.end(), [&k](const LookOn& l) { return l.key == k; });
+        });
+    static double said = 0;
+    static int saidOf = 0;
+    if (g_takenBack != saidOf && (now - said >= 30 || now < said))
+        said = now, saidOf = g_takenBack, util::log("metaped: %d requests for pieces taken back so far, %zu pieces and looks held, the game has room for %d more", g_takenBack, g_asks.size(), room());
+    if (gone) util::log("metaped: the game is filling up (room for %d more pieces and looks): a look nobody wears was let go", room());
+}
+
+// 0.15.5 (#551, Infiexe, in game twice: Jason in a piece of every category): the game crashes when a 65th piece goes on
+// a ped. Its own rebuild of the look (0x027A7840) works with 64 and starts leaving pieces out there, so nothing that
+// would have shown is refused. A piece shows in the look some frames after it's put on: until then it's counted here, or
+// an outfit's pieces, put on one a frame, would run past 64 unseen.
+namespace {
+struct GoingOn { Ped ped; uint32_t item; double at; };
+std::vector<GoingOn> g_goingOn;
+double g_fullAt = -1;
+bool wearsItem(const std::vector<Worn>& on, uint32_t item) {
+    return std::any_of(on.begin(), on.end(), [item](const Worn& x) { return x.item == item; });
+}
+}  // namespace
+double fullAt() { return g_fullAt; }
+bool full(const Ped& p, uint32_t item) {
+    std::vector<Component> look1;
+    std::vector<Worn> on;
+    if (!look(p, &look1, nullptr)) return false;  // can't be read: as before
+    worn(p, &on, nullptr);
+    const double now = util::now();
+    g_goingOn.erase(std::remove_if(g_goingOn.begin(), g_goingOn.end(), [&](const GoingOn& g) {
+        return now - g.at > kShowsWithin || now < g.at || (g.ped == p && wearsItem(on, g.item)); }), g_goingOn.end());
+    const auto coming = std::count_if(g_goingOn.begin(), g_goingOn.end(), [&p](const GoingOn& g) { return g.ped == p; });
+    const size_t pieces = std::max(look1.size(), comingPieces(p, look1, now));  // a whole look on its way: whichever has more
+    return pieces + size_t(coming) >= size_t(kMostPieces) && !(item && wearsItem(on, item));
+}
+bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why) { return dress(p, items, why, nullptr, {}); }
+// A worn piece in a file (outfits.ini, restore_point.ini, wear_look.ini). Without a key, how it's worn alone (0.15.5, #546): builds
+// before that read such a piece as they always have, by its first two.
+std::string wornToken(const Worn& x) {
+    std::string s = util::fmt("%08X:%08X", x.item, x.cat);
+    if (x.keyAt >= 0) return s + util::fmt(":%016llX:%08X:%d", (unsigned long long)x.key.lo, x.key.hi, x.key.gender);
+    return x.style ? s + util::fmt(":%08X", x.style) : s;
+}
+bool wornFrom(const std::string& token, Worn* out) {
+    *out = Worn{};
+    const std::vector<std::string> f = util::split(token, ':');
+    if (f.size() < 2) return false;
+    out->item = uint32_t(strtoul(f[0].c_str(), nullptr, 16));
+    out->cat = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
+    if (f.size() >= 5) {
+        out->key.lo = strtoull(f[2].c_str(), nullptr, 16);
+        out->key.hi = uint32_t(strtoul(f[3].c_str(), nullptr, 16));
+        out->key.gender = atoi(f[4].c_str());
+        out->keyAt = out->key.lo ? 0 : -1;
+        out->style = uint32_t(out->key.lo >> 32);
+    } else if (f.size() == 3) {
+        out->style = uint32_t(strtoul(f[2].c_str(), nullptr, 16));
+    }
+    return out->item != 0;
+}
+bool fullForNow(const Ped& p, uint32_t item) {
+    return full(p, item) && (dressedLately(p) || std::any_of(g_looksComing.begin(), g_looksComing.end(), [&p, now = util::now()](const Coming& c) { return lookIsComing(c, p, now); }));
+}
+bool waitRoom(const Ped& p, uint32_t item) {
+    // nothing changed lately: what's on now is all there is, so there's nothing to wait for
+    for (const double t0 = util::now(); full(p, item); WAIT(50))
+        if (util::now() - t0 > kShowsWithin + 0.2 || !game::exists(p) || !fullForNow(p, item)) return g_fullAt = util::now(), false;
+    return true;
+}
+
 bool wearPiece(const Ped& p, const PieceKey& k) {
-    if (!k.lo || !game::exists(p)) return false;
+    if (!k.lo || !game::exists(p) || handsOff(p)) return false;
+    const uint32_t item = uint32_t(k.lo);
+    if (full(p, item)) {
+        g_fullAt = util::now();
+        util::log("metaped: %016llX not put on: %d pieces are on already, all the game can hold on one ped", (unsigned long long)k.lo, kMostPieces);
+        return false;
+    }
+    if (full(p)) return true;  // it's on already: not put on beside itself
     note(p);
-    return vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, TRUE) != FALSE;
+    // 0.15.5 (#551): held until it's on. A piece that has just come off is still in for a moment with no request holding
+    // it, and was gone again before it went back on: Put Clothes Back left some of an NPC's clothes off.
+    if (pieceLoaded(k) == 1) requestPiece(k, nullptr);
+    if (vh::invoke<BOOL>(kWearNative, p, k.lo, k.hi, TRUE) == FALSE) return false;
+    if (std::none_of(g_goingOn.begin(), g_goingOn.end(), [&](const GoingOn& g) { return g.ped == p && g.item == item; }))
+        g_goingOn.push_back({p, item, util::now()});
+    return true;
 }
 void removePiece(const Ped& p, uint32_t item) {
-    if (item && game::exists(p)) note(p), vh::invoke<void>(kTakeOffNative, p, item);
+    if (item && game::exists(p) && !handsOff(p)) note(p), vh::invoke<void>(kTakeOffNative, p, item);
 }
 bool covers(uint32_t c) { return covering(c); }
 bool bodyPart(uint32_t c) { return find(std::begin(kBody), std::end(kBody), c) != nullptr; }
+bool facePiece(uint32_t c) {
+    static const uint32_t worn[] = {
+        0xB7F3ECA1u, 0xC97C0C01u, 0x2F8556CDu,                            // fingernails (alt, proxy)
+        0x7C50AD43u, 0xBC5D1108u, 0x83A664E7u, 0xBB5A1E47u, 0x83BC550Au,  // brows, lashes, their colours, the hair's colour
+        0x9F7CE58Fu, 0x8CBFFD53u, 0x424F80A0u,                            // lipstick, eyeshadow, eyeliner
+    };
+    return std::find(std::begin(worn), std::end(worn), c) != std::end(worn) || find(std::begin(kMakeup), std::end(kMakeup), c) != nullptr;
+}
 // The body parts only a fresh build changes (the head and the body itself). The rest of kBody (eyes, teeth, lashes,
 // nails, colouring, make-up) are put on piece by piece like anything else: a nail job applied with Kerosene is one,
 // and a build never gives it back (it's not in the story record) (#116, 0.11.1).

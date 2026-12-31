@@ -42,6 +42,8 @@
 //   loadout              log every weapon on your body with its loadout kind and the game's carry class
 //   beards               every Facial Hair item (0.14.5): the pieces the game makes of it for the lead's body (a hidden
 //                        ped), and whether each has a key for them; "lab: beards:" lines, nothing put on
+//   full64               the 64-piece test (fulltest.cpp), as Settings > Diagnostics > Test: 64 Pieces: two to three minutes, the lead
+//                        you play filled up to 64 pieces and one more tried every way; then everything as before. "fulltest:" lines
 //   wcat                 every weapon of the catalog (0.13.0): accepted by IS_WEAPON_VALID, group, carry class, and the unique variants
 //   wvar MOD             one unique variant (0.13.0), as Give Weapons > Unique Variants gives it: the gun, then its part, each step logged
 //   items                the Item Spawner's list against the game (0.13.0): what the collection tracks and has found, what you have
@@ -82,6 +84,7 @@
 //   bg spawn N | bg state | bg dismiss | bg enemy [N] [armed] | bg jump M   bodyguards (see the bg branch below)
 //   bg trace [on|off]        log each guard's fight every 2 s (bg fight: our target, the game's target, firing, in that fight)
 #include "kerosene.h"
+#include "fulltest.h"
 
 #if !defined(_WIN32) || !defined(KEROSENE_LAB)
 // Release builds, plain build.bat builds and the simulator: no lab. One look for a lab.run left from a developer build,
@@ -387,6 +390,8 @@ void run(const std::vector<std::string>& lines) {
             util::log("lab: %s", weapons::loadoutState().c_str());
         } else if (cmd == "beards") {
             util::log("lab: %s", wardrobe::beardsLab().c_str());
+        } else if (cmd == "full64") {
+            fulltest::start();
         } else if (cmd == "wcat") {
             util::log("lab: %s", weapons::catalogLab().c_str());
         } else if (cmd == "wvar") {

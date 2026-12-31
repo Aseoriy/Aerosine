@@ -398,7 +398,7 @@ std::string valueText(uint32_t h) {
     const Hotkey* k = get(h);
     if (!k) return "-";
     if (g_waiting == h && ui::capturingKey())
-        return i18n::tr(ui::captureLonePad() ? "Hold one, press another" : "Key or 1-2 pad buttons...");
+        return ui::captureText();
     std::string out = k->now.key ? keyText(k->now.key, k->now.mods) : std::string();
     if (k->now.pad) out += (out.empty() ? "" : " / ") + padText(k->now.pad, true);
     if (out.empty()) out = "-";
@@ -426,6 +426,7 @@ void rebind(uint32_t h) {
                 util::notify("%s: pick another pair", why.c_str());
                 return ui::refresh();
             }
+            if (ui::askLoneButton(combo)) return rebind(h);  // 0.15.5
             k->now.pad = combo;
             remember(*k);
             util::notify("%s: %s on a pad", name.c_str(), ui::padComboName(combo).c_str());

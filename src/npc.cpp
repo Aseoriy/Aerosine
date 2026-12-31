@@ -267,7 +267,9 @@ int buildMenu() {
 
 void tick(double now) {
     if (g_sel.valid() && !game::exists(g_sel)) g_sel = Ped{};
-    if (g_scan && now >= g_nextScan) {
+    // Only while something shows the list (0.15.5): since 0.15.0 a scan goes through everyone loaded, and it ran every second
+    // of the game with the menu closed too. The page has a fresh list as soon as the menu opens.
+    if (g_scan && now >= g_nextScan && (ui::isOpen() || g_sel.valid())) {
         g_nextScan = now + 1.0;
         rescan();
         if (!g_sel.valid() && !g_list.empty() && ui::isOpen() && ui::currentMenu() >= 0 &&

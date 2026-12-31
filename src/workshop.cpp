@@ -30,6 +30,7 @@
 // Kerosene's module, as the update check does; it ends after 5 s idle, or when a plugin reload starts a new copy). It touches no game state and no menu state: each
 // task's result goes back to the UI fiber, which applies it. The simulator runs the tasks in tick(), in order.
 #include "kerosene.h"
+#include "search_text.h"
 #include "version.h"
 #include "workshop_keys.inc"
 
@@ -1934,17 +1935,17 @@ void cleanup() {
 const char* const kSorts[] = {"Popular", "Newest", "Recently Updated", "Name"};
 std::vector<const Item*> listed(const std::string& type, const std::string& query, const std::string& tag) {
     std::vector<const Item*> v;
-    const std::string q = util::lower(util::trim(query));
+    const std::vector<std::string> words = searchtext::terms(searchtext::fold(util::trim(query)));
     for (const Item& it : g_cat.items) {
         if (!type.empty() && it.type != type) continue;
         if (it.addon() && !g_cfg.showAddons) continue;
         if (!tag.empty() && std::find(it.tags.begin(), it.tags.end(), tag) == it.tags.end()) continue;
-        if (!q.empty()) {
-            std::string hay = util::lower(it.name + " " + it.author + " " + it.summary + " " + it.id);
-            for (const std::string& t : it.tags) hay += " " + util::lower(t);
+        if (!words.empty()) {
+            std::string hay = searchtext::fold(it.name + " " + it.author + " " + it.summary + " " + it.id);
+            for (const std::string& t : it.tags) hay += " " + searchtext::fold(t);
             bool all = true;
-            for (const std::string& w : util::split(q, ' '))
-                if (!w.empty() && hay.find(w) == std::string::npos) all = false;
+            for (const std::string& w : words)
+                if (hay.find(w) == std::string::npos) all = false;
             if (!all) continue;
         }
         v.push_back(&it);

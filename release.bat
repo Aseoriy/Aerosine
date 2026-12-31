@@ -59,6 +59,11 @@ echo No developer lab in Aerosine.asi.
 rem The scripts in the zips never bypass PowerShell's execution policy (0.12.0): it covers script files, never the
 rem -Command calls they make, so the flag only made them look like a dropper to antivirus engines.
 findstr /m /i /c:"ExecutionPolicy" release\install.bat release\update.bat >nul && (echo release\install.bat or update.bat has -ExecutionPolicy in it. Nothing was zipped. & goto fail)
+rem Dr.Web calls a script with about 50 or more lines that set a variable named in 5 or more capitals (set "NOPAUSE=...)
+rem BAT.Obfuscated.10, and then both zips and Kerosene Installer too. An underscore in the name (NO_PAUSE) is enough.
+for %%S in (release\install.bat release\update.bat) do (
+  powershell -NoProfile -Command "if ([regex]::Matches([IO.File]::ReadAllText('%%S'),'set \x22[A-Z]{5,}=').Count -gt 30) { exit 1 }" || (echo %%S sets too many variables named in capitals only: Dr.Web takes it for an obfuscated script. Put an underscore in the new names. Nothing was zipped. & goto fail)
+)
 rem The Linux scripts (0.12.1): LF line endings and plain ASCII, or bash stops at the first CR ($'\r': command not
 rem found). .gitattributes keeps them LF in a checkout; this catches an editor that changed them.
 for %%S in (release\install.sh release\update.sh) do (

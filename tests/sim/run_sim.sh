@@ -34,11 +34,82 @@ shop_test=$(mktemp)
 trap 'rm -f -- "$shop_test"' 0
 g++ -std=c++17 -O2 -Wall -Wextra -Werror ../vehshop_stock_test.cpp -o "$shop_test" && "$shop_test"
 )
+# Mod Shop setups (0.15.5, #363): how the game takes one apart, and giving a car back what it had.
+(
+setups_test=$(mktemp)
+trap 'rm -f -- "$setups_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../vehshop_setups_test.cpp -o "$setups_test" && "$setups_test"
+)
+# Mod Shop tires (0.15.5, #363): no loose pieces, no other vehicle's tires, and which tires to repair after a change.
+(
+tires_test=$(mktemp)
+trap 'rm -f -- "$tires_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../vehshop_tires_test.cpp -o "$tires_test" && "$tires_test"
+)
+# Kerosene unloaded with its Anywhere menus in use (0.15.5): who takes the hooks out, and what goes back.
+(
+unload_test=$(mktemp)
+trap 'rm -f -- "$unload_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread ../unload_test.cpp -o "$unload_test" && "$unload_test"
+)
 # Menu input (0.14.2, #335): taps between two of ViceHook's key reads reach the menu, once.
 (
 tap_test=$(mktemp)
 trap 'rm -f -- "$tap_test"' 0
 g++ -std=c++17 -O2 -Wall -Wextra -Werror ../tap_rescue_test.cpp -o "$tap_test" && "$tap_test"
+)
+# The open menu's key presses kept from a native build's window (0.15.5, #574).
+(
+press_test=$(mktemp)
+trap 'rm -f -- "$press_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../menu_press_test.cpp -o "$press_test" && "$press_test"
+)
+# Body Shape's held controls (0.15.5, #415, #452): written once more after a load, given back whole by Reset Body.
+(
+hold_test=$(mktemp)
+trap 'rm -f -- "$hold_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../body_hold_test.cpp -o "$hold_test" && "$hold_test"
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../hair_lift_test.cpp -o "$hold_test" && "$hold_test"
+)
+# The clothing pieces and looks asked of the game are given back (0.15.5, #551).
+(
+asks_test=$(mktemp)
+trap 'rm -f -- "$asks_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../piece_asks_test.cpp -o "$asks_test" && "$asks_test"
+)
+# A whole look never brings more than 64 pieces (0.15.5, #551).
+(
+room_test=$(mktemp)
+trap 'rm -f -- "$room_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../look_room_test.cpp -o "$room_test" && "$room_test"
+)
+# The safety net under the shop menus where you stand, and their two clothing options (0.15.5, #446).
+(
+guard_test=$(mktemp)
+trap 'rm -f -- "$guard_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../look_guard_test.cpp -o "$guard_test" && "$guard_test"
+)
+# Putting a tattoo on and taking one off for good, on the real tattoos.cpp (0.15.5, #446).
+(
+tattoos_test=$(mktemp)
+trap 'rm -f -- "$tattoos_test"' 0
+g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include ../tattoos_test.cpp -o "$tattoos_test" && "$tattoos_test"
+)
+(
+options_test=$(mktemp)
+trap 'rm -f -- "$options_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../clothing_options_test.cpp -o "$options_test" && "$options_test"
+)
+(
+upgrades_test=$(mktemp)
+trap 'rm -f -- "$upgrades_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../modshop_upgrade_test.cpp -o "$upgrades_test" && "$upgrades_test"
+)
+# Make It My Personal Vehicle: when another car's place is taken (0.15.5, #419).
+(
+personal_test=$(mktemp)
+trap 'rm -f -- "$personal_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../personal_vehicle_test.cpp -o "$personal_test" && "$personal_test"
 )
 # A number row's Left, Right and Enter with any range an addon gives it (0.15.0).
 (
@@ -51,6 +122,48 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror ../row_step_test.cpp -o "$step_test" &&
 axis_test=$(mktemp)
 trap 'rm -f -- "$axis_test"' 0
 g++ -std=c++17 -O2 -Wall -Wextra -Werror ../dpad_axis_test.cpp -o "$axis_test" && "$axis_test"
+)
+# Match PC Clock's and Faster Clock's rules (0.15.5).
+(
+pc_clock_test=$(mktemp)
+trap 'rm -f -- "$pc_clock_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../pc_clock_test.cpp -o "$pc_clock_test" && "$pc_clock_test"
+)
+# A picked weather stays with a launcher's weather fix running (0.15.6, #644).
+(
+hold_test=$(mktemp)
+trap 'rm -f -- "$hold_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../weather_hold_test.cpp -o "$hold_test" && "$hold_test"
+)
+# Mod Shop Anywhere: whether an object left the game's short-term heap (0.15.6, #638).
+(
+heap_test=$(mktemp)
+trap 'rm -f -- "$heap_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../script_heap_test.cpp -o "$heap_test" && "$heap_test"
+)
+# The pace the Anywhere menus load at (0.15.6).
+(
+load_test=$(mktemp)
+trap 'rm -f -- "$load_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../load_pace_test.cpp -o "$load_test" && "$load_test"
+)
+# Training Levels: the health and stamina under a maximum that moves (0.15.6, #617).
+(
+rewards_test=$(mktemp)
+trap 'rm -f -- "$rewards_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../training_rewards_test.cpp -o "$rewards_test" && "$rewards_test"
+)
+# What a search takes for the same text (#542, #610): every I, and that each search box folds both sides.
+(
+fold_test=$(mktemp)
+trap 'rm -f -- "$fold_test"' 0
+g++ -std=c++17 -O2 -w -Ishim ../search_text_test.cpp -o "$fold_test" && "$fold_test"
+)
+# Pause Mission Timers' clock (0.15.5, #387): what a script is told through a pause, and when it goes off by itself.
+(
+clock_test=$(mktemp)
+trap 'rm -f -- "$clock_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../script_clock_test.cpp -o "$clock_test" && "$clock_test"
 )
 # Auto Repair's hit watch (0.14.5, #384): a crash on an indestructible car is repaired once, nothing else is.
 (
@@ -82,6 +195,18 @@ base_test=$(mktemp)
 trap 'rm -f -- "$base_test"' 0
 g++ -std=c++17 -O2 -Wall -Wextra -Werror ../gun_base_test.cpp -o "$base_test" && "$base_test"
 )
+# What to do with the guns in a weapon locker, and the game's request for one (0.15.5, #432).
+(
+locker_test=$(mktemp)
+trap 'rm -f -- "$locker_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../gun_locker_test.cpp -o "$locker_test" && "$locker_test"
+)
+# Another mod's hook over a game function: the money's own lookup, and Body Shape's setter (0.15.5, #579).
+(
+hook_test=$(mktemp)
+trap 'rm -f -- "$hook_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../foreign_hook_test.cpp -o "$hook_test" && "$hook_test"
+)
 # The Main Menu under every page, so Back always leads out (0.15.0, #411).
 (
 stack_test=$(mktemp)
@@ -99,6 +224,18 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror ../plane_boost_test.cpp -o "$plane_test
 ignore_test=$(mktemp)
 trap 'rm -f -- "$ignore_test"' 0
 g++ -std=c++17 -O2 -Wall -Wextra -Werror ../ignore_you_test.cpp -o "$ignore_test" && "$ignore_test"
+)
+# Tattoo Anywhere: Remove, presses that led to nothing, what comes back after a purchase, what comes off the copy (0.15.5).
+(
+tattoo_test=$(mktemp)
+trap 'rm -f -- "$tattoo_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../tattoo_rules_test.cpp -o "$tattoo_test" && "$tattoo_test"
+)
+# Auto Drive's speed for the bends ahead, a hit, a standing car (0.15.5).
+(
+bend_test=$(mktemp)
+trap 'rm -f -- "$bend_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../autodrive_rules_test.cpp -o "$bend_test" && "$bend_test"
 )
 # Which pieces the game's purchase is tried for, and what a whole build dropped (0.15.0, #406, #407).
 (
@@ -164,6 +301,12 @@ cp -r ../../data/. "$hash_run/mods/Kerosene/"
 KEROSENE_SIM_ROOT="$hash_run/" KEROSENE_SIM_HASH=1 ./sim
 KEROSENE_SIM_ROOT="$hash_run/" KEROSENE_SIM_LAYER=minixs KEROSENE_SIM_HASH=2 ./sim
 )
+# Suspect Classic's and SHADDER Native's hotkeys, and Spooner Mode's own keys (0.15.5, #625).
+for layer in suspect shadder-native; do
+  rm -rf run_layer && mkdir -p run_layer/mods/Kerosene && cp -r ../../data/* run_layer/mods/Kerosene/
+  KEROSENE_SIM_ROOT="$PWD/run_layer/" KEROSENE_SIM_LAYER=$layer ./sim
+done
+rm -rf run_layer
 # Weapons > Aim Assist (0.12.1, selebate's #29): the run, then a second start on the same folder (Remember Options).
 rm -rf run_aim && mkdir -p run_aim/mods/Kerosene && cp -r ../../data/* run_aim/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_aim/" KEROSENE_SIM_AIM=1 ./sim
@@ -236,6 +379,10 @@ rm -rf run_items
 rm -rf run_wmods && mkdir -p run_wmods/mods/Kerosene && cp -r ../../data/* run_wmods/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_wmods/" KEROSENE_SIM_WMODS=1 ./sim
 rm -rf run_wmods
+# Guns a save keeps (0.15.5, #432): into the weapon locker, taken out by their record, never a second one, never deleted.
+rm -rf run_locker && mkdir -p run_locker/mods/Kerosene && cp -r ../../data/* run_locker/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_locker/" KEROSENE_SIM_LOCKER=1 ./sim
+rm -rf run_locker
 # NEW tags (0.10.3): two sessions.
 rm -rf run_new && mkdir -p run_new/mods/Kerosene && cp -r ../../data/* run_new/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_new/" KEROSENE_SIM_NEW=1 ./sim
@@ -261,6 +408,10 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread ../wheel_probe_test.cpp -o "$d
 # Grip (0.10.3).
 rm -rf run_grip && mkdir -p run_grip/mods/Kerosene && cp -r ../../data/* run_grip/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_grip/" KEROSENE_SIM_GRIP=1 ./sim
+# Show Startup Notification (0.15.5, #573): three starts.
+rm -rf run_startup && mkdir -p run_startup/mods/Kerosene && cp -r ../../data/* run_startup/mods/Kerosene/
+for n in 1 2 3; do KEROSENE_SIM_ROOT="$PWD/run_startup/" KEROSENE_SIM_STARTUP=$n ./sim; done
+rm -rf run_startup
 # Vehicle Jump (0.10.3).
 rm -rf run_vjump && mkdir -p run_vjump/mods/Kerosene && cp -r ../../data/* run_vjump/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_vjump/" KEROSENE_SIM_VJUMP=1 ./sim
@@ -268,9 +419,16 @@ KEROSENE_SIM_ROOT="$PWD/run_vjump/" KEROSENE_SIM_VJUMP=1 ./sim
 rm -rf run_padkeys && mkdir -p run_padkeys/mods/Kerosene && cp -r ../../data/* run_padkeys/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_padkeys/" KEROSENE_SIM_PADKEYS=1 ./sim
 KEROSENE_SIM_ROOT="$PWD/run_padkeys/" KEROSENE_SIM_PADKEYS=2 ./sim
+# Pause Mission Timers (0.15.5, #387).
+rm -rf run_mtimers && mkdir -p run_mtimers/mods/Kerosene && cp -r ../../data/* run_mtimers/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_mtimers/" KEROSENE_SIM_MTIMERS=1 ./sim
+rm -rf run_mtimers
 # The pad works the menu (0.10.2), and Spooner Mode on a pad: flying, looking, the object browser, rotating (0.12.0).
 rm -rf run_pad && mkdir -p run_pad/mods/Kerosene && cp -r ../../data/* run_pad/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_pad/" KEROSENE_SIM_PAD=1 ./sim
+# Match PC Clock, Faster Clock and Random Weather (0.15.5): a game clock that runs, against the PC's.
+rm -rf run_clock && mkdir -p run_clock/mods/Kerosene && cp -r ../../data/* run_clock/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_clock/" KEROSENE_SIM_CLOCK=1 ./sim
 # Key Bindings and Reload Plugins (0.11.0, Gamen0ut's #109): two sessions.
 rm -rf run_keybinds && mkdir -p run_keybinds/mods/Kerosene && cp -r ../../data/* run_keybinds/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_keybinds/" KEROSENE_SIM_KEYBINDS=1 ./sim
@@ -287,6 +445,12 @@ done
 # Mod Shop, Saved Vehicles, Brake Power, versions (0.11.1).
 rm -rf run_shop && mkdir -p run_shop/mods/Kerosene && cp -r ../../data/* run_shop/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_shop/" KEROSENE_SIM_SHOP=1 ./sim
+# Mod Shop setups (0.15.5, #363).
+rm -rf run_setups && mkdir -p run_setups/mods/Kerosene && cp -r ../../data/* run_setups/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_setups/" KEROSENE_SIM_SETUPS=1 ./sim
+# The 64-piece test of the lab builds, whole and interrupted (0.15.5, fulltest.cpp).
+rm -rf run_full64 && mkdir -p run_full64/mods/Kerosene && cp -r ../../data/* run_full64/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_full64/" KEROSENE_SIM_FULL64=1 ./sim
 # Saved outfit names (#319). Keep all writes in a fresh profile.
 (
 outfit_run=$(mktemp -d)
@@ -295,6 +459,10 @@ mkdir -p "$outfit_run/mods/Kerosene"
 cp -r ../../data/. "$outfit_run/mods/Kerosene/"
 KEROSENE_SIM_ROOT="$outfit_run/" KEROSENE_SIM_OUTFITS=1 ./sim
 )
+# Add All to Wardrobe (0.15.5, #250): its page, one kind of clothing, Stop.
+rm -rf run_addall && mkdir -p run_addall/mods/Kerosene && cp -r ../../data/* run_addall/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_addall/" KEROSENE_SIM_ADDALL=1 ./sim
+rm -rf run_addall
 # Vehicle Pictures (0.13.0): the game's own pictures, when its store is there (KEROSENE_SIM_TTPF, else skipped).
 rm -rf run_vpic && mkdir -p run_vpic/mods/Kerosene && cp -r ../../data/* run_vpic/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_vpic/" KEROSENE_SIM_VPIC=1 ./sim

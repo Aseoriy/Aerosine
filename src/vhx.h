@@ -46,6 +46,8 @@ enum class State : uint8_t {
 void start();
 
 const Calls& calls();
+// Is ViceHook.dll the one that VISE brings (its "bridge")? Its radio works in another way: see stationOn in undo.cpp.
+bool viseBridge();
 State state(Feature f);
 inline bool ready(Feature f) { return state(f) == State::Ready; }
 // Is ready more than "nobody said no"? False for what ViceHook can't answer for: ask() in vhx.cpp says which.

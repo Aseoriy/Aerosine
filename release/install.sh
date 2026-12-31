@@ -519,22 +519,72 @@ install_bandaid() {
   return 0
 }
 
+# ---- Install into one larp-more-better folder ($1: the one with larp-launcher.exe) ------------------------------
+# It loads mods itself, so Aerosine goes in mods with no loader, and one from an earlier install goes: 0.9 can stop at
+# startup with it (issue #594). As :install_lmb in install.bat, which says why.
+our_loader() {
+  [ -f "$1" ] || return 1
+  same_file "$SRC/bin/xinput1_4.dll" "$1" || LC_ALL=C tr -d '\000' < "$1" 2>/dev/null | LC_ALL=C grep -a -q -F "ViceHook"
+}
+install_lmb() {
+  local R f up
+  R="$(full "$1")"
+  REC="larp-more-better|larp|$R"
+  wait_closed larp.exe larp-znver5.exe || return 1
+  install_mods "$R/mods" "larp-more-better" "$R" "F4 (larp-more-better keeps F5 to F10 and Ctrl+F12 for its own keys)" || return 1
+  if our_loader "$R/bin/xinput1_4.dll" || { [ -f "$R/bin/xinput1_4.dll" ] && [ -e "$R/mods/ViceHookLoader.log" ]; }; then
+    to_backup "$R/bin/xinput1_4.dll" "the larp loader in bin (larp-more-better loads mods itself)" || return 1
+  fi
+  if is_lmb9 "$R" && our_loader "$R/xinput1_4.dll"; then
+    to_backup "$R/xinput1_4.dll" "the larp loader beside larp.exe (larp-more-better 0.9 can stop at startup with it)" || return 1
+  fi
+  # Only the first ViceHook that starts is used, and an older one here can start before the one in mods.
+  for f in "$R/bin/Aerosine.asi" "$R/Aerosine.asi"; do [ -f "$f" ] && { to_backup "$f" "an Aerosine.asi in the wrong folder" || return 1; }; done
+  for f in "$R/bin/ViceHook.dll" "$R/ViceHook.dll"; do [ -f "$f" ] && { to_backup "$f" "a ViceHook.dll in the wrong folder" || return 1; }; done
+  if is_lmb9 "$R"; then
+    [ -e "$R/xinput1_4.dll" ] && say "   Note: another mod's xinput1_4.dll is beside larp.exe. If the game doesn't start, move that file away first."
+    up="$(full "$R/..")"
+    if [ -e "$up/mods/ViceHook.dll" ]; then
+      say "   Note: there is another ViceHook one folder up, and it starts instead of this one. Move that folder away:"
+      say "     \"$up/mods\""
+    fi
+  fi
+  remember_folder installer-larp-folder.txt "$R"
+  return 0
+}
+
 # ---- Install into one Vodka folder: $1 the one with vodka.exe -----------------------------------------------
 install_vodka() {
-  local R UP f rc VNAME
+  local R UP f rc VNAME VEXE VMEMO tqn
   R="$(full "$1")"
   LD="$R/xinput1_4.dll"
-  kind "$R"; VNAME="Vodka"; [ "$KIND" = "vodka-rdna" ] && VNAME="vodka-rdna"
+  kind "$R"; VNAME="$KIND"; VEXE="vodka.exe"; VMEMO="installer-vodka-folder.txt"
+  case "$VNAME" in
+    vodka-rdna) VMEMO="installer-vodka-rdna-folder.txt" ;;
+    "Vodka Continued") VEXE="vodka-continued.exe"; VMEMO="installer-vodka-continued-folder.txt" ;;
+    Tequila) VEXE="tequila.exe"; VMEMO="installer-tequila-folder.txt" ;;
+    *) VNAME="Vodka" ;;
+  esac
   REC="$VNAME|larp|$R"
-  wait_closed vodka.exe || return 1
+  wait_closed "$VEXE" || return 1
   # Vodka releases before the rename ran as larp.exe (beside vodka-launcher.exe).
-  if ! has "$R" "vodka.exe"; then wait_closed larp.exe || return 1; fi
+  if ! has "$R" "$VEXE"; then wait_closed larp.exe || return 1; fi
   loader_check "$R"; rc=$?
   [ "$rc" -eq 2 ] && return 0
+  # Aerosine put into Tequila's native folder (0.15.5): its settings come along, unless there are some already, and
+  # its files go to the backup.
+  tqn=""; [ "$VNAME" = "Tequila" ] && [ -f "$R/native/mods/Aerosine.asi" ] && tqn=1
+  if [ -n "$tqn" ] && [ -d "$R/native/mods/Aerosine" ] && [ ! -e "$R/mods/Aerosine/settings.ini" ]; then
+    { mkdir -p -- "$R/mods/Aerosine" && cp -r -- "$R/native/mods/Aerosine/." "$R/mods/Aerosine/"; } || { say "   Couldn't copy the settings from \"$R/native/mods\"."; RC=1; return 1; }
+  fi
   install_mods "$R/mods" "$VNAME" "$R" "" || return 1
+  if [ -n "$tqn" ]; then
+    for f in "$R/native/mods/Aerosine.asi" "$R/native/mods/ViceHook.dll"; do [ -f "$f" ] && { to_backup "$f" "a copy in Tequila's native folder" || return 1; }; done
+    if [ -f "$R/native/xinput1_4.dll" ] && [ -f "$R/native/mods/ViceHookLoader.log" ]; then to_backup "$R/native/xinput1_4.dll" "a loader in Tequila's native folder" || return 1; fi
+  fi
   loader_copy || return 1
-  say "   Installed: xinput1_4.dll beside vodka.exe (the zip's bin/xinput1_4.dll: $VNAME has no bin folder,"
-  say "   it loads the copy beside vodka.exe)."
+  say "   Installed: xinput1_4.dll beside $VEXE (the zip's bin/xinput1_4.dll: $VNAME has no bin folder,"
+  say "   it loads the copy beside $VEXE)."
   sdl3_into "$R" ""
   [ "$SRC" = "$R" ] && say "   You extracted the zip into Vodka's folder: the bin folder it made there isn't used."
   for f in "$R/Aerosine.asi" "$R/bin/Aerosine.asi"; do [ -f "$f" ] && { to_backup "$f" "an Aerosine.asi in the wrong folder" || return 1; }; done
@@ -548,9 +598,9 @@ install_vodka() {
     say "   The loader starts that one, not this install, so Aerosine may be an older copy or not start."
     say "   Move Vodka's folder out of \"$UP\", or take that mods folder out of it. Nothing was changed there."
   fi
-  say "   In game, open the menu with F4 ($VNAME keeps F5 to F10 for its own keys)."
+  say "   In game, open the menu with F4 ($VNAME keeps $([ "$VNAME" = "Tequila" ] && printf "F1, F3 and F5 to F12" || printf "F5 to F10") for its own keys)."
   proton_note
-  if [ "$VNAME" = "vodka-rdna" ]; then remember_folder installer-vodka-rdna-folder.txt "$R"; else remember_folder installer-vodka-folder.txt "$R"; fi
+  remember_folder "$VMEMO" "$R"
   return 0
 }
 
@@ -705,13 +755,31 @@ is_larp() {
   [ -n "$1" ] && [ -d "$1" ] || return 1
   local P
   P="$(full "$1")"
-  if has "$P/bin" "larp*.exe"; then LARP="$P"; return 0; fi
+  if has "$P/bin" "larp*.exe" || is_lmb9 "$P"; then LARP="$P"; return 0; fi
   # Nerr: its folder has runtime/bin/larp.exe; Aerosine goes into runtime (laid out like larp's folder).
   if has "$P/runtime/bin" "larp*.exe"; then LARP="$P/runtime"; return 0; fi
   has "$P" "larp*.exe" || return 1
   [ "$(lower "${P##*/}")" = "bin" ] || return 1
   LARP="$(full "$P/..")"
   return 0
+}
+# Is $1 larp-more-better 0.9 or newer? Its larp.exe is beside larp-launcher.exe, not in bin, and only there once Native
+# Setup made it (issue #570). As :is_lmb9 in install.bat.
+is_lmb9() {
+  [ -e "$1/larp-launcher.exe" ] && [ ! -e "$1/COPYRIGHT-GIMZZY.txt" ] || return 1
+  [ -e "$1/larp_runtime.dll" ] && return 0
+  has "$1/bin" "larp*.exe" && return 1
+  [ -e "$1/release-manifest.json" ] || [ -e "$1/larp-manifest.json" ]
+}
+# larp-more-better, any version: up to 0.8 its BUILD.txt or README.md says so.
+is_lmb() {
+  local f
+  is_lmb9 "$1" && return 0
+  has "$1/bin" "larp*.exe" || return 1
+  for f in "$1/BUILD.txt" "$1/bin/BUILD.txt"; do
+    [ -f "$f" ] && grep -a -i -q -E '^(larp-more-better|LarpMoreBetter)' "$f" && return 0
+  done
+  [ -f "$1/README.md" ] && grep -a -i -q -E '^# (larp-more-better|LarpMoreBetter)' "$1/README.md"
 }
 # Is $1 bandaid's folder (larp built from source runs the same way)? Sets BANDAID to the folder with the program.
 is_bandaid() {
@@ -729,16 +797,19 @@ is_bandaid() {
   return 1
 }
 # Is $1 Vodka's folder (or vodka.exe, or a folder with bin/vodka.exe)? Sets VODKA. An older Vodka runs as larp.exe
-# beside vodka-launcher.exe.
+# beside vodka-launcher.exe. Vodka Continued (vodka-continued.exe) and Tequila (tequila.exe) are forks laid out the same.
 is_vodka() {
   [ -n "$1" ] || return 1
   local VP
   VP="$(full "$1")"
   if [ ! -d "$VP" ]; then
-    [ "$(lower "${VP##*/}")" = "vodka.exe" ] || return 1
+    case "$(lower "${VP##*/}")" in vodka.exe|vodka-continued.exe|tequila.exe|vodka-launcher.exe|vodka-continued-launcher.exe|tequila-launcher.exe) ;; *) return 1 ;; esac
     VP="$(dirname -- "$VP")"
   fi
-  if has "$VP" "vodka.exe"; then VODKA="$VP"; return 0; fi
+  # Tequila's native version runs from its native folder, as a tequila.exe of its own; its mods are the ones beside
+  # the tequila.exe above it (0.15.5).
+  if [ "$(lower "${VP##*/}")" = "native" ] && has "${VP%/*}" "tequila.exe"; then VP="${VP%/*}"; fi
+  if has "$VP" "vodka.exe" || has "$VP" "vodka-continued.exe" || has "$VP" "tequila.exe"; then VODKA="$VP"; return 0; fi
   if has "$VP" "larp.exe" && has "$VP" "vodka-launcher.exe"; then VODKA="$VP"; return 0; fi
   if has "$VP/bin" "vodka.exe"; then VODKA="$VP/bin"; return 0; fi
   return 1
@@ -803,17 +874,21 @@ minixs_found_list() {
 }
 minixs_list_add() { local q; for q in "${MINIXS_LIST[@]}"; do [ "$q" = "$1" ] && return 0; done; MINIXS_LIST+=("$1"); }
 
-# Which one is folder $1? Sets KIND: larp, Nerr, Vodka, bandaid, larp (built from source) or MiniXS.
+# Which one is folder $1? Sets KIND: larp, larp-more-better, Nerr, Vodka, bandaid, larp (built from source) or MiniXS.
 kind() {
   KIND="larp"
   local p
   p="$(full "$1")"
   case "$(lower "$p")" in */appdata/local/larp/mods) KIND="MiniXS"; return 0 ;; esac
+  # Before Vodka: Vodka Continued is unpacked over a Vodka folder, where vodka.exe can stay behind.
+  if has "$p" "vodka-continued.exe"; then KIND="Vodka Continued"; return 0; fi
+  if has "$p" "tequila.exe"; then KIND="Tequila"; return 0; fi
   if has "$p" "vodka.exe"; then
     # vodka-rdna: VGLALALA's AMD fork of Vodka (the same vodka.exe, launcher and keys); its README says so
     KIND="Vodka"; [ -f "$p/README.md" ] && head -n 1 "$p/README.md" | grep -q '^# vodka-rdna' && KIND="vodka-rdna"
     return 0
   fi
+  if is_lmb "$p"; then KIND="larp-more-better"; return 0; fi
   if has "$p" "bandaid*.exe"; then KIND="bandaid"; return 0; fi
   if has "$p" "larp*.exe" && [ -e "$p/../../.larp-root" ]; then KIND="larp (built from source)"; return 0; fi
   if has "$p" "larp.exe" && has "$p" "vodka-launcher.exe"; then KIND="Vodka"; return 0; fi
@@ -834,7 +909,7 @@ larp_running() {
   local line exe dir
   while IFS= read -r line; do
     exe="${line%%|*}"
-    case "$(lower "${exe##*/}")" in larp*.exe|bandaid*.exe|nerr*.exe|vodka*.exe) ;; *) continue ;; esac
+    case "$(lower "${exe##*/}")" in larp*.exe|bandaid*.exe|nerr*.exe|vodka*.exe|tequila*.exe) ;; *) continue ;; esac
     dir="$(dirname -- "$exe")"
     if is_larp "$dir"; then add_cand "$LARP"; continue; fi
     if is_vodka "$dir"; then add_cand "$VODKA"; continue; fi
@@ -861,7 +936,7 @@ vodka_launcher_config() {
   local pfx u f exe
   for pfx in "${PREFIXES[@]}"; do
     for u in "$pfx"/drive_c/users/*; do
-     for f in "$u/AppData/Roaming/app.skuza.vodka/launcher-config.json" "$u/AppData/Roaming/app.vglalala.vodka-rdna/launcher-config.json"; do
+     for f in "$u/AppData/Roaming/app.skuza.vodka/launcher-config.json" "$u/AppData/Roaming/app.vglalala.vodka-rdna/launcher-config.json" "$u/AppData/Roaming/app.tequila.launcher/launcher-config.json"; do
       [ -f "$f" ] || continue
       exe="$(tr -d '\r' < "$f" | sed -n 's/.*"larpExe"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
       exe="${exe//\\\\/\\}"
@@ -871,8 +946,8 @@ vodka_launcher_config() {
      done
     done
   done
-  # The launcher on Linux keeps its settings in ~/.config.
-  for f in "$HOME/.config/app.skuza.vodka/launcher-config.json" "$HOME/.config/app.vglalala.vodka-rdna/launcher-config.json"; do
+  # The launcher on Linux keeps its settings in ~/.config (Vodka Continued's in vodka, its linux/README.md).
+  for f in "${XDG_CONFIG_HOME:-$HOME/.config}/vodka/launcher-config.json" "$HOME/.config/app.skuza.vodka/launcher-config.json" "$HOME/.config/app.vglalala.vodka-rdna/launcher-config.json"; do
     [ -f "$f" ] || continue
     exe="$(tr -d '\r' < "$f" | sed -n 's/.*"larpExe"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
     [ -n "$exe" ] && is_vodka "$(dirname -- "$(clean_path "$exe")")" && add_cand "$VODKA"
@@ -884,7 +959,7 @@ vodka_launcher_config() {
 scan() {
   local d="$1" depth="$2" s
   [ -d "$d" ] || return 0
-  if has "$d/bin" "larp*.exe"; then add_cand "$d"; fi
+  if has "$d/bin" "larp*.exe" || is_lmb9 "$d"; then add_cand "$d"; fi
   if has "$d/target/release" "bandaid*.exe"; then add_cand "$d/target/release"; fi
   if [ -e "$d/.larp-root" ] && has "$d/target/release" "larp*.exe"; then add_cand "$d/target/release"; fi
   if has "$d" "bandaid*.exe"; then add_cand "$d"; fi
@@ -930,6 +1005,8 @@ find_larp_cands() {
   larp_remembered installer-larp-folder.txt
   larp_remembered installer-vodka-folder.txt
   larp_remembered installer-vodka-rdna-folder.txt
+  larp_remembered installer-vodka-continued-folder.txt
+  larp_remembered installer-tequila-folder.txt
   vodka_launcher_config
   larp_scan
 }
@@ -1067,7 +1144,7 @@ vd_home_for() {
 # =================================================================================================================
 start_menu() {
   local zipfor="VIctory, foxhound, Ocean Drive and darner"
-  [ -f "$SRC/bin/xinput1_4.dll" ] && zipfor="larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, vodka-rdna, MiniXS and bandaid"
+  [ -f "$SRC/bin/xinput1_4.dll" ] && zipfor="larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna, MiniXS and bandaid"
   SAID_FOR=1
   say " This zip is for $zipfor."
   say " Close the game first. Nothing is changed until you say yes."
@@ -1122,7 +1199,7 @@ vd_flow() {
   n="${#VDC[@]}"
   if [ "$n" -eq 0 ]; then
     say " Couldn't find VIctory's or darner's folder in a Wine prefix yet (a layer makes it the first time it runs)."
-    say " Playing under larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, vodka-rdna or bandaid? Download the larp zip instead."
+    say " Playing under larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna or bandaid? Download the larp zip instead."
     say " Playing under MiniXS? Run:  bash install.sh minixs"
     if [ -n "$YES" ]; then RC=1; return; fi
     say " Easiest: start the game, then run install.sh again (a layer that is running is found by itself). Or:"
@@ -1243,7 +1320,7 @@ minixs_given() {
 # ---- larp zip ---------------------------------------------------------------------------------------------------------
 larp_flow() {
   local i n k pick P
-  if [ -z "$SAID_FOR" ]; then say " This zip is for larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, vodka-rdna, MiniXS and bandaid."; say ""; fi
+  if [ -z "$SAID_FOR" ]; then say " This zip is for larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna, MiniXS and bandaid."; say ""; fi
   if [ "$MODE" = "paste" ]; then larp_ask; return; fi
   if [ -n "$WANT" ]; then
     P="$(clean_path "$WANT")"
@@ -1253,12 +1330,13 @@ larp_flow() {
     if is_bandaid "$P"; then install_any "$BANDAID"; return; fi
     say " \"$P\" isn't larp's, Vodka's or bandaid's folder: there's no bin/larp.exe (runtime/bin/larp.exe"
     say " for Nerr), vodka.exe or target/release/bandaid.exe in it. For MiniXS, run:  bash install.sh minixs"
+    say " larp-more-better: its folder is the one with larp-launcher.exe."
     RC=1; return
   fi
   # Extracted into larp's or Vodka's folder, or into a folder inside it?
   if is_larp "$SRC" || is_larp "$SRC/.."; then larp_confirm "$LARP" "This zip was extracted into"; return; fi
   if is_vodka "$SRC" || is_vodka "$SRC/.."; then larp_confirm "$VODKA" "This zip was extracted into"; return; fi
-  say " Looking for larp, Nerr, Vodka, vodka-rdna, MiniXS and bandaid..."
+  say " Looking for larp, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna, MiniXS and bandaid..."
   find_larp_cands
   say ""
   n="${#CAND[@]}"
@@ -1308,6 +1386,7 @@ larp_ask() {
     paste_help
     say "   larp, GIMZZY's build, larp-amd   the folder with a \"bin\" folder and series-x.cmd (play.cmd in"
     say "                                    GIMZZY's build), or larp's Linux package folder"
+    say "   larp-more-better                 the folder with larp-launcher.exe"
     say "   Nerr                             the Nerr folder (with Nerr Launcher.exe)"
     say "   Vodka                            the folder with vodka.exe and vodka-launcher.exe"
     say "   MiniXS                           the folder with MiniXS.exe, or just type: minixs"
@@ -1329,7 +1408,7 @@ larp_ask() {
       RC=1; return
     fi
     say " There's no bin/larp.exe (runtime/bin/larp.exe for Nerr), vodka.exe, MiniXS.exe or"
-    say " target/release/bandaid.exe in \"$P\"."
+    say " target/release/bandaid.exe in \"$P\", and it isn't larp-more-better's folder (with larp-launcher.exe)."
     say " Paste the folder you start the game from."
   done
 }
@@ -1352,9 +1431,10 @@ install_any() {
   esac
   kind "$1"
   case "$KIND" in
-    Vodka|vodka-rdna) install_vodka "$1" ;;
+    Vodka|vodka-rdna|"Vodka Continued"|Tequila) install_vodka "$1" ;;
     MiniXS) MINIXS_EXE_DIR=""; install_minixs "$1" ;;
     bandaid|"larp (built from source)") install_bandaid "$1" ;;
+    larp-more-better) install_lmb "$1" ;;
     *) install_larp "$1" ;;
   esac
 }

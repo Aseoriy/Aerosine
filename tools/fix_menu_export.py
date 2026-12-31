@@ -45,6 +45,7 @@ ROWS = {
     ("Handling Tuner", "Gears"): (None, None),
     ("Vehicle Spawner", "My License Plate"): (None, None),
     ("Recording & Capture", "Take Screenshot"): (None, None),
+    ("Mission", "Pause Mission Timers"): (None, "exp"),
 }
 # Diagnostics > ViceHook Features, as buildVhxPage (src/settings.cpp) writes it when everything is ready
 FEATURES, READY = "ViceHook Features", "Ready to Use"
@@ -59,10 +60,21 @@ def dump(row):
     return json.dumps(row, ensure_ascii=False, separators=(",", ":"))
 
 
+LAB_ONLY = {"Test: 64 Pieces"}  # the simulator has it as a lab build does (src/fulltest.cpp); players don't
+
 fixed = 0
 for page in json.loads(text)["pages"].values():
     for row in page["items"]:
         old = dump(row)
+        if row["label"] in LAB_ONLY:
+            for gone in ("," + old, old + ","):
+                if text.count(gone) == 1:
+                    text = text.replace(gone, "")
+                    fixed += 1
+                    break
+            else:
+                sys.exit(f"{row['label']}: its line was not found once in {path}")
+            continue
         features = page["title"] == FEATURES
         if features or row["label"] == FEATURES and row.get("info", "").startswith("0 of "):
             if row["label"] in (FEATURES, READY):

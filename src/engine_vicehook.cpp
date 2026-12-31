@@ -205,6 +205,47 @@ bool waypoint(Vec3* out) {
     *out = toVec3(MAP::_GET_WAYPOINT_COORDS());
     return true;
 }
+
+// Only slot zero belongs to the player's map pin. Reacquire it on each read: the game can replace
+// the route as well as trim points from its start. Never follow the fallback table on an unknown build.
+std::vector<Vec3> waypointRoute(Vec3 pin) {
+    const auto& gps = table().gps;
+    if (!build::known() || !gps.manager) return {};
+    const uintptr_t image = reinterpret_cast<uintptr_t>(getGameBase());
+    if (!image) return {};
+    auto read = [](uintptr_t base, uintptr_t offset, void* out, size_t bytes) {
+        if (base < 0x10000 || base > UINTPTR_MAX - offset) return false;
+        size_t got = 0;
+        return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(base + offset), out, bytes, &got) && got == bytes;
+    };
+    auto snapshot = [&](std::vector<Vector3>& points) {
+        uintptr_t manager, slot;
+        int count;
+        uint8_t state[2], calculating, dirty;
+        Vector3 dest;
+        if (!read(image, gps.manager, &manager, sizeof manager) || !read(manager, gps.slots, &slot, sizeof slot) ||
+            !read(slot, gps.state, state, sizeof state) || !state[0] || !state[1] ||
+            !read(slot, gps.calculating, &calculating, 1) || calculating || !read(slot, gps.dirty, &dirty, 1) || dirty ||
+            !read(slot, gps.destination, &dest, sizeof dest) || !(dist2d(toVec3(dest), pin) < 25.f) ||
+            !read(slot, gps.count, &count, sizeof count) || count < 2 || count > gps.maxPoints) return false;
+        points.resize(count);
+        return read(slot, gps.points, points.data(), points.size() * sizeof(Vector3));
+    };
+    // Even a reroute with the same point count can change a turn in the middle.
+    std::vector<Vector3> a, b;
+    if (!snapshot(a) || !snapshot(b) || a.size() != b.size() || std::memcmp(a.data(), b.data(), a.size() * sizeof(Vector3))) return {};
+    std::vector<Vec3> route;
+    route.reserve(a.size());
+    for (const auto& p : a) {
+        if (!(std::abs(p.x) < 64000.f && std::abs(p.y) < 64000.f && std::abs(p.z) < 64000.f)) return {};
+        route.push_back(toVec3(p));
+    }
+    // The way it's stored isn't relied on: the end by the waypoint is the end, and you're by the other one.
+    const Vec3 at = toVec3(game::coords(game::me()));
+    if (dist2d(route.back(), pin) > 60.f && dist2d(route.front(), pin) < dist2d(route.back(), pin) && dist2d(route.back(), at) < dist2d(route.front(), at))
+        std::reverse(route.begin(), route.end());
+    return route;
+}
 void clock(int* h, int* m) {
     *h = CLOCK::GET_CLOCK_HOURS();
     *m = CLOCK::GET_CLOCK_MINUTES();

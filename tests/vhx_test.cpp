@@ -37,7 +37,7 @@ namespace wine { std::string scripts(std::string s) { return s; } }  // the real
 struct Known { std::string name; uint32_t since; int feature; };
 static std::vector<Known> g_known;
 static std::vector<std::string> g_features;
-static bool g_dllThere = true, g_allZero = false;
+static bool g_dllThere = true, g_allZero = false, g_vise = false;
 static uint32_t g_have = 0x001D02;
 static std::set<std::string> g_stripped, g_zero;
 static int g_lookups = 0, g_asked = 0, g_wrongAsks = 0, g_soundAsks = 0;
@@ -46,6 +46,7 @@ uint32_t getHookVersion() { return g_have; }
 static bool exported(const std::string& n) {
     if (g_stripped.count(n)) return false;
     if (n == "getHookFeature") return g_have >= 0x000C00;
+    if (n == "vise_compat_vicehook_init") return g_vise;
     for (const Known& k : g_known) if (k.name == n) return k.since <= g_have;
     return false;
 }
@@ -56,7 +57,7 @@ static int fakeFeature(const char* n) {
     return g_allZero || g_zero.count(n) ? 0 : 1;
 }
 static void fakeCall() {}
-static HMODULE testModule(const wchar_t* name) { return g_dllThere && !wcscmp(name, L"ViceHook.dll") ? reinterpret_cast<HMODULE>(1) : nullptr; }
+static HMODULE testModule(const wchar_t* name) { return !wcscmp(name, L"vise_core.dll") || (g_dllThere && !wcscmp(name, L"ViceHook.dll")) ? reinterpret_cast<HMODULE>(1) : nullptr; }
 static FARPROC testProc(HMODULE m, const char* name) {
     ++g_lookups;
     if (!m || !exported(name)) return nullptr;
@@ -126,7 +127,13 @@ int main() {
     dll(0x002000), start();
     check(vhx::readyCount() == features, "0.32.0: everything ready");
     check(vhx::calls().vehiclePlateSet && vhx::calls().captureScreen, "the pointers are there");
-    check(g_lookups == int(g_known.size()) + 1 && g_asked == int(g_known.size()) - sounds, "each call looked up once and asked once");
+    check(g_lookups == int(g_known.size()) + 2 && g_asked == int(g_known.size()) - sounds, "each call looked up once and asked once");
+    check(!vhx::viseBridge(), "the real ViceHook, with vise_core.dll beside it: not VISE's");
+    g_vise = true, start();
+    check(vhx::viseBridge() && vhx::readyCount() == features, "VISE's own ViceHook.dll is known by its export");
+    g_dllThere = false, start();
+    check(!vhx::viseBridge(), "no ViceHook.dll: not VISE's");
+    g_vise = false, dll(0x002000), start();
     check(sounds == 6 && g_soundAsks == 0, "but not the sound calls: asking would start Windows' sound");
     check(oneGoodLine() && g_logs[0] == util::fmt("vicehook: ViceHook 0.32.0, %d of %d calls found, every feature is ready", calls, calls), "one short log line");
     check(vhx::why(Feature::Plates).empty(), "no reason");

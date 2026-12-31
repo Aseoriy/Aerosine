@@ -5,6 +5,7 @@ namespace drive {
 int buildMenu();
 void load();
 void tick(double seconds);
+bool menuHasControls();
 bool draw();
 void off();
 void detach();

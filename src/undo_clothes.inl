@@ -205,6 +205,7 @@ Step bring(WornSlot& s, uint32_t item, const uint8_t* key, bool own, double now,
         return *why = "the game took it, but it doesn't show", Step::Failed;
     }
     const int loaded = metaped::pieceLoaded(k);
+    if (loaded == 1 && metaped::fullForNow(p, item)) return Step::Waits;  // 0.15.5 (#551): a whole look is going on, or a piece coming off
     if (loaded == 1) {
         if (!own && !sameHas(s.ours, item)) s.ours.push_back(item);
         s.put = now;  // before the call: a fault in it can still have put it on

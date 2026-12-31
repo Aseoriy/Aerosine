@@ -34,7 +34,9 @@
 // Translations (0.10.0): weapon and category names in the selected language, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
 #include "kerosene.h"
+#include "gun_locker.h"
 #include "saved_lines.h"
+#include "search_text.h"
 #include "undo.h"
 
 #include "weapons_catalog.inc"
@@ -219,24 +221,65 @@ using namespace inv;
 // transaction: research/weapons/NOTES.md) let the next give work (checked in game by the reporter). Only after a give
 // failed, and only a record in the weapon locker of a weapon that's neither carried nor "got": a give that works never
 // removes anything. How many were removed.
+// 0.15.5 (#432): that native deletes whatever it's given, a gun of theirs with every part on it too, and a gun put away
+// in the locker looks just like such a record. So a gun is only removed when it was never kept, or when it wasn't there
+// before this give (`before`: lockerRecords from then). Throwables have nothing on them: those as before.
 constexpr uint32_t kRemoveReason = 0x8F86DE4Fu;   // the reason the game's own removes pass
-int clearGhosts(const Ped& p, uint32_t w) {
-    if (carried(p, w) || WEAPON::HAS_PED_GOT_WEAPON(p, w, 0, FALSE)) return 0;
+using LockerRecords = std::vector<gunlocker::Record>;
+LockerRecords recordsIn(int inv, const uint64_t locker[2], uint32_t w) {
+    LockerRecords out;
+    PartRec l;
+    if (!recOf(inv, locker, &l)) return out;
+    for (uint32_t i = 0; i < l.kids(); ++i) {
+        PartRec k;
+        if (!childOf(inv, locker, i, &k) || k.item() != w) continue;
+        gunlocker::Record r;
+        memcpy(r.guid, k.b, 16);
+        r.slot = k.slot();
+        r.parts = k.kids();
+        out.push_back(r);
+    }
+    return out;
+}
+// The weapon locker under p's own character.
+bool lockerOf(const Ped& p, int inv, uint64_t out[2], bool* sure = nullptr) {
+    uint64_t node[2];
+    PartRec me;
+    if (inv == 0 || inv == -1 || !characterNode(p, inv, node, sure) || !recOf(inv, node, &me)) return false;
+    for (uint32_t i = 0; i < me.kids(); ++i) {
+        PartRec k;
+        if (childOf(inv, node, i, &k) && k.item() == kWeaponLocker) return memcpy(out, k.b, 16), true;
+    }
+    return false;
+}
+// Only from a locker that's known to be p's: what's found here can be removed, and a guess could be the other lead's.
+LockerRecords lockerRecords(const Ped& p, uint32_t w) {
+    if (game::leadOf(p) < 0) return {};  // nobody else has one, and a guess reads the whole wardrobe each time
     const int inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(p);
-    if (inv == 0 || inv == -1 || INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID(inv, w, FALSE) <= 0) return 0;
+    uint64_t locker[2];
+    bool sure = false;
+    return lockerOf(p, inv, locker, &sure) && sure ? recordsIn(inv, locker, w) : LockerRecords{};
+}
+bool throwable(uint32_t w);  // below, with the loadouts' kinds
+int clearGhosts(const Ped& p, uint32_t w, const LockerRecords& before) {
+    if (carried(p, w) || WEAPON::HAS_PED_GOT_WEAPON(p, w, 0, FALSE)) return 0;
     int removed = 0;
     for (int n = 0; n < 4; ++n) {  // one each in the report; a few at most
-        Found f;
-        if (!findMine(p, inv, w, &f) || f.parentItem != kWeaponLocker) break;
-        alignas(16) uint64_t g[4] = {f.guid[0], f.guid[1], 0, 0};
+        const LockerRecords all = lockerRecords(p, w);
+        const auto r = std::find_if(all.begin(), all.end(), [&](const gunlocker::Record& x) { return throwable(w) || gunlocker::mayDelete(x, before); });
+        if (r == all.end()) {
+            if (!all.empty()) util::log("give weapon %08X: it's in the weapon locker (slot %08X); left there", w, all[0].slot);
+            break;
+        }
+        alignas(16) uint64_t g[4] = {r->guid[0], r->guid[1], 0, 0};
         vh::invoke<int>(0x6E7EEB7AAE3C48EAull, p, g, kRemoveReason);  // _REMOVE_WEAPON_FROM_PED_BY_GUID(ped, GUID*, reason)
         bool gone = false;
         for (int i = 0; i < 30 && !gone; ++i) {
             WAIT(0);
-            Found now;
-            gone = !findMine(p, inv, w, &now) || now.guid[0] != f.guid[0] || now.guid[1] != f.guid[1];
+            const LockerRecords now = lockerRecords(p, w);
+            gone = std::none_of(now.begin(), now.end(), [&](const gunlocker::Record& x) { return x.guid[0] == g[0] && x.guid[1] == g[1]; });
         }
-        util::log("give weapon %08X: a record in the weapon locker that isn't on you (slot %08X): %s", w, f.slot,
+        util::log("give weapon %08X: a record in the weapon locker that isn't on you (slot %08X): %s", w, r->slot,
                   gone ? "removed by its GUID" : "still there after removing it by its GUID");
         if (!gone) break;
         ++removed;
@@ -244,11 +287,203 @@ int clearGhosts(const Ped& p, uint32_t w) {
     return removed;
 }
 
+// ---- Guns a save keeps (0.15.5, #432 by esurfing-BYG, who found this way and tried it in game) ----------------------
+// The game's give puts a gun on the body only (slot 1D2757A5): put away or loaded, it's gone with its parts, and with
+// one of the same sort in the locker you got a second, plain one. So a gun for Jason or Lucia goes the way the game's own
+// go: one record in the locker's own slot (7A78C04D, booked as Customize Weapons books a part), then that very record is
+// asked for, with the request the game's locker and trunk screens send (gun_locker.h; the code read in 1.0.2.1:
+// research/weapons/NOTES.md). A gun they own but don't carry is that same record, so theirs comes out, parts and all.
+// Never on a guess: only the lead you are, in their own body, with their own locker found for sure; not in a mission's
+// inventory. A gun that's on the body only (the story lent it, they picked it up) stays what it is.
+enum class Keep {
+    No,       // on the body only, as addons' lent weapons and other people's
+    TakeOut,  // theirs, if they have one; else as No
+    Yes,      // theirs, and one they don't have goes into the locker
+};
+enum class Kept {
+    NoWay,     // not done here: the game's give does it
+    Yes,       // on the body, and theirs
+    OnBody,    // on the body, but a save doesn't keep that one
+    InLocker,  // theirs, but it stayed in the locker
+};
+struct MyLocker {
+    int inv = 0, who = -1;
+    uint64_t guid[2] = {};
+};
+bool myLocker(const Ped& p, MyLocker* out) {
+    if (getGameVersion() != KEROSENE_GAME_BUILD || p != game::me() || game::transformed()) return false;
+    out->who = game::lead();
+    out->inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(p);
+    bool sure = false;
+    return out->who >= 0 && !gunlocker::missionInventory(out->inv) && lockerOf(p, out->inv, out->guid, &sure) && sure;
+}
+bool stillMine(const Ped& p, const MyLocker& l) {  // after every wait: a switch or a load may have come
+    return p == game::me() && game::lead() == l.who && INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(p) == l.inv;
+}
+void askLocker(const Ped& p, int inv, const uint64_t guid[2], uint32_t way) {
+    gunlocker::Request r;
+    r.fill(inv, guid, way);
+    vh::invoke<BOOL>(0xFC28595CA0088AF6ull, p, Entity{}, &r);  // read during the call, nothing of it is kept
+}
+std::vector<uint32_t> carriedAll(const Ped& p);
+// Waits for the game: that many frames, and two seconds at least (at 240 frames a second 60 are only a quarter of one).
+template <class F> bool waitFor(int frames, F there) {
+    for (const double until = util::now() + 2.0; frames > 0 || util::now() < until; --frames) {
+        if (there()) return true;
+        WAIT(0);
+    }
+    return there();
+}
+// The game's request doesn't look for room, so that comes first: one of the same kind goes away. A gun of theirs goes back
+// into the locker; with none of those the game picks, as its own give did. Worker fiber.
+// Throwables have a place of their own: the game's room check (RVA 0x1614B50) leaves some of melee's class out of the count
+// (0x1138050). So none is put away for a melee weapon or the other way round.
+bool makeRoom(const Ped& p, const MyLocker& l, uint32_t w) {
+    const int cls = carry::weaponClass(w);
+    if (cls < 1 || cls > 3 || throwable(w)) return true;  // not limited
+    for (int n = 0; n < 4; ++n) {
+        carry::Limits lim;
+        lim.longGuns = 2, lim.handguns = 2, lim.third = 1;
+        carry::read(p, &lim);
+        std::vector<uint32_t> kind;
+        bool thrown = false;  // the game's removal of a class could take that one
+        for (uint32_t h : carriedAll(p)) {
+            if (carry::weaponClass(h) != cls) continue;
+            if (throwable(h)) thrown = true;
+            else kind.push_back(h);
+        }
+        if (int(kind.size()) < (cls == 3 ? lim.longGuns : cls == 2 ? lim.handguns : lim.third)) return true;
+        const uint32_t hand = currentWeapon(p);
+        std::vector<gunlocker::Carried> is;
+        std::vector<gunlocker::Record> rec;
+        gunlocker::Record lent;  // one that's on the body only
+        for (uint32_t h : kind) {
+            gunlocker::Carried c;
+            gunlocker::Record theirs;
+            c.inHand = h == hand;
+            bool other = false;
+            const LockerRecords all = recordsIn(l.inv, l.guid, h);
+            if (all.size() == 1 && (all[0].slot == gunlocker::kOnBody || all[0].slot == gunlocker::kOnBody2)) lent = all[0];
+            for (const gunlocker::Record& r : all) {
+                if (r.slot == gunlocker::kTheirs && !c.theirs) c.theirs = true, theirs = r;
+                else other = true;
+            }
+            if (other) c.theirs = false;  // two of them: which one is on the body isn't known
+            is.push_back(c), rec.push_back(theirs);
+        }
+        const int away = n == 0 ? gunlocker::putBack(is) : -1;
+        if (away >= 0) askLocker(p, l.inv, rec[size_t(away)].guid, gunlocker::Request::kPutAway);
+        else if (!thrown) vh::invoke<uint64_t>(0xEA2BB98924C11E6Cull, p, cls);  // _REMOVE_PED_WEAPONS_OF_TYPE(ped, carry class)
+        else if (lent.slot) {  // the same for that one
+            alignas(16) uint64_t g[4] = {lent.guid[0], lent.guid[1], 0, 0};
+            vh::invoke<int>(0x6E7EEB7AAE3C48EAull, p, g, kRemoveReason);
+        } else {
+            util::log("give weapon %08X: no room, and none of that kind can go by itself", w);
+            return false;
+        }
+        uint32_t gone = 0;
+        for (int f = 0; f < 45 && !gone; ++f) {
+            WAIT(0);
+            for (uint32_t h : kind)
+                if (!carried(p, h)) gone = h;
+        }
+        util::log("give weapon %08X: no room; %s %08X", w, !gone ? "nothing went away" : away >= 0 ? "back into the locker:" : "the game took off", gone);
+        if (!gone && away < 0) return false;
+        if (!stillMine(p, l)) return false;
+    }
+    return false;
+}
+// That record onto the body: asked for once. Worker fiber.
+bool takeOut(const Ped& p, const MyLocker& l, uint32_t w, const gunlocker::Record& r) {
+    if (!makeRoom(p, l, w) || !stillMine(p, l)) return false;
+    askLocker(p, l.inv, r.guid, gunlocker::Request::kTakeOut);
+    const bool out = waitFor(60, [&] { return carried(p, w); });
+    util::log("give weapon %08X: %016llX%016llX asked for from the locker (slot %08X): %s", w, (unsigned long long)r.guid[0],
+              (unsigned long long)r.guid[1], r.slot, out ? "out" : "the game didn't take it out");
+    return out;
+}
+// Guns and melee weapons of Kerosene's list that have a name. Not throwables, tools, or what's only in the game's files.
+bool keepable(uint32_t w);
+bool g_addOff = false;  // for this session: twice in a row one went in and wasn't seen there, or didn't come out
+int g_addLost = 0;
+// Worker fiber. *fresh: it was put in the locker now.
+Kept keepGun(const Ped& p, uint32_t w, Keep how, bool* fresh = nullptr) {
+    MyLocker l;
+    if (how == Keep::No || !myLocker(p, &l)) return Kept::NoWay;
+    LockerRecords have = recordsIn(l.inv, l.guid, w);
+    size_t which = 0;
+    gunlocker::Do next = gunlocker::plan(have, carried(p, w), &which);
+    if (next == gunlocker::Do::Clear) {
+        if (clearGhosts(p, w, have) == 0 || !stillMine(p, l)) return Kept::NoWay;
+        have = recordsIn(l.inv, l.guid, w);
+        next = gunlocker::plan(have, carried(p, w), &which);
+        if (next != gunlocker::Do::Add) return Kept::NoWay;
+    }
+    if (next == gunlocker::Do::Nothing) {
+        const auto in = [&](uint32_t a, uint32_t b) { return std::any_of(have.begin(), have.end(), [&](const gunlocker::Record& r) { return r.slot == a || r.slot == b; }); };
+        if (keepable(w) && in(gunlocker::kOnBody, gunlocker::kOnBody2)) return Kept::OnBody;
+        return in(gunlocker::kTheirs, gunlocker::kTheirs) ? Kept::Yes : Kept::NoWay;
+    }
+    if (next == gunlocker::Do::Take) {
+        const bool theirs = have[which].slot == gunlocker::kTheirs;
+        if (takeOut(p, l, w, have[which])) return theirs ? Kept::Yes : keepable(w) ? Kept::OnBody : Kept::NoWay;
+        return theirs && !throwable(w) ? Kept::InLocker : Kept::NoWay;
+    }
+    if (how != Keep::Yes || g_addOff || !keepable(w)) return Kept::NoWay;
+    int offered = 0;
+    int r = wallet::addItemTo(p, w, l.guid, gunlocker::kTheirs, &offered);
+    if (r == -3 && wmods::simFit) r = wmods::simFit(w, l.guid, gunlocker::kTheirs) ? 0 : 5;
+    have.clear();
+    // A fault says nothing about whether it was booked, so that's waited for too.
+    if (r == 0 || r == 4) waitFor(120, [&] { return !stillMine(p, l) || !(have = recordsIn(l.inv, l.guid, w)).empty(); });
+    if (!stillMine(p, l)) {
+        util::log("give weapon %08X: you're someone else now; stopped", w);
+        return Kept::InLocker;
+    }
+    if (have.empty()) {
+        if (r != 1 && r != 5 && r != 6 && ++g_addLost >= 2) g_addOff = true;  // 1: nothing was asked for (not ready, or #454's emptied inventory)
+        util::log("give weapon %08X: not in the weapon locker (booking %d, %d slots offered)%s: on the body only, so a save doesn't keep it", w, r,
+                  offered, g_addOff ? "; no more go in this session" : "");
+        return Kept::NoWay;
+    }
+    util::log("give weapon %08X: in the weapon locker of %s now (%zu of them, slot %08X)", w, l.who ? "Jason" : "Lucia", have.size(), have[0].slot);
+    if (fresh) *fresh = true;
+    if (have.size() != 1 || have[0].slot != gunlocker::kTheirs) return Kept::InLocker;
+    if (takeOut(p, l, w, have[0])) return g_addLost = 0, Kept::Yes;
+    if (++g_addLost >= 2) g_addOff = true;
+    return Kept::InLocker;
+}
+// After it's in hand: the very record from the locker, all 16 bytes, not another copy. Worker fiber.
+void holdTheirs(const Ped& p, uint32_t w) {
+    for (int i = 0; i < 30 && currentWeapon(p) != w; ++i) WAIT(0);
+    MyLocker l;
+    if (currentWeapon(p) != w || !myLocker(p, &l)) return;
+    const LockerRecords have = recordsIn(l.inv, l.guid, w);
+    const auto theirs = std::find_if(have.begin(), have.end(), [](const gunlocker::Record& r) { return r.slot == gunlocker::kTheirs; });
+    uint64_t held[2];
+    if (theirs == have.end() || !heldGuid(p, held)) return;
+    const bool same = std::any_of(have.begin(), have.end(), [&](const gunlocker::Record& r) {
+        return r.slot == gunlocker::kTheirs && r.guid[0] == held[0] && r.guid[1] == held[1]; });
+    util::log("give weapon %08X: in hand %016llX%016llX, %s the locker's; %zu of them", w, (unsigned long long)held[0], (unsigned long long)held[1],
+              same ? "which is" : "NOT", have.size());
+    if (same) return;
+    alignas(16) uint64_t g[4] = {theirs->guid[0], theirs->guid[1], 0, 0};
+    vh::invoke<uint64_t>(0xC2A86DC7ED046A01ull, p, g, TRUE, 0, FALSE, FALSE, 0);  // SET_CURRENT_PED_WEAPON_BY_GUID
+}
+
 // *inHand (0.13.0): whether it's in your hands after (the game owns some tools, the Metal Detector among them, and still
 // won't put them there: checked in game 15 Dec, SET_CURRENT_PED_WEAPON is ignored for it).
 // REPLACE false: nothing is taken away, no ghost record either, and *noRoom says when that was why.
-bool give(const Ped& p, uint32_t w, bool equip, bool* inHand = nullptr, bool replace = true, bool* noRoom = nullptr) {
+// 0.15.5: KEEP is whether a save is to keep it, *kept what came of that (for the lead you are).
+bool give(const Ped& p, uint32_t w, bool equip, bool* inHand = nullptr, bool replace = true, bool* noRoom = nullptr, Keep keep = Keep::No,
+          Kept* kept = nullptr) {
     std::string why;
+    bool fresh = false;
+    const LockerRecords before = carried(p, w) ? LockerRecords{} : lockerRecords(p, w);
+    const Kept is = keepGun(p, w, keep, &fresh);
+    if (kept) *kept = is;
+    if (is == Kept::InLocker) return false;  // never a second one beside it
+    if (fresh) wmods::wholeNew(p, w);
     if (!carried(p, w)) {
         auto attempt = [&] {
             why.clear();
@@ -262,7 +497,7 @@ bool give(const Ped& p, uint32_t w, bool equip, bool* inHand = nullptr, bool rep
             }
         };
         attempt();
-        if (!carried(p, w) && replace && clearGhosts(p, w) > 0) attempt();  // #338: a ghost record was in the way
+        if (!carried(p, w) && replace && clearGhosts(p, w, before) > 0) attempt();  // #338: a ghost record was in the way
         if (!carried(p, w)) {
             if (noRoom) *noRoom = !replace && why.empty();
             util::log("give weapon %08X: %s", w, why.empty() ? replace ? "not carried" : "no room, and nothing was to be replaced" : why.c_str());
@@ -302,6 +537,7 @@ bool give(const Ped& p, uint32_t w, bool equip, bool* inHand = nullptr, bool rep
             if (!held) util::log("give weapon %08X: carried, but the game didn't put it in your hands (holding %08X)", w, currentWeapon(p));
             *inHand = held;
         }
+        if (is == Kept::Yes) holdTheirs(p, w);
     }
     return true;
 }
@@ -362,6 +598,12 @@ int indexOf(uint32_t h) {
     return -1;
 }
 int kindOf(uint32_t h) { classify(); const int i = indexOf(h); return i < 0 ? kOther : g_kind[size_t(i)]; }
+bool throwable(uint32_t w) { return kindOf(w) == kThrow; }
+bool keepable(uint32_t w) {
+    const int k = kindOf(w);
+    const Weapon* c = find(w);
+    return c && c->cat != kCatHidden && (k == kLong || k == kHand || k == kMelee);
+}
 int classOf(uint32_t h) { classify(); const int i = indexOf(h); return i < 0 ? -1 : g_class[size_t(i)]; }
 std::string nameOf(uint32_t h) { const Weapon* w = find(h); return w ? w->name : util::fmt("0x%08X", h); }
 // The name the menu shows: the selected language's (nameOf is the English, for the log).
@@ -472,7 +714,7 @@ bool clearKind(const Ped& p, int kind, std::string* note) {
             // Not the kind we're clearing: give it straight back.
             util::log("weapons: loadout: removing class %d also took %s; giving it back", cls, nameOf(h).c_str());
             std::string why;
-            giveOne(p, h, Fit::Keep, &why);
+            if (keepGun(p, h, Keep::TakeOut) == Kept::NoWay) giveOne(p, h, Fit::Keep, &why);  // theirs is in the locker now: that one
             if (!waitOnBody(p, h, 30) && note) *note += (note->empty() ? "" : ", ") + util::fmt("%s went to your inventory", shownName(h).c_str());
             return false;
         }
@@ -484,6 +726,12 @@ bool clearKind(const Ped& p, int kind, std::string* note) {
 bool carryOne(const Ped& p, uint32_t w) {
     if (p == game::me()) undo::nowTheirs(w);  // one that an addon lent them stays now
     if (onBody(p, w)) return true;
+    // 0.15.5 (#432): theirs from the locker, and one they don't have goes in there, so a save keeps the loadout's guns.
+    const LockerRecords before = lockerRecords(p, w);
+    bool fresh = false;
+    const Kept is = keepGun(p, w, Keep::Yes, &fresh);
+    if (fresh) wmods::wholeNew(p, w);
+    if (is != Kept::NoWay) return onBody(p, w);
     for (int pass = 0; pass < 2; ++pass) {
         std::string why;
         giveOne(p, w, Fit::Keep, &why);
@@ -493,7 +741,7 @@ bool carryOne(const Ped& p, uint32_t w) {
         why.clear();
         giveOne(p, w, Fit::SwapRemove, &why);
         if (waitOnBody(p, w, 30)) return true;
-        if (pass > 0 || clearGhosts(p, w) == 0) break;  // #338: once more after removing a ghost record
+        if (pass > 0 || clearGhosts(p, w, before) == 0) break;  // #338: once more after removing a ghost record
     }
     return false;
 }
@@ -505,6 +753,8 @@ void apply(Loadout lo, bool keepRest) {
     jobs::post("Equipping loadout", [lo, keepRest] {
         Ped p = game::me();
         if (!p.valid()) { g_applying = false; util::notify("No player character right now"); return; }
+        // 0.15.5 (#454): no gun comes in then, so none goes off either
+        if (std::string gone; game::leadOf(p) >= 0 && failsafe::inventoryGone(&gone)) { g_applying = false; util::notify(i18n::tr(gone).c_str()); return; }
         classify();
         std::vector<uint32_t> want[kKinds];
         std::string extra, note;
@@ -1088,12 +1338,18 @@ std::string rowDesc(const Weapon& w) {
     if (s.empty()) s = i18n::tr("Into your hands with full ammo.");
     return s;
 }
+void notGiven(const std::string& nm, Kept is) {
+    if (is == Kept::InLocker) util::notify("%s is in your weapon locker, but the game didn't hand it over here (the log says why)", nm.c_str());
+    else util::notify("The game didn't take the %s (the log says why)", nm.c_str());
+}
 void giveJob(uint32_t h, std::string nm) {
     jobs::post(util::fmt("Giving %s", nm.c_str()).c_str(), [h, nm] {
         bool held = true;
-        if (!give(game::me(), h, true, &held)) return util::notify("The game didn't take the %s (the log says why)", nm.c_str());
+        Kept is = Kept::NoWay;
+        if (!give(game::me(), h, true, &held, true, nullptr, Keep::Yes, &is)) return notGiven(nm, is);
         g_bodyAt = -1;
-        if (held) util::notify("%s", nm.c_str());
+        if (is == Kept::OnBody) util::notify("%s: a save won't keep this one. Drop it and give it again for one that stays yours", nm.c_str());
+        else if (held) util::notify("%s", nm.c_str());
         else util::notify("%s: it's yours, but the game won't put it in your hands here (try the weapon wheel)", nm.c_str());
     });
 }
@@ -1127,7 +1383,7 @@ bool partOn(int inv, const uint64_t guid[2]) {
 }
 // Worker fiber. Returns "" when the part is on, else what stopped it.
 std::string giveVariant(const Ped& p, const CatVariant& v) {
-    if (!give(p, v.base, true)) return "gun";
+    if (!give(p, v.base, true, nullptr, true, nullptr, Keep::Yes)) return "gun";
     const int inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(p);
     if (inv == 0 || inv == -1) return "inventory";
     uint64_t ch[2];
@@ -1268,18 +1524,18 @@ int buildMenu() {
     // Search All (0.13.0): weapons by name, given as from Give Weapons (the category pages are shared, so not indexed).
     search::addSource("Weapons", [](ui::Menu& m, const std::string& q) {
         validate();
-        const std::string l = util::lower(util::trim(q));
+        const std::string l = searchtext::fold(util::trim(q));
         if (l.empty()) return;
         for (const Weapon& w : g_all) {
             const std::string nm = shownName(w.hash);
-            if (util::lower(nm).find(l) == std::string::npos && util::lower(w.name).find(l) == std::string::npos) continue;
+            if (searchtext::fold(nm).find(l) == std::string::npos && searchtext::fold(w.name).find(l) == std::string::npos) continue;
             giveRow(m, w);
             m.items.back().label = nm;
         }
         // The unique variants (their pages are shared, one per weapon, so Search All doesn't index them)
         for (const CatVariant* v : g_variants) {
             const std::string nm = i18n::nameHash("weapon", v->mod, v->name);
-            if (util::lower(nm).find(l) == std::string::npos && util::lower(v->name).find(l) == std::string::npos) continue;
+            if (searchtext::fold(nm).find(l) == std::string::npos && searchtext::fold(v->name).find(l) == std::string::npos) continue;
             variantRow(m, *v);
             m.items.back().label = nm;
         }
@@ -1382,7 +1638,8 @@ void tick(double now) {
 
 // The ped you become (asplayer.cpp, 0.11.0): your carried weapons go with you.
 std::vector<uint32_t> carriedList(const Ped& p) { return game::exists(p) ? carriedAll(p) : std::vector<uint32_t>{}; }
-bool giveTo(const Ped& p, uint32_t w) { return game::exists(p) && give(p, w, false); }
+bool giveTo(const Ped& p, uint32_t w) { return game::exists(p) && give(p, w, false, nullptr, true, nullptr, Keep::TakeOut); }
+bool giveKept(const Ped& p, uint32_t w) { return game::exists(p) && give(p, w, false, nullptr, true, nullptr, Keep::Yes); }
 // For addons (0.15.0).
 Given giveFor(const Ped& p, uint32_t w, bool replace, bool hand) {
     bool held = false, noRoom = false;
@@ -1394,6 +1651,11 @@ Given giveFor(const Ped& p, uint32_t w, bool replace, bool hand) {
 }
 uint32_t inHand(const Ped& p) { return game::exists(p) ? currentWeapon(p) : 0; }
 bool owned(const Ped& p, uint32_t w) { return game::exists(p) && has(p, w); }
+bool heldGuid(const Ped& p, uint64_t out[2]) {
+    alignas(16) uint64_t g[4] = {};
+    if (!vh::invoke<BOOL>(0xC498B5E24B6DE1D7ull, p, g)) return false;  // VI_GET_CURRENT_PED_WEAPON_GUID(ped, out*)
+    return out[0] = g[0], out[1] = g[1], g[0] || g[1];
+}
 bool guidOf(const Ped& p, uint32_t w, uint64_t out[2]) {
     const int inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(p);
     Found f;
@@ -1412,8 +1674,9 @@ void keepAmmo(const Ped& p, uint32_t w, int total) {
     if (kind && total > WEAPON::GET_PED_AMMO_BY_TYPE(p, kind)) WEAPON::SET_PED_AMMO_BY_TYPE(p, kind, total, 0);
 }
 bool onPed(const Ped& p, uint32_t w) { return game::exists(p) && carried(p, w); }
-// (A gun in the weapon locker can't be put on the body: marked equipped by its GUID, and SET_CURRENT_PED_WEAPON_BY_GUID, the record says
-// equipped and the ped still doesn't carry it. Tried in game 24 Dec 2026. The game's give adds nothing while there's such a record.)
+// (A gun in the weapon locker isn't put on the body by marking it equipped by its GUID, nor by SET_CURRENT_PED_WEAPON_BY_GUID: the record
+// says equipped and the ped still doesn't carry it. Tried in game 24 Dec 2026. 0.15.5: the locker's own request does it, takeOut above.
+// An addon's give still doesn't touch theirs: Given::Away.)
 // One that an addon lent the player. By its GUID, as clearGhosts: also from the hand (seen in game 24 Dec 2026).
 bool takeAway(const Ped& p, uint32_t w, const uint64_t* guid) {
     if (!owned(p, w)) return true;
@@ -1469,8 +1732,11 @@ std::string label(uint32_t w) {
 void giveMe(uint32_t w) {
     const std::string nm = label(w).empty() ? util::fmt("0x%08X", w) : label(w);
     jobs::post(util::fmt("Giving %s", nm.c_str()).c_str(), [w, nm] {
-        if (give(game::me(), w, true)) { g_bodyAt = -1; util::notify("%s", nm.c_str()); }
-        else util::notify("The game didn't take the %s (the log says why)", nm.c_str());
+        Kept is = Kept::NoWay;
+        if (!give(game::me(), w, true, nullptr, true, nullptr, Keep::Yes, &is)) return notGiven(nm, is);
+        g_bodyAt = -1;
+        if (is == Kept::OnBody) util::notify("%s: a save won't keep this one. Drop it and give it again for one that stays yours", nm.c_str());
+        else util::notify("%s", nm.c_str());
     });
 }
 int variantsMenu() { return g_varMenu; }
@@ -1490,11 +1756,10 @@ int variantsOf(uint32_t gun, int* count) {
 std::vector<std::pair<uint32_t, std::string>> findWeapons(const std::string& text, size_t most) {
     validate();
     std::vector<std::pair<uint32_t, std::string>> out;
-    std::vector<std::string> words;
-    for (const std::string& t : util::split(util::lower(util::trim(text)), ' ')) if (!t.empty()) words.push_back(t);
+    const std::vector<std::string> words = searchtext::terms(searchtext::fold(util::trim(text)));
     if (words.empty()) return out;
     for (const Weapon& w : g_all) {
-        const std::string n = shownName(w.hash), l = util::lower(n), e = util::lower(w.name);
+        const std::string n = shownName(w.hash), l = searchtext::fold(n), e = searchtext::fold(w.name);
         bool all = true;
         for (const std::string& t : words) if (l.find(t) == std::string::npos && e.find(t) == std::string::npos) { all = false; break; }
         if (all) out.emplace_back(w.hash, n);

@@ -89,6 +89,12 @@ Vehicle Pictures: rANS model tables and lane decoder (MIT) - Microsoft silicon-r
   MIT License, Copyright (c) Microsoft Corporation; the full notice is in src/ttpf.cpp.
   https://github.com/microsoft/silicon-rans
 
+Passers-by's clothes: the archive reader (MIT) - vicerpf by Ethan Aldrich
+  src/kitfiles.cpp reads the player's own packs.rpf the way vicerpf's docs/FORMAT.md and core/src/rpf.rs describe RPF9
+  archives (header, table of contents, ciphers, chunks). No key and no content of the game is included.
+  MIT License, Copyright (c) 2026 Ethan Aldrich.
+  https://github.com/0x000NULL/vicerpf
+
 MurmurHash3 (public domain) - Austin Appleby: the name hash of the game's texture names (src/ttpf.cpp).
 
 No Spread / No Recoil - Gamen0ut, pull request #242 (Aerosine's own contributor; README, Credits).
@@ -226,6 +232,10 @@ Objects (Spawn by Hash, 0.12.0) - ViceHook's spawning notes, with ScriptHook VI'
   the object create task 0x5A67CA801EB43EC7 and VI_CREATE_OBJECT_ASYNC's cells), which builds on ScriptHook VI's
   published notes (https://github.com/modpapi/scripthook-vi). Kyuhl wrote the same create for Aerosine first, for his
   Spooner (github.com/Kyuhl, pull request #106). Aerosine's code (src/spawn.cpp, src/game.cpp) is its own.
+
+Make It My Personal Vehicle (0.15.5) - ScriptHook VI's published notes (CC BY 4.0)
+  The functions of the game's scripts it calls, and the layouts it reads, come from ScriptHook VI's notes
+  (https://github.com/modpapi/scripthook-vi). fraustiz wrote it for Kerosene (github.com/fraustiz, pull request #419).
 
 Training Levels: muscle and weight - worldsmith by worldsmithh (core/src/body.rs, GPL-3.0-or-later, used as research)
   Health & Fitness (0.12.0) reads Jason's and Lucia's muscle (stat 29) and weight (stat 14) through the reader

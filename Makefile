@@ -5,7 +5,7 @@
 #   make clean        remove build-linux/ (only that: build/ is build.bat's, with ViceHook.dll and the release files)
 #   make check        build, then check the result the way release.bat does (no lab, the version marker)
 #
-# Needs: clang (clang-cl), lld (lld-link) and llvm-rc / llvm-lib, LLVM 17 or newer (apt install clang lld llvm), and
+# Needs: clang (clang-cl), lld (lld-link) and llvm-rc / llvm-lib, LLVM 17 or newer (apt install clang lld llvm), curl and unzip, and
 # Microsoft's C++ runtime and Windows SDK headers and libraries, which xwin downloads (github.com/Jake-Shadle/xwin;
 # downloading them means accepting Microsoft's license terms):
 #   xwin --accept-license --arch x86_64 --manifest-version 16 splat --output ~/.xwin   (or .xwin in this folder)
@@ -67,7 +67,17 @@ LDFLAGS  := /nologo /dll /machine:x64 /Brepro \
 
 SRCS := $(sort $(wildcard src/*.cpp))
 OBJS := $(patsubst src/%.cpp,$(OUT)/obj/%.obj,$(SRCS))
-DEPS := $(OBJS:.obj=.d)
+# The hooks inside the game (src/*/*.cpp: Drivetrain & Sound, the Here menus) use SafetyHook 0.7.0, which needs C++23 (Microsoft's headers
+# with <expected>: Visual Studio 2022's). The same pinned, hash-checked release as tools/get_safetyhook.cmd; put the zip in build/ to build offline.
+SH      := $(OUT)/safetyhook-0.7.0
+SH_ZIP  := build/safetyhook-amalgamated-zydis.zip
+SH_URL  := https://github.com/cursey/safetyhook/releases/download/v0.7.0/safetyhook-amalgamated-zydis.zip
+SH_HASH := 505d4c07ec1c5b94a17f3906ca86afbe1264e738d8becaa244866694c6200c2c
+HOOK_SRCS := $(sort $(wildcard src/*/*.cpp))
+HOOK_OBJS := $(patsubst src/%.cpp,$(OUT)/obj/%.obj,$(HOOK_SRCS))
+SH_OBJS   := $(SH)/safetyhook.obj $(SH)/Zydis.obj
+CXX23FLAGS = $(filter-out /std:c++17,$(CXXFLAGS)) /std:c++latest /I"$(SH)"
+DEPS := $(OBJS:.obj=.d) $(HOOK_OBJS:.obj=.d)
 # A lab build and a release build never share objects (KEROSENE_LAB changes them).
 STAMP := $(OUT)/obj/.flags-$(if $(LAB_FLAG),lab,release)
 
@@ -94,23 +104,40 @@ $(OUT)/obj: | tools
 	@mkdir -p $@
 
 $(STAMP): | $(OUT)/obj
-	@rm -f $(OUT)/obj/.flags-* $(OUT)/obj/*.obj
+	@rm -f $(OUT)/obj/.flags-* $(OUT)/obj/*.obj $(OUT)/obj/*/*.obj
 	@touch $@
 
 $(OUT)/obj/%.obj: src/%.cpp $(STAMP) | $(OUT)/obj
 	@echo "  $<"
 	@"$(CLANG_CL)" $(CXXFLAGS) /clang:-MMD /clang:-MF$(OUT)/obj/$*.d /clang:-MT$@ /c "$<" /Fo"$@"
 
+$(SH)/safetyhook.hpp: | $(OUT)/obj
+	@mkdir -p build "$(SH)"
+	@test -f "$(SH_ZIP)" || curl -fL -o "$(SH_ZIP)" "$(SH_URL)"
+	@echo "$(SH_HASH)  $(SH_ZIP)" | sha256sum -c - || { echo "$(SH_ZIP) isn't the pinned SafetyHook 0.7.0."; exit 1; }
+	@unzip -o -q "$(SH_ZIP)" -d "$(SH)" && touch "$@"
+
+$(SH)/safetyhook.obj: $(SH)/safetyhook.hpp $(STAMP)
+	@"$(CLANG_CL)" $(CXX23FLAGS) -w /c "$(SH)/safetyhook.cpp" /Fo"$@"
+
+$(SH)/Zydis.obj: $(SH)/safetyhook.hpp $(STAMP)
+	@"$(CLANG_CL)" $(filter-out /std:c++17 /EHsc,$(CXXFLAGS)) -w /TC /I"$(SH)" /c "$(SH)/Zydis.c" /Fo"$@"
+
+$(HOOK_OBJS): $(OUT)/obj/%.obj: src/%.cpp $(STAMP) $(SH)/safetyhook.hpp | $(OUT)/obj
+	@echo "  $<"
+	@mkdir -p "$(dir $@)"
+	@"$(CLANG_CL)" $(CXX23FLAGS) /clang:-MMD /clang:-MF$(OUT)/obj/$*.d /clang:-MT$@ /c "$<" /Fo"$@"
+
 $(OUT)/ViceHook.lib: $(VICEHOOK_SDK)/ViceHook.def | $(OUT)/obj
 	@test -n "$(LLVM_LIB)" || { echo "llvm-lib not found: install llvm, or set LLVM_LIB."; exit 1; }
 	@"$(LLVM_LIB)" /nologo /machine:x64 /def:"$<" /out:"$@"
 
 # The version info (src/Kerosene.rc, from src/version.h), as build.bat's rc.exe step.
-$(OUT)/Kerosene.res: src/Kerosene.rc src/version.h | $(OUT)/obj
+$(OUT)/Kerosene.res: src/Kerosene.rc src/version.h $(wildcard src/npcclothes/*.bin) | $(OUT)/obj
 	@"$(LLVM_RC)" /nologo /I src /I "$(SDK_INC)/um" /I "$(SDK_INC)/shared" /I "$(CRT_INC)" /FO "$@" "$<"
 
-$(ASI): $(OBJS) $(OUT)/Kerosene.res $(VHLIB) | tools
-	@"$(LLD_LINK)" $(LDFLAGS) /out:"$@" $(OBJS) $(OUT)/Kerosene.res
+$(ASI): $(OBJS) $(HOOK_OBJS) $(SH_OBJS) $(OUT)/Kerosene.res $(VHLIB) | tools
+	@"$(LLD_LINK)" $(LDFLAGS) /out:"$@" $(OBJS) $(HOOK_OBJS) $(SH_OBJS) $(OUT)/Kerosene.res
 	@rm -f $(OUT)/Kerosene.lib $(OUT)/Kerosene.exp
 
 # release.bat's checks on the result: no developer lab (its screen capture and key presses), and the version marker

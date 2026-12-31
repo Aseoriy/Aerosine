@@ -10,7 +10,7 @@
 //
 // What keeps it from hurting anything:
 //  - nothing is called unless the image has this build's timestamp, AND the first bytes of every game
-//    function used match what the two projects recorded;
+//    function used match what the two projects recorded (0.15.5: the item lookup isn't called any more, item_lookup.h);
 //  - every call into the game and every raw read is under SEH, and a fault switches the feature off for the session;
 //  - the item is checked before anything is written (its definition's type hash is the cash item, the balance is
 //    plausible), and the write is read back;
@@ -18,6 +18,7 @@
 // The cash on the HUD redraws on the next real purchase; the game's own bookkeeping (the four balance getters)
 // is re-read after a write and the HUD's "wallet updated" message is posted, as the game's own handler does.
 #include "kerosene.h"
+#include "item_lookup.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -39,6 +40,7 @@ const char* text(Result r) {
         case Result::Refused: return "the game didn't take the payment";
         case Result::Unconfirmed: return "the game took the payment, but the balance didn't go up in time";
         case Result::AccountFull: return "the account is full for now (the game's limit for it grows with the story)";
+        case Result::Emptied: return "your inventory reads empty: load your last save";  // 0.15.5 (#454), as failsafe::inventoryGone says it
         case Result::WouldLower: return "BuckMe only goes up from here: the game takes money out of it when you spend or transfer it";
     }
     return "?";
@@ -56,7 +58,6 @@ constexpr uint64_t kBankRva = 0x00B7C910, kStashRva = 0x00B7C990, kCashRva = 0x0
 constexpr uint64_t kReadyRva = 0x00129270;        // uint32 (uint32 ped[+0x0C], uint64 ped[+0x10]): the inventory is usable
 constexpr uint64_t kCurrencyDefRva = 0x03338D40;  // void* (uint32 currency hash)
 constexpr uint64_t kForEachRva = 0x02EB7360;      // void (ped, currency definition, callback*)
-constexpr uint64_t kItemLookupRva = 0x02EB6CA0;   // item* (items, uint16 count, uint32 type, uint32 variant)
 constexpr uint64_t kCopy16Rva = 0x008D04C0, kNoopRva = 0x00004380;  // the game's in-place callback copy / destroy
 constexpr uint64_t kHudRva = 0x00B7CA60;          // void (int64 total, cash, stash, bank): the HUD's "wallet updated"
 constexpr int64_t kMaxCash = 2000000000LL;        // clear of any 32-bit arithmetic on the HUD side
@@ -71,7 +72,6 @@ const Sig kSigs[] = {
     {uint32_t(kReadyRva), {0x48, 0x89, 0xD0, 0x48, 0x85, 0xD2, 0x74, 0x0A, 0x89, 0xCA, 0x48, 0x89}},
     {uint32_t(kCurrencyDefRva), {0x56, 0x48, 0x8B, 0x05, 0x58, 0xE8, 0x87, 0x07, 0x48, 0x85, 0xC0, 0x74}},
     {uint32_t(kForEachRva), {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0xF8, 0x00, 0x00, 0x00}},
-    {uint32_t(kItemLookupRva), {0x56, 0x57, 0x66, 0x85, 0xD2, 0x74, 0x6D, 0x0F, 0xB7, 0xD2, 0xC1, 0xE2}},
     {uint32_t(kCopy16Rva), {0x48, 0x85, 0xC9, 0x74, 0x08, 0xC5, 0xF8, 0x10, 0x02, 0xC5, 0xF8, 0x11}},
     {uint32_t(kNoopRva), {0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC}},
     {uint32_t(kEntityFromHandleRva), {0x48, 0x83, 0xEC, 0x28, 0xE8, 0x17, 0x00, 0x00, 0x00, 0x48, 0x85, 0xC0}},
@@ -153,7 +153,6 @@ using BalanceFn = int64_t(__fastcall*)();
 using ReadyFn = uint32_t(__fastcall*)(uint32_t id, uint64_t storage);
 using CurrencyDefFn = void*(__fastcall*)(uint32_t hash);
 using ForEachFn = void(__fastcall*)(uint64_t owner, void* definition, void* callback);
-using ItemLookupFn = uint64_t(__fastcall*)(uint64_t items, uint16_t count, uint32_t type, uint32_t variant);
 using HudFn = void(__fastcall*)(int64_t total, int64_t cash, int64_t stash, int64_t bank);
 using EntityFn = uint64_t(__fastcall*)(uint32_t handle);
 
@@ -169,7 +168,6 @@ static_assert(offsetof(Callback, invoke) == 0x50, "callback layout");
 static_assert(offsetof(Callback, destroy) == 0x60, "callback layout");
 
 struct Scan {
-    ItemLookupFn lookup;
     uint32_t count;
     uint64_t items[8];
 };
@@ -225,6 +223,16 @@ bool check() {
             return false;
         }
     }
+    // 0.15.5: not the lookup's first bytes, which are another mod's hook after a ViceHook reload with WardrobeStudio (Paradox101's
+    // #579: Cash & Bank was locked then), but its code further on that reads the items.
+    for (const item_lookup::Code& c : item_lookup::kReads) {
+        uint8_t now[12] = {};
+        if (!peek(g_base + c.rva, now, 12) || memcmp(now, c.b, 12) != 0) {
+            g_why = util::fmt("the game's code at %08X isn't the expected one", c.rva);
+            util::log("wallet: locked: the bytes at RVA %08X don't match", c.rva);
+            return false;
+        }
+    }
     g_state = 1;
     util::log("wallet: bound (image %llX)", static_cast<unsigned long long>(g_base));
     return true;
@@ -268,7 +276,7 @@ uint32_t __fastcall collectItem(void* payload, uint64_t element, uint32_t varian
     Scan* scan = *static_cast<Scan**>(payload);
     const uint64_t list = *reinterpret_cast<const uint64_t*>(element + 0x08);
     const uint16_t count = *reinterpret_cast<const uint16_t*>(element + 0x10);
-    const uint64_t item = scan->lookup(list, count, kMoneyItem, variant);
+    const uint64_t item = item_lookup::find(list, count, kMoneyItem, variant);
     if (item && scan->count < 8) scan->items[scan->count++] = item;
     return 1;
 }
@@ -395,6 +403,7 @@ Result faulted(const char* where) {
 // Add `v` to a bucket (absolute = false) or make it exactly `v` (absolute = true). `before` / `after` are what the game's own getter
 // reports (cash for the wallet, bank for BuckMe, whose total counts every bank stack); the wallet is held to kWalletCap, bank to kBuckMeCap.
 Result apply(Bucket bucket, bool absolute, int64_t v, int64_t* beforeOut, int64_t* afterOut) {
+    if (failsafe::inventoryGone()) return Result::Emptied;  // 0.15.5 (#454)
     if (g_faulted) return Result::Faulted;
     if (!check()) return Result::Unsupported;
     if (v < 1) return Result::Invalid;  // never ask for 0: the game may delete an emptied item, and then there is nothing left to change
@@ -405,7 +414,6 @@ Result apply(Bucket bucket, bool absolute, int64_t v, int64_t* beforeOut, int64_
     uint64_t ped = 0;
     if (!guardedPed(&ped)) return Result::NoPlayer;
     Scan scan{};
-    scan.lookup = reinterpret_cast<ItemLookupFn>(g_base + kItemLookupRva);
     const int walked = guardedCollect(ped, kBucketHash[int(bucket)], &scan);
     if (walked == 3) return faulted("the inventory walk");
     if (walked != 0) return Result::NotReady;
@@ -512,7 +520,6 @@ Result readBucket(Bucket bucket, int64_t* quantity, int* stacks) {
     uint64_t ped = 0;
     if (!guardedPed(&ped)) return Result::NoPlayer;
     Scan scan{};
-    scan.lookup = reinterpret_cast<ItemLookupFn>(g_base + kItemLookupRva);
     const int walked = guardedCollect(ped, kBucketHash[int(bucket)], &scan);
     if (walked == 3) return faulted("the inventory walk");
     if (walked != 0) return Result::NotReady;
@@ -591,6 +598,7 @@ Result cashOf(const Ped& who, int64_t* cash) {
 }
 
 Result credit(const Ped& who, int64_t amount, int64_t* beforeOut, int64_t* afterOut) {
+    if (failsafe::inventoryGone()) return Result::Emptied;  // 0.15.5 (#454)
     if (g_faulted) return Result::Faulted;
     if (!creditSupported()) return Result::Unsupported;
     if (amount < 1) return Result::Invalid;
@@ -666,6 +674,7 @@ Result storyPurse(Purse* out) {
 }  // namespace
 
 Result creditBank(int64_t amount, int64_t* beforeOut, int64_t* afterOut) {
+    if (failsafe::inventoryGone()) return Result::Emptied;  // 0.15.5 (#454)
     if (amount < 1) return Result::Invalid;
     Purse p;
     const Result r = storyPurse(&p);
@@ -702,6 +711,7 @@ Result creditBank(int64_t amount, int64_t* beforeOut, int64_t* afterOut) {
 // before paying the rest in) is what makes the game refuse bank transactions until a reload. An account an older Kerosene
 // filled by hand is put right by loading the save again, so nothing here needs to repair it.
 Result topUpBank(int64_t target, int64_t* beforeOut, int64_t* afterOut) {
+    if (failsafe::inventoryGone()) return Result::Emptied;  // 0.15.5 (#454)
     Purse p;
     const Result r = storyPurse(&p);
     if (r != Result::Ok) return r;
@@ -726,7 +736,23 @@ Result topUpBank(int64_t target, int64_t* beforeOut, int64_t* afterOut) {
 // categories, 2026-12-15: none kept, the inventory tree unchanged). One transaction holds the whole batch, committed
 // once: 25 pieces in one commit, so a bad batch costs 25, not 6,000.
 // 0 committed, 1 inventory not ready, 2 no transaction, 3 nothing to commit, 4 fault; -1/-2 not usable / no query.
-int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused) {
+// Owned clothing is one pool (CClothingItem), made before a save loads. The game's code at 0x2EBB1D4 takes an entry from it:
+// base + 0x7ED55E0 -> +0x0C how many it has, +0x10 how many are taken (lock inc there, lock dec at 0x2EBCE00).
+bool clothingRoom(int* used, int* most) {
+    constexpr uint64_t kPool = 0x7ED55E0, kLoads = 0x2EBB1D4, kCounts = 0x2EBB20D;
+    static const uint8_t loads[7] = {0x48, 0x8B, 0x0D, 0x05, 0xA4, 0x01, 0x05};
+    static const uint8_t counts[12] = {0xF0, 0x4C, 0x0F, 0xB1, 0x59, 0x20, 0x75, 0xD4, 0xF0, 0xFF, 0x41, 0x10};
+    const uint64_t base = reinterpret_cast<uint64_t>(getGameBase());
+    if (!base || getGameVersion() != KEROSENE_GAME_BUILD) return false;
+    uint8_t now[12] = {};
+    if (!peek(base + kLoads, now, sizeof loads) || memcmp(now, loads, sizeof loads) != 0 ||
+        !peek(base + kCounts, now, sizeof counts) || memcmp(now, counts, sizeof counts) != 0) return false;
+    uint64_t pool = 0;
+    if (!peek(base + kPool, &pool, 8) || !pool || !peek(pool + 0x0C, most, 4) || !peek(pool + 0x10, used, 4)) return false;
+    return *most > 0 && *most < 0x20000 && *used >= 0 && *used <= *most;
+}
+int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused, bool quiet) {
+    if (failsafe::inventoryGone()) return 1;  // 0.15.5 (#454): not ready
     if (kept) *kept = 0;
     if (refused) *refused = 0;
     if (g_faulted) return -1;
@@ -737,7 +763,10 @@ int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* r
         if (!reinterpret_cast<ReadyFn>(g_base + kReadyRva)(p.id, p.storage)) return 1;
         const uint32_t none = *reinterpret_cast<const uint32_t*>(g_base + kNoTransactionRva);
         uint32_t transaction = none;
-        uint64_t tx = reinterpret_cast<NewTransactionFn>(g_base + kNewTransactionRva)(p.query, kPayReason, 0, 0);
+        // The reason decides whether the game shows "+ item" for each piece (shared script 0x6D9B77 lists the ones it shows, kPayReason
+        // is one); quiet books under one it doesn't list (Clothes Anywhere: 2,400 lines ran for minutes).
+        const uint32_t reason = quiet ? 0xE4DF46D5u : kPayReason;
+        uint64_t tx = reinterpret_cast<NewTransactionFn>(g_base + kNewTransactionRva)(p.query, reason, 0, 0);
         if (!tx) return 2;
         int added = 0, missed = 0;
         for (int i = 0; i < count; ++i) {
@@ -767,7 +796,7 @@ int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* r
             alignas(16) uint8_t change[0x200] = {};
             alignas(16) uint8_t id[16];
             memcpy(id, reinterpret_cast<const void*>(g_base + kNoItemIdRva), 16);
-            reinterpret_cast<MakeChangeFn>(g_base + kMakeChangeRva)(change, item, 1, slotCopy, slotId, 0, kPayReason, id,
+            reinterpret_cast<MakeChangeFn>(g_base + kMakeChangeRva)(change, item, 1, slotCopy, slotId, 0, reason, id,
                                                                    0, 1);
             reinterpret_cast<AddChangeFn>(g_base + kAddChangeRva)(tx, change, 0);
             reinterpret_cast<FreeChangeFn>(g_base + kFreeChangeRva)(change);
@@ -790,6 +819,7 @@ int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* r
 // E7577BA440D8AFD4 was offered as 8000000000000000 40D8AFD4E7577BA4).
 static uint64_t swapWords(uint64_t v) { return (v << 32) | (v >> 32); }
 int addItemTo(const Ped& who, uint32_t item, const uint64_t parent[2], uint32_t slotType, int* offered) {
+    if (failsafe::inventoryGone()) return 1;  // 0.15.5 (#454)
     if (offered) *offered = 0;
     if (g_faulted) return -1;
     if (!bankCreditSupported()) return -1;
@@ -931,6 +961,8 @@ bool addSigsOk() {
     if (!g_base || getGameVersion() != KEROSENE_GAME_BUILD) return false;
     for (const Sig& s : kAddSigs) {
         uint8_t now[12] = {};
+        const bool lock = s.rva == kAddLock || s.rva == kAddUnlock;
+        if (peek(g_base + s.rva, now, 12) && lock && (now[0] == 0xE9 || (now[0] == 0xFF && now[1] == 0x25))) continue;  // the layer's own, faster lock
         if (!peek(g_base + s.rva, now, 12) || memcmp(now, s.b, 12) != 0) {
             util::log("wallet: addItemAt off: the bytes at RVA %08X don't match", s.rva);
             return false;
@@ -977,12 +1009,74 @@ int guardedAddAt(int invId, uint32_t item, const uint64_t parent[2], uint32_t sl
 }
 }  // namespace
 int addItemAt(const Ped& who, uint32_t item, const uint64_t parent[2], uint32_t slot, int quantity) {
+    if (failsafe::inventoryGone()) return 1;  // 0.15.5 (#454)
     if (g_faulted || !check() || !addSigsOk()) return -1;
     const int inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(who);
     if (inv == 0 || inv == -1) return -1;
     const int r = guardedAddAt(inv, item, parent, slot, quantity);
     util::log("wallet: addItemAt %08X x%d into slot %08X under %016llX%016llX: %s", item, quantity, slot,
               (unsigned long long)parent[0], (unsigned long long)parent[1], r == 0 ? "queued" : r == 1 ? "refused" : r == 4 ? "fault" : "unavailable");
+    return r;
+}
+
+// ---- removeItemAt: a record out by its GUID ----
+// game+114A4C0(inventory, uint32* change id, GUID*, amount, reason): looks the record up and commits the change, as the
+// game's own swap does (game+1794D60, with this reason). The GUID is the engine's: game+10FF7B0 makes one of a script's.
+namespace {
+constexpr uint64_t kTakeOut = 0x0114A4C0, kGuidOf = 0x010FF7B0;
+constexpr uint32_t kTakeReason = 0x518E5C1Cu;
+const Sig kTakeSigs[] = {
+    {uint32_t(kTakeOut), {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x58, 0x48, 0x89, 0xCF}},
+    {uint32_t(kGuidOf), {0x44, 0x8B, 0x01, 0x48, 0x89, 0xD0, 0x8B, 0x51, 0x04, 0x44, 0x8B, 0x49}},
+};
+bool takeSigsOk() {
+    static int s_ok = 0;
+    if (s_ok) return s_ok > 0;
+    s_ok = -1;
+    if (!addSigsOk()) return false;
+    for (const Sig& s : kTakeSigs) {
+        uint8_t now[12] = {};
+        if (!peek(g_base + s.rva, now, 12) || memcmp(now, s.b, 12) != 0) {
+            util::log("wallet: removeItemAt off: the bytes at RVA %08X don't match", s.rva);
+            return false;
+        }
+    }
+    s_ok = 1;
+    return true;
+}
+int guardedTakeOut(int invId, const uint64_t guid[2]) {
+    __try {
+        void* const mutex = reinterpret_cast<void*>(g_base + kAddMutex);
+        reinterpret_cast<void (*)(void*)>(g_base + kAddLock)(mutex);
+        int r = -1;
+        __try {
+            void* const manager = *reinterpret_cast<void* const*>(g_base + kAddManager);
+            void* const inventory = manager ? reinterpret_cast<void* (*)(void*, int)>(g_base + kAddFind)(manager, invId) : nullptr;
+            if (inventory) {
+                alignas(16) uint64_t of[2] = {guid[0], guid[1]}, engine[2] = {};
+                reinterpret_cast<void (*)(const void*, void*)>(g_base + kGuidOf)(of, engine);
+                reinterpret_cast<void (*)()>(g_base + kAddThread)();
+                const uint32_t none = *reinterpret_cast<const uint32_t*>(g_base + kNoTransactionRva);
+                uint32_t id = none;
+                reinterpret_cast<void (*)(void*, uint32_t*, const void*, int64_t, uint32_t)>(g_base + kTakeOut)(inventory, &id, engine, 1, kTakeReason);
+                r = id == none ? 1 : 0;
+            }
+        } __finally {
+            reinterpret_cast<void (*)(void*)>(g_base + kAddUnlock)(mutex);
+        }
+        return r;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 4;
+    }
+}
+}  // namespace
+int removeItemAt(const Ped& who, uint32_t item, const uint64_t guid[2]) {
+    if (g_faulted || !check() || !takeSigsOk()) return -1;
+    const int inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(who);
+    if (inv == 0 || inv == -1) return -1;
+    const int r = guardedTakeOut(inv, guid);
+    util::log("wallet: removeItemAt %08X %016llX%016llX: %s", item, (unsigned long long)guid[0], (unsigned long long)guid[1],
+              r == 0 ? "queued" : r == 1 ? "refused" : r == 4 ? "fault" : "unavailable");
     return r;
 }
 
@@ -1002,9 +1096,13 @@ Result credit(const Ped&, int64_t, int64_t*, int64_t*) { return Result::Unsuppor
 bool bankCreditSupported(std::string* why) { return supported(why); }
 Result creditBank(int64_t, int64_t*, int64_t*) { return Result::Unsupported; }
 Result topUpBank(int64_t, int64_t*, int64_t*) { return Result::Unsupported; }
-int addItems(const Ped&, const uint32_t*, int, int*, int*) { return -3; }
-int addItemTo(const Ped&, uint32_t, const uint64_t*, uint32_t, int* offered) { if (offered) *offered = 0; return -3; }
+int simClothes = 200, simClothesMost = 5700;  // owned by both leads together, and the game's room
+bool clothingRoom(int* used, int* most) { *used = simClothes, *most = simClothesMost; return simClothesMost > 0; }
+std::function<int(const uint32_t* items, int count, int* kept)> simAddItems;  // the transaction, when a test stands in for it
+int addItems(const Ped&, const uint32_t* items, int count, int* kept, int*, bool) { return simAddItems ? simAddItems(items, count, kept) : -3; }
+int addItemTo(const Ped&, uint32_t, const uint64_t*, uint32_t, int* offered) { if (offered) *offered = 0; return failsafe::inventoryGone() ? 1 : -3; }
 int addItemAt(const Ped&, uint32_t, const uint64_t*, uint32_t, int) { return -3; }
+int removeItemAt(const Ped&, uint32_t, const uint64_t*) { return -3; }
 int slotOwners(const Ped&, uint32_t, uint32_t, SlotOwner*, int) { return -1; }
 #endif
 

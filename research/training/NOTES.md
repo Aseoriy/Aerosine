@@ -52,8 +52,13 @@ The story profile (story000.rpf entry 715) lists an award item per level: a regu
 901F1EC7 / E327A79D, cardio D7EDE5EB / EF46A57B. Shared 3DCECF moves the maximum by the item's value, +10 or -10, on
 attribute 30 (strength) or 31 (cardio). A level written straight into the record skips that settlement, so Kerosene
 applies the difference itself: +10 per regular level gained, -10 per level lost, nothing for Lucia's special level,
-on the character and, for the lead you play, on the live ped. A lock that puts back a level the game moved nets out
-the same way. Not yet checked in game (0.12.0): whether the ped's maximum health follows rank 30 at once or at the
+on the character and, for the lead you play, on the live ped. Shared 3DCECF also moves the rank under the maximum
+(attribute 0 or 1): it reads deficit = maximum - rank, moves the maximum, reads it again and writes rank = new maximum -
+deficit. Up to 0.15.5 Kerosene moved the maximum alone, so each time a lock put back a level the game took, the rank stayed
+10 lower for good (95 / 95, the game 85 / 85, the lock 95 / 85; #617). Since 0.15.6 it follows the game's rule
+(`src/training_rewards.h`), the live ped with its own deficit, never the character's. A save that already lost some isn't
+put right by itself. Checked in game (0.15.6, Vodka Continued, Lucia's stamina by hand): the rank followed the maximum in all seven
+steps. Seen there: a maximum of 99 set to 109 read back as 100, while 100 set to 110 read back as 110; why isn't known. Not yet checked in game (0.12.0): whether the ped's maximum health follows rank 30 at once or at the
 next spawn.
 
 ## Never Hungry (#274)

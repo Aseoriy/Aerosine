@@ -13,6 +13,7 @@
 //   trackers.cpp   No trackers on spawned vehicles (0.9.2): the tracker part taken off, or a tracker-free preset
 //   peds.cpp       Peds: spawner, model changer, story characters (clothing is wardrobe.cpp)
 //   npc.cpp        NPC inspector (director mode)
+//   mtimers.cpp    Pause Mission Timers (build 1.0.2.1)
 //   world.cpp      World, Time & Weather, Mission
 //   freecam.cpp    Detached freecam, Ghost observer
 //   noclip.cpp     Noclip (on foot and in vehicles)
@@ -224,7 +225,7 @@ void swapNotify(int want, int result, const std::string& why);  // what that swa
 // Story-mode cash through the game's own inventory code (wallet.cpp). Build 1.0.2.1 only: every call is
 // signature-checked and guarded, and a fault switches it off for the session.
 namespace wallet {
-enum class Result { Ok, Unsupported, NoPlayer, NotReady, NoCashItem, Invalid, AtLimit, Faulted, NoOwnWallet, Refused, Unconfirmed, AccountFull, WouldLower };
+enum class Result { Ok, Unsupported, NoPlayer, NotReady, NoCashItem, Invalid, AtLimit, Faulted, NoOwnWallet, Refused, Unconfirmed, AccountFull, WouldLower, Emptied };
 enum class Bucket { Wallet, Bank, Stash };  // the game's three money containers; BuckMe is one of Bank / Stash (research\cash\NOTES.md)
 constexpr int64_t kBuckMeCap = 999999999;  // the most Kerosene puts in BuckMe (VISE's cap); the game's own account limit, which grows with the story, applies first
 constexpr int64_t kWalletCap = 20000;       // pocket cash is capped by the game at $20,000 per character; above it, shops reject purchases
@@ -251,7 +252,10 @@ Result creditBank(int64_t amount, int64_t* before = nullptr, int64_t* after = nu
 Result topUpBank(int64_t target, int64_t* before = nullptr, int64_t* after = nullptr);  // up to target, never down (WouldLower)
 // A batch of items through the game's own transaction builder, the way a shop books a purchase (Wardrobe > Add All to
 // Wardrobe; wallet.cpp addItems). 0 committed, 1 not ready, 2 no transaction, 3 nothing to commit, 4 fault.
-int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused);
+int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused, bool quiet = false);
+// 0.15.5: how many pieces of clothing are owned, both leads' together, and how many the game has room for (5,700 as it comes).
+// It drops what goes over that without a word. False: can't be read on this build.
+bool clothingRoom(int* used, int* most);
 // 0.13.0 (weapon customization): one item into a slot of one owned item, through the same transaction: of the slots the
 // game's own slot search offers for it, the one whose owner is `parent` (a gun's GUID) and, when given, of type `slot`.
 // Each slot offered is logged ("wallet: slot"). 0 committed; 5 no such slot offered (*offered: how many were); the rest
@@ -262,6 +266,8 @@ int addItemTo(const Ped& who, uint32_t item, const uint64_t parent[2], uint32_t 
 // engine builds and submits its own transaction, with its own item and destination checks, under the inventory lock.
 // 0 queued; 1 refused; -1 not this build / unavailable; -3 the simulator; 4 a fault inside.
 int addItemAt(const Ped& who, uint32_t item, const uint64_t parent[2], uint32_t slot, int quantity = 1);
+// One record of theirs, by its GUID, out of the inventory the way the game itself drops a replaced tattoo. 0: queued.
+int removeItemAt(const Ped& who, uint32_t item, const uint64_t guid[2]);
 // 0.13.0: the owners the game's slot search offers for `item` in slots of type `slot` (0: any), as the inventory records
 // write their GUIDs, and how many more each takes. How many were written (up to max); -1 not usable here.
 struct SlotOwner { uint64_t guid[2]; uint32_t slot; int64_t fits; };
@@ -278,19 +284,32 @@ uint32_t preset(const Info& info);                                // the preset 
 struct Part { uint64_t def = 0; uint32_t hash = 0; };             // a fitted item: the game's item def and its hash
 bool parts(const Info& info, std::vector<Part>* out);             // the parts fitted now (false: can't be read)
 bool addPart(const Info& info, uint64_t def);                     // the game's own add, no kit check (1.0.2.1 only)
+bool addAlone(const Info& info, uint64_t def);                    // 0.15.5: that part alone, without what it brings along
+// 0.15.5, for the Mod Shop's setups (vehshop_setups.h): a car's parts as the game works on them, as item definitions: on the
+// car, waiting to go on and waiting to come off (it goes through both queues at its next update).
+struct Fitting { std::vector<uint64_t> fitted, adding, leaving; };
+bool fitting(const Info& info, Fitting* out);
+// 0.15.5: what an item's data says about it: a setup's parts, and a part's relations as (kind, item or slot).
+using Related = std::vector<std::pair<uint32_t, uint32_t>>;
+bool itemData(uint64_t def, uint32_t hash, std::vector<uint32_t>* parts, Related* related);
 // The slots a car has, and the parts it accepts in one (issue #128): the game's own lists (1.0.2.1 only; false: unreadable).
 bool slotList(const Info& info, std::vector<uint32_t>* out);
 bool slotParts(const Info& info, uint32_t slotHash, std::vector<uint32_t>* out);
 // Every mod item of the game's catalog (0.11.1, the Mod Shop's Every Part in the Game): its hash, its definition and the
 // slot its meta names (0 when it has none). Read once, under SEH; false: unreadable (off build 1.0.2.1).
-struct CatalogItem { uint32_t hash = 0, slot = 0; uint64_t def = 0; };
+// setup (0.15.5): the game takes it apart and fits its parts (vehshop_setups.h).
+struct CatalogItem { uint32_t hash = 0, slot = 0; uint64_t def = 0; bool setup = false; };
 bool catalog(std::vector<CatalogItem>* out);
+uint64_t catalogAt();  // 0.15.5: changes when the game has moved its item data, and with it every definition (0: unreadable)
 // The simulator's stand-in for a car's mod component (tests/sim; not in the game build): off until a test turns it on.
 void simReset(bool on, uint32_t kit);
 void simSlot(uint32_t slot, const std::vector<uint32_t>& parts);  // the parts the game lists for a slot
 bool simListed(uint32_t item);                                     // a part some slot lists (the fit native takes it)
 void simCatalogItem(uint32_t hash, uint32_t slot);
 void simHooks(void (*add)(uint64_t car, uint32_t item), std::vector<uint32_t> (*fitted)(uint64_t car));
+void simItemData(uint32_t hash, bool setup, const std::vector<uint32_t>& parts, const Related& related);
+void simQueues(void (*addAlone)(uint64_t car, uint32_t item),
+               void (*queues)(uint64_t car, std::vector<uint32_t>* adding, std::vector<uint32_t>* leaving));
 // The item definitions with these hashes, from the game's mod item catalog (0 where none; false: unreadable).
 bool findItems(const uint32_t* hashes, int n, uint64_t* out);
 // The game's paint items (0.10.2, PR #23 by Marek-Codex): every mod item of the item database that is a paint, with
@@ -308,6 +327,14 @@ void tick(double now);
 }  // namespace vcustom
 // Mod Shop and Wheels & Tires (vehshop.cpp, 0.11.1, from Gamen0ut's #133): every slot of the vehicle you're in, every part
 // the game lists for it, its other kits' parts and every part in the game; names from data\vehicle_parts.txt.
+// The Extras tab of Mod Shop Anywhere (modshop_extras.h lists its files)
+namespace modshopExtras {
+bool partsFor(void* ctx, void (*game)(void*));
+bool texts(void* ctx, void (*game)(void*));
+void open(const Vehicle& car);
+void close();
+void tick();
+}  // namespace modshopExtras
 namespace vshop {
 int buildMenu();   // Vehicle > Mod Shop
 int wheelsMenu();  // Vehicle > Wheels & Tires
@@ -322,8 +349,18 @@ int64_t readSlot(const Vehicle& v, uint32_t slot);         // the item in a slot
 // routine first (no kit check), as a part the car's kit doesn't list needs. Fits between beginBatch and endBatch are
 // counted together ("Full Upgrade: 9 of 9 parts on").
 void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart);
-void beginBatch(const std::string& what);
+bool upgradePlan(const Vehicle& v, int goal, std::map<uint32_t, uint32_t>* out);  // a full upgrade's parts by slot, for a vperf::Goal
+std::map<uint32_t, uint32_t> stockParts(const Vehicle& v, bool upgrades);  // what the slots Kerosene changed held before; upgrades: only a full upgrade's slots
+size_t partsSignature(const Vehicle& v);  // changes whenever a part goes on or off
+// Parts on (0: the slot emptied), without a word; how many. `refused`: the slots that didn't take theirs.
+int putParts(const Vehicle& v, const std::map<uint32_t, uint32_t>& parts, std::vector<uint32_t>* refused);
+void beginBatch(const std::string& what);  // "": they're checked, and nothing is said (0.15.5)
 void endBatch();
+// Saved Vehicles (0.15.5): every one of these slots as it was saved (0: empty), as Back to Stock does it: each part by itself,
+// and looked at again. Nothing is said. 1: asked for, and `changing` until it's done. 0: this car's parts can't be read
+// that way (another game build), nothing was asked for. -1: the game's part list is still being read, try again next frame.
+int putBack(const Vehicle& v, const std::vector<std::pair<uint32_t, uint32_t>>& slots, const std::string& name);
+bool changing(const Vehicle& v);  // a part or a setup of its is still going on, or isn't checked yet
 void forgetCar();  // read the car's mod component again (after a preset changed its kit)
 // Spawn by Hash (0.12.0): a part by its item hash.
 uint32_t slotOf(uint32_t item);  // the slot the game puts it in (0: not a mod part, or unknown off build 1.0.2.1)
@@ -331,6 +368,29 @@ bool named(uint32_t item);       // vehicle_parts.txt names it
 int fitByHash(uint32_t item);    // onto the vehicle you're in: 1 fitted (checked 0.4 s later), 0 not a part, -1 not in a vehicle
 std::vector<std::pair<uint32_t, std::string>> findParts(const std::string& text, size_t most);  // by name: every word
 }  // namespace vshop
+// The game's own rating of the car you're in, and the parts that rate best together (vehperf.cpp).
+namespace vperf {
+struct Rating {
+    float overall = 0, speed = 0, handling = 0, acceleration = 0, brakes = 0;  // the game's scale, about 0 to 1000
+    float durability = 0;                                                      // the same for both, 0 to 1000 as the others
+    float top = 0, corner = 0, zeroTo = 0, brake = 0, quarter = 0, quarterSpeed = 0, grip = 0;  // m/s and seconds
+};
+struct Ratings { Rating road, dirt; };  // on asphalt and off it
+// The car as it is now: called every frame until true, the first time with FRESH (one car at a time, script fiber).
+bool rate(const Vehicle& v, bool fresh, Rating* out, bool dirt = false);
+bool rate(const Vehicle& v, bool fresh, Ratings* out);  // one after the other
+bool same(const Rating& a, const Rating& b);
+void tick(double now);
+void want();                   // a rating of the car you're in, for the next half second
+bool ready(const Vehicle& v);  // it's there, for the parts the car has now
+// The slots and parts with a measured effect, and which of FROM to put in each slot (IN: the part there now) for the best rating.
+struct Choice { uint32_t slot = 0, in = 0; std::vector<uint32_t> from; };
+const std::vector<uint32_t>& slots();
+bool measured(uint32_t item);
+std::vector<uint32_t> partsOf(uint32_t slot);
+enum class Goal { Both, Road, Dirt };  // rate best on asphalt and off it together, or on one of them
+std::map<uint32_t, uint32_t> allround(const std::vector<Choice>& choices, Goal goal);
+}  // namespace vperf
 // Saved Vehicles (vehsaved.cpp, 0.11.1): the vehicle you're in, 1:1 (model, kit, every slot's part, every part fitted),
 // in Kerosene\vehicles_saved.ini; 10 slots, 10 more at a time up to 200.
 namespace vsaved {
@@ -350,6 +410,7 @@ struct Setup {
 bool supported();
 std::vector<uint32_t> possible(const Vehicle& v);   // the presets of the car's current kit
 std::vector<uint32_t> items(const Vehicle& v);      // the parts fitted now
+bool unmoddable(const Vehicle& v);                  // it can't hold parts: the fit, remove and preset natives would fault on it
 bool apply(const Vehicle& v, uint32_t preset);
 bool bodyless(uint32_t preset);                     // a police preset whose part list leaves the body out (0.10.0)
 // apply(), and for a bodyless preset put back the parts it took off (the body): worker fiber (waits a few frames)
@@ -454,6 +515,7 @@ bool active();
 void tick(double now);  // UI fiber, every frame: the hotkey, and stops it on arrival or when you take over
 }  // namespace vautodrive
 namespace vehicles {
+void letGo(const Vehicle& v);  // 0.15.5: the spawner forgets this one: it's never deleted to make room again
 int buildSpawner();
 int buildOptions();
 void tick(double now);
@@ -466,6 +528,7 @@ int hasTopSpeed(const Vehicle& v);    // 0.15.0: Top Speed Boost, as player::has
 const std::string& plate();             // My License Plate (0.15.0): "" for none
 bool setPlate(const std::string& typed);  // false: not 1 to 8 letters, numbers and spaces
 uint32_t presetOf(const Vehicle& v);  // the preset Kerosene put on a vehicle (0: none it knows of)
+bool drivetrainSupported(uint64_t model);  // a road vehicle: no boat, aircraft or trailer
 void spawnKey(uint64_t key, const std::string& label);  // Spawn by Hash (0.12.0): as the Spawner spawns (its rules)
 float baseHeight(const Entity& v);  // its origin's height above its wheels' base (the model's own size; 1 m when unknown)
 void bodyBounds(const Vehicle& v, Vector3& lo, Vector3& hi);  // cached model-space box, typical car on failure
@@ -529,6 +592,9 @@ uint64_t model();                                     // the model whose look yo
 int look();
 bool* match();                                        // Match Body: a woman's look on Lucia, a man's on Jason (switching first)
 char bodyOf(uint64_t model);                          // the model's body: m, f, M / F (XXL), b (bodybuilder), k, i (child); 0 unknown
+char bodyData(const std::string& name, int* scale);   // 0.15.5: only what the game's data says of that model (its size x 1000 too), never a guess; 0 nothing
+bool leftAlone(const Ped& p);                         // 0.15.5: p is a lead showing the look of someone whose clothes are never changed
+bool ownLookFirst(const Ped& p);                      // 0.15.5, worker fiber: such a lead, that look switched off: their own model's look first
 int start(uint64_t model, int index, std::string* why);   // worker fiber; 1 worn, 0 can't be worn (why: become it instead),
                                                           // -1 refused and said why (the switch to the right lead failed)
 void nextLook(int dir);
@@ -536,6 +602,7 @@ void revert();
 bool swapBackSaying();                                // worker: back into the lead Match Body swapped you from (0.12.0); false: the game refused now
 bool anyOn();                                         // a look is saved on for Jason or Lucia (it comes back after a load)
 bool anyWorn();                                       // Jason or Lucia has worn a look (the way-back guard watches them)
+void hold(bool on);                                   // Tattoo Anywhere has your clothes off: neither the watcher nor the guard acts meanwhile
 void chose(const Ped& p);                                    // worker: an outfit went on p: its pieces are never the look's to take off
 int takeOff(std::string* who = nullptr, bool forOutfit = false);  // worker fiber: Restore Original Character's part: 0 nothing to do,
                                                                 // 1 done, -1 failed; forOutfit: only the look off (an outfit goes on next)
@@ -551,12 +618,14 @@ void adopt(int w, const std::vector<metaped::Worn>& pieces);  // lead w (1 Jason
 // 0.13.1: the Wardrobe changes a look (worker fiber): kept with it and put back on whenever it goes on again.
 void pieceOn(const Ped& p, const metaped::Worn& piece);       // a piece put on p over their look (item: the one picked; key: as it went on)
 void pieceOff(const Ped& p, uint32_t item);                   // a piece taken off p (one put on over the look, or the look's own)
+void tattooOff(const Ped& p, uint32_t item, bool wasOn);      // 0.15.5: a tattoo off lead p for good: off the look when one is on (wasOn), and out of what the way back puts back
 bool customized();                                            // the lead you are wears a look you changed
 bool lookOn(const Ped& p);                                    // lead p wears a look (0.13.1)
 void recordBack(int w);                                       // 0.14.0: lead w's own head and body written back into what the game keeps for them (worker fiber)
 bool recordHolds(const Ped& p);                               // 0.14.0: what the game keeps for lead p still holds a look
 bool bake(const Ped& p, bool colour = false);                    // worker fiber: a change to the look's clothes was made: the look built again as a whole (false: it didn't hold, the look is back as it was)
 bool applying();                                              // the look is being put on now
+bool dressAgain(const Ped& p);                                // worker fiber: the look with your changes on again as a whole (Tattoo Anywhere took its clothes off)
 void resetLook();                                             // your changes dropped, the look on again as the game makes it (a job)
 }  // namespace wearlook
 // Playing as an animal (animals.cpp, 0.10.0): attack, jump, call and bird flight for an animal you became (Model Changer or the Ped Spawner).
@@ -575,6 +644,8 @@ namespace npc       { int buildMenu(); void tick(double now); void drawHud(); vo
 // Weather (weather.cpp, 0.9.2): forced now and persistent; Keep also stops the game's weather update.
 namespace weather   { void addItems(int menu); void apply(int i); bool applyName(const std::string& name); void logState(const char* tag); void snowLab(float v); void snowLevelLab(float v); void dumpTypes();
                       void backToNormal(); void reset(); void tick(double now);
+                      void unloadNow();  // before a plugin reload: Random Weather's back to the game's own (0.15.5)
+                      void settle();     // 0.15.6: no more ticks for now: the game's frozen flag as Keep This Weather has it
                       bool owned();  // 0.13.0: Kerosene's own weather (a pick, Keep or Snow) is in force
                       int hasFrozen();  // 0.15.0, as player::hasSpeed: any weather of Kerosene's
                       void fallenLab(); void fallenSetLab(const std::string& which, const std::string& field, float v);
@@ -584,12 +655,21 @@ namespace weather   { void addItems(int menu); void apply(int i); bool applyName
 // weather left behind let go, timed weather ending properly). World > Time & Weather > Fix Game Weather.
 namespace weatherfix { void addItems(int timeMenu); void tick(double now); bool on(); void logState(); void letGoNow(); void shutdown();
                        void testUseImage(void* base); void holdSeason(int rank);
-                       int missionNow(); }  // 0.13.1: 1 a mission or activity runs, 0 none, -1 can't tell (not 1.0.2.1)
+                       int missionNow();    // 0.13.1: 1 a mission or activity runs, 0 none, -1 can't tell (not 1.0.2.1)
+                       int activityNow();   // 0.15.6: the activity flag alone, the one launchers' weather fixes look at; -1 can't tell
+                       bool missionOn(); }  // 0.15.5: a mission alone: a shop menu may count as an activity itself
 // No Restricted Areas (World > Restricted Areas, EXP): the neighbourhood's limits on you lifted (src/restricted.cpp)
 namespace restricted { void addItems(int worldMenu); void tick(double now); void off(); void shutdown(bool processExit); }
 // Open Nearest Vault (vault.cpp, World): the nearest bank vault door within 10 m swings open (1.0.2.1 only).
 namespace vault     { void openNearest(); }
-namespace world     { int buildWorld(int timeM); int buildTime(); int buildMission(); void tick(double now); void reset(); void labArea(float r, uint32_t flags); bool pedsFlee(); }
+namespace world     { int buildWorld(int timeM); int buildTime(); int buildMission(); void tick(double now); void reset(); void labArea(float r, uint32_t flags); bool pedsFlee();
+                       void clockOff(); }  // 0.15.5: Match PC Clock and Faster Clock, the game's own pace back
+// Pause Mission Timers (mtimers.cpp, 0.15.5): the clock the game's scripts are told stands still. Build 1.0.2.1 only.
+namespace mtimers {
+void addItems(int missionMenu);
+void tick(double now);
+void off(bool atOnce = false);  // the scripts' clock goes on and catches up later; at once: it jumps on now (Unload Kerosene)
+}  // namespace mtimers
 namespace freecam {
 int buildMenu();
 void tick(double now, float dt);
@@ -623,6 +703,7 @@ void recoverAfterReload();
 void shutdown();                  // DllMain detach: the game window's messages stop coming to us (no natives)
 bool browserShown();              // 0.12.0: the object browser is open (Spooner Mode on, the menu closed)
 bool hudHidden();                 // 0.14.1: Hide HUD is on (nothing Spooner Mode draws)
+bool ownsKey(int vk);             // 0.15.5: Spooner Mode is on and deletes with this key, so no hotkey runs on it
 // 0.15.0: the mouse for Kerosene's cameras, in radians: take both from yaw and pitch. Each frame, with ON false when it ends.
 // STICKSKEPT: the game doesn't get the pad's sticks. GAMETURNED: how far the game's camera turned since the last frame, in
 // radians. True: it's the mouse's own counts, so what the game's camera did isn't to be added.
@@ -794,6 +875,7 @@ namespace weapons  {
 int buildMenu();
 std::vector<uint32_t> carriedList(const Ped& p);  // the weapons on p's body (what its wheel shows)
 bool giveTo(const Ped& p, uint32_t weapon);        // worker fiber: one weapon onto p's body (no swap, nothing thrown)
+bool giveKept(const Ped& p, uint32_t weapon);      // the same for the player: a gun goes into their weapon locker too, so a save keeps it (0.15.5)
 enum class Given { Yes, No, NoRoom, Away, Gone };       // Away: p owns it, but not on the body. Gone: p is
 Given giveFor(const Ped& p, uint32_t weapon, bool replace, bool hand);  // worker fiber: an addon's give
 uint32_t inHand(const Ped& p);                      // what p holds (Unarmed for bare hands, 0 for no ped)
@@ -803,6 +885,7 @@ int mostAmmo(const Ped& p, uint32_t weapon);  // the most the game lets p have f
 void keepAmmo(const Ped& p, uint32_t weapon, int total);  // what the game fills the gun with when it makes it again (a car, a switch)
 bool onPed(const Ped& p, uint32_t weapon);         // on p's body
 bool guidOf(const Ped& p, uint32_t weapon, uint64_t out[2]);  // which one it is, in p's inventory
+bool heldGuid(const Ped& p, uint64_t out[2]);      // which one is in p's hands, as the inventory's records write it (0.15.5)
 uint32_t byName(const std::string& text);           // 0: none, or a part of a name that more than one has
 bool longGun(uint32_t weapon);                     // carried as a long gun (rifle, shotgun, SMG...), not a handgun
 bool equip(const Ped& p, uint32_t weapon);         // worker fiber: into p's hands, waiting until it's there (false: it isn't)
@@ -840,6 +923,7 @@ std::string giveLab(uint32_t item, bool mark);      // lab igive HASH [mark]: wo
 extern std::function<bool(uint32_t item, int count, std::string* why)> simGive;  // the simulator's give (no game task there)
 const int& testAmount();                            // the simulator: the Amount row's value
 }
+constexpr uint32_t kMostOwned = 32768;  // pieces of one wardrobe looked through at most; the game holds more than 8,192 now
 // A story character's inventory, walked (inventory.cpp, 0.13.0): the weapons page and the Item Spawner.
 namespace inv {
 struct PartRec {
@@ -847,13 +931,13 @@ struct PartRec {
     uint32_t u32(int o) const { uint32_t v; memcpy(&v, b + o, 4); return v; }
     uint32_t item() const { return u32(0x10); }
     uint32_t slot() const { return u32(0x24); }
-    uint32_t kids() const { return std::min<uint32_t>(u32(0x38), 8192); }
+    uint32_t kids() const { return std::min<uint32_t>(u32(0x38), kMostOwned); }
 };
 struct Found { uint64_t guid[2] = {}; uint32_t slot = 0, parentItem = 0; bool worn = false; };
 bool recOf(int inv, const uint64_t guid[2], PartRec* r);                 // INVENTORY_GET_INVENTORY_ITEM
 bool childOf(int inv, const uint64_t guid[2], uint32_t i, PartRec* r);   // its i-th child
 bool rootOf(int inv, uint64_t root[2]);                                  // climbed to from the wardrobe (or the wallet)
-bool characterNode(const Ped& p, int inv, uint64_t out[2]);              // the ped you are's own node (Jason, Lucia)
+bool characterNode(const Ped& p, int inv, uint64_t out[2], bool* sure = nullptr);  // the ped you are's own node (Jason, Lucia); *sure: known, not guessed
 bool findUnder(int inv, const uint64_t from[2], uint32_t item, Found* out, uint32_t slot = 0, int* count = nullptr);
 bool findMine(const Ped& p, int inv, uint32_t item, Found* out);         // anywhere under your character node
 // How many of each item you have: under your character node, and the inventory's top level (memberships). False: not
@@ -865,6 +949,7 @@ namespace vpreview {
 void init();        // registers the picture cards: vehicles, and (0.14.2, #151) animals, weapons, items, props
 bool* enabled();    // Vehicle Spawner > Vehicle Pictures
 void shutdown();    // DllMain detach: its thread stops (no natives)
+std::wstring gameFolderNow();  // the game folder at once (looks for it itself, no closing backslash), "" when nothing leads to it; not on a game thread
 void drawPhone(double now);  // 0.14.2 (#257): the ScooterBros card, every frame on the UI fiber (game build 1.0.2.1)
 std::wstring gameFolder();   // (0.15.0, #381) the game's root folder (with closing backslash), or "" when not found yet; never waits
 bool lookForPictures();      // (0.15.0) the game's picture file is open (ttpf.h); else it's looked for on its own thread; never waits
@@ -879,6 +964,7 @@ const Part* partIn(const Gun& g, uint32_t slot);                                
 const Part* basePart(const Gun& g);                                                // its base part (parts hang under it)
 std::string fit(const Ped& p, uint32_t weapon, uint32_t part, uint32_t slot, std::string* how = nullptr);  // worker fiber
 void whole(const Ped& p, uint32_t weapon);   // worker fiber: a gun just given that has no base part can't be seen: it gets its standard one
+void wholeNew(const Ped& p, uint32_t weapon);  // the same for one just put in the locker, and the parts it comes with when it has none (0.15.5)
 void redraw(const Ped& p, uint32_t weapon);  // worker fiber: the gun, if in your hands, put away and drawn again (its new parts shown)
 std::string takeOff(const Ped& p, uint32_t weapon, const uint64_t guid[2]);       // worker fiber
 std::string treeLab();
@@ -913,7 +999,59 @@ bool raise(const Ped& p, int to = kMost);    // only ever raises; true when all 
 bool restore(const Ped& p);                  // back to 2 / 2 / 1 with plain writes (nothing carried is taken away)
 }  // developer command file (lab.cpp)
 // Clothing, hair and cosmetics of the story characters, through their inventory (wardrobe.cpp).
+namespace npcClothes {  // the clothes only passers-by wear, as items the leads can own
+struct Piece {
+    uint32_t item, twin;  // twin: the wardrobe piece it's most like
+    int lead;             // 1 Jason, 2 Lucia
+    uint32_t nameText, colourText, colour, tile;  // text keys (0: the twin's), ABGR, a piece with the same tile (0: a plain one)
+    bool style = false;   // hair, tattoos...: sold by the barber, the parlour or the nail salon, not worn from the wardrobe
+};
+void start();     // DLL attach (its thread; the pieces themselves only with Passers-by's Clothes on)
+void shutdown();  // DLL detach
+void stop();      // its thread ends (before a reload, so the next copy has the game to itself)
+bool alone();     // no copy from before a reload is left
+void aside();     // 0.15.6: another copy of Kerosene has the game: this one gives it the turn (#637)
+void back();      // and this one has the game after all
+bool ready();     // they're in the game's item tables
+bool failed();    // they couldn't be read or put in: owned ones are missing until the next start
+const std::vector<Piece>& pieces();  // empty until ready
+bool forSale();  // the shops may sell them (the game's unlock list answers for them)
+bool has(uint32_t item);
+const Piece* find(uint32_t item);  // nullptr: not one of them
+uint32_t answered();
+}  // namespace npcClothes
+namespace clothingRoom {  // the game's pool of owned clothing, large enough for every piece
+constexpr uint32_t kSize = 30000;
+void raise();     // DLL attach: only with Room for More Clothes on
+void shutdown();  // DLL detach
+uint32_t size();  // the pool as the game made it; 0: not there yet
+int left(int owned);  // 0.15.5: how many more pieces fit (owned: both leads' together, below 0: not known, then none)
+// 0.15.5: Wardrobe > Anywhere Options (clothing_options.h), read at DLL attach, for the next start of the game when changed.
+bool moreRoom();
+bool passersBy();
+void setMoreRoom(bool on);
+void setPassersBy(bool on);
+void ownedSeen(int n);    // that many are owned now
+int ownedMost();
+bool mayHaveLost();       // there's less room than was owned before
+}  // namespace clothingRoom
 namespace wardrobe {
+std::string pieceName(uint32_t item);  // a catalog piece's English name, whatever the menu's language, "" when it isn't one
+bool uiTexts();  // the game's question for an article's texts goes through ours
+int stockStore(uint32_t store, bool male);  // the passers-by's styles onto a shop menu's shelves (once; the game's memory only); how many
+void clothesHere();    // worker fiber: everything into the wardrobe, then the game's own wardrobe screen
+bool shopUnderwear();  // worker fiber (Tattoo Anywhere): the game's Underwear outfit on you, what you wore kept
+bool shopHairUp(uint32_t (*pick)(uint32_t own), uint32_t (*tie)(uint32_t own));  // worker fiber: your hair tied back for the menu (tie: its pack, 0: none), else another hairstyle (pick: 0 keeps yours), back in shopDressed
+void shopOwe();              // shopDressed couldn't be queued: shopOwed is true from now on
+bool shopOwed(double now);  // your clothes couldn't be put back yet: shopDressed again
+bool tattooItem(uint32_t item);  // 0.15.5: a tattoo of the wardrobe's list
+void tattooOff(int lead, uint32_t item);  // 0.15.5 (tattoos.cpp): it came off for good: Put Clothes Back leaves it off, and the look is written for the save
+void tattooOn(const Ped& p, int lead, uint32_t item, bool owned);  // and one that went on. owned: the wardrobe has it (else it's kept as a live piece)
+void shopDressed();    // worker fiber: your clothes back, new tattoos, piercings and grills kept
+bool shopAway();       // 0.15.5: a Here menu has the lead you are undressed, or their clothes are still to come back
+std::vector<metaped::Worn> keyedPieces(const Ped& p, bool quiet = false);  // every piece on p, those of its own with a key in their own pack
+void shopMenuIs(uint64_t ctl);   // the menu your clothes wait for, for the next copy of Kerosene should a reload come between
+bool shopLeft(uint64_t* ctl);    // true: the copy before this one left you without your clothes (shopDressed puts them back)
 struct Owned { uint32_t item = 0, slot = 0; bool worn = false; uint64_t guid[2] = {}; };
 struct Contents { int inv = -1; uint32_t characterSlot = 0; int male = -1; uint64_t wardrobe[2] = {}; std::vector<Owned> items; };
 int inventoryOf(const Ped& p);                                        // -1: not a story character
@@ -934,6 +1072,9 @@ bool keepsOff();               // 0.15.0: Stay Undressed or Always Shoeless is o
 bool bodyItem(uint32_t item);  // 0.15.0: the body itself (Male, Female)
 void pinPiece(uint32_t item);  // 0.15.0: asks for the NPC kits that define it, and keeps them in. Doesn't wait
 std::vector<uint32_t> itemParts(uint32_t item);  // 0.15.0: the categories a catalog piece may go in. None: it isn't in the catalog
+// 0.15.5 (#546): the pieces of `saved` on p that are worn another way (tucked, rolled...), worn as saved. Worker fiber. How many;
+// *left gets those the game wouldn't change.
+int restyle(const Ped& p, const std::string& who, const std::vector<metaped::Worn>& saved, std::vector<metaped::Worn>* left = nullptr);
 bool saveWritePending(int w);  // 0.14.2 (#364): a change to lead w (1 Jason, 0 Lucia) waits to be written for the save
 std::string beardsLab();       // 0.14.5, lab beards: every Facial Hair item checked on the lead's body (worker fiber)
 void writeForSave();           // 0.14.2 (#364): the failsafe, a save waiting: the noted change written first (a job)
@@ -998,12 +1139,13 @@ void clothesOnlyRow(ui::Menu& m);                       // the Clothes Only row 
 void testApplyStoryList(const std::string& list);      // Wear Outfit with that list (posts the job)
 void testRestoreStoryOutfit();                         // Restore Story Outfit (posts the job)
 // The restore failsafe's side (failsafe.cpp, 0.12.0).
-bool buildKey(const Ped& p, uint32_t item, metaped::PieceKey* k);  // a key for a piece whose record holds none (the Wardrobe's key builder)
-bool wearExactly(const Ped& p, const std::vector<metaped::Worn>& want, const std::string& who, std::vector<metaped::Worn>* left);  // worker: 1:1
+bool buildKey(const Ped& p, uint32_t item, metaped::PieceKey* k, uint32_t style = 0);  // a key for a piece whose record holds none (the Wardrobe's key builder)
+bool wearExactly(const Ped& p, const std::vector<metaped::Worn>& want, const std::string& who, std::vector<metaped::Worn>* left, bool face = false);  // worker: 1:1; face: make-up, nails, brows it doesn't have come off too
 }
 // The live look of any ped through the game's MetaPed code (metaped.cpp, 0.9.2, issue #13): its component categories,
 // and clothes off the ped you control. Build 1.0.2.1 only: signature-checked, every call guarded, off after a fault.
 namespace metaped {
+bool outfitItems(int handle, std::vector<uint32_t>* out);  // the items of an outfit handle
 struct StripResult {
     bool ok = false;                  // the removal ran (or there was nothing to remove)
     bool base = false;                // the ped has both body layers (basetops, basebottoms): clothing can come off
@@ -1034,10 +1176,21 @@ StripResult strip(const Ped& p, bool bodyKnown = false);              // worker 
 // One piece onto any ped (0.10.0, GitHub issue #1): the game's 12-byte item key for that ped's body, loaded, then put on.
 struct PieceKey { uint64_t lo = 0; uint32_t hi = 0; int gender = -1; };
 bool canWear(std::string* why = nullptr);
+// 0.15.5 (#494 maqrashi): children always keep their clothes and their body as they are, and so does everyone whose age the
+// game's data doesn't tell. Every call here that changes a ped asks for itself; so must anything else that changes one.
+constexpr const char* kHandsOff = "This isn't available for this character.";
+bool mayChange(uint64_t model);                                      // the game's data lists the model as a grown-up, or it's an animal
+bool handsOff(const Ped& p, std::string* why = nullptr);             // p's clothes and body are never changed (why: kHandsOff)
 // pack 0: the item's default pack (0x44E21C90); another pack keeps a piece from the game's own packs.
 bool pieceKey(const Ped& p, uint32_t item, PieceKey* out, std::string* why = nullptr, uint32_t pack = 0);  // false: no such piece for this body
 // Every piece on the ped: its item and category, and its key when the game's record of it holds a valid one (keyAt >= 0).
-struct Worn { uint32_t item = 0, cat = 0; uint64_t def = 0; PieceKey key; int keyAt = -1; };
+// style (0.15.5, #546): how it's worn (tucked, rolled, a hood up...), as the game's record of it says, also where that holds no key:
+// none of Jason's and Lucia's own pieces has one. 0: not read.
+struct Worn { uint32_t item = 0, cat = 0; uint64_t def = 0; PieceKey key; int keyAt = -1; uint32_t style = 0; };
+constexpr uint32_t kUsualStyle = 0x44E21C90u;  // "base"
+inline uint32_t styleOf(const Worn& x) { return x.style ? x.style : x.keyAt >= 0 ? uint32_t(x.key.lo >> 32) : 0; }
+std::string wornToken(const Worn& x);                       // item:category[:key lo:key hi:gender], or item:category:style without a key
+bool wornFrom(const std::string& token, Worn* out);         // and read back; false: not one
 bool worn(const Ped& p, std::vector<Worn>* out, std::string* why = nullptr);
 // The raw bytes behind every piece (lab `mped raw`, 0.12.1): the component's entry (0x28 bytes), the record the entry points to
 // (0x60 bytes) and the piece's definition (0x60 bytes). For pieces whose record holds no key `worn` can read.
@@ -1048,6 +1201,7 @@ bool dressedLately(const Entity& ped);  // Kerosene changed what it wears in the
 int bodyGender(const Ped& p);              // the gender value the game builds this body's item keys with (-1 unknown)
 uint64_t pedObject(const Ped& p);          // the ped's object (CPed*) from its reference; 0 when unknown (Body Shape)
 bool buildPart(uint32_t category);         // of the body parts, the ones only a fresh build changes: head, body layers, full body (0.11.1)
+bool facePiece(uint32_t category);         // nails, brows, lashes, hair and brow colours, make-up: on a face, not of it, so an outfit can go without (0.15.5)
 bool bodyPart(uint32_t category);          // body layers, head, eyes, teeth, lashes, nails, a story model's skin tone and make-up: never listed or taken off
 bool hair(uint32_t category);              // hair and beards (a ped's own hair may have no key: only replaced, never just taken off)
 bool listable(uint32_t category);          // clothing, accessories, hair and beards: a piece in it can be listed and taken off without baring the body
@@ -1056,6 +1210,17 @@ int itemFits(uint32_t item, int gender);   // 1: the item has a version for that
 int pieceLoaded(const PieceKey& k);                                  // 1 loaded, 0 not yet, -1 unavailable
 bool requestPiece(const PieceKey& k, std::string* why = nullptr);    // ask the game to load it (nothing waits in the game)
 bool wearPiece(const Ped& p, const PieceKey& k);                     // a loaded piece on, through the game's script command
+// 0.15.5 (#551): the game holds 1,300 pieces and looks in all, and keeps each one until the request for it is taken back.
+constexpr const char* kNoRoom = "the game has no room for more clothes right now";
+double noRoomAt();                                                   // when a request was last refused because the game is nearly full (-1 never)
+void lookPut(const Ped& p, const PieceKey& k);                       // p has been dressed in this whole look: it's held while they wear it
+void askedTick(double now);                                          // UI fiber, every frame: takes back the requests that aren't needed any more
+// 0.15.5 (#551, Infiexe): the game holds 64 pieces on one ped, body and head included, and crashed on the 65th.
+constexpr int kMostPieces = 64;
+constexpr const char* kFull = "%s wears as many pieces as the game can hold: take something off first";
+bool full(const Ped& p, uint32_t item = 0);                          // no room on p for one more (never for an item that's on already)
+bool waitRoom(const Ped& p, uint32_t item = 0);                      // worker fiber: the same, once what has just gone on or come off shows. True: there's room
+double fullAt();                                                     // when a piece was last refused because its ped is full (-1 never)
 void removePiece(const Ped& p, uint32_t item);                       // an item off, through the game's script command
 bool hasBody(const std::vector<uint32_t>& categories);               // both body layers (basetops + basebottoms, or a story model's bodyuppers + bodylowers)
 std::string name(uint32_t category);          // "tshirts", or the hash
@@ -1070,7 +1235,13 @@ namespace resetkero {
 int buildMenu();
 void testArmReset();  // the simulator: forget a first press and a running reset
 }  // namespace resetkero
-namespace nativeWardrobe { bool session(); }  // 0.15.0: the game's own wardrobe is open
+namespace nativeWardrobe {
+bool session();   // 0.15.0: the game's own wardrobe is open
+bool canOpen();   // 0.15.5: it can be opened now (else the player was told why)
+bool hereBusy();  // 0.15.5: Barber, Nails or Tattoo Anywhere is open, or about to
+bool menuOpen();  // 0.15.5: any of the Anywhere menus is, Mod Shop and Clothes too
+Ped menuCopy();   // the copy of you it shows; Ped{}: none
+}
 namespace failsafe {
 void tick(double now);                    // UI fiber, every frame: a look every few seconds until each lead's point is taken, then nothing
 void beforeChange(const char* what);      // any fiber: a change to the lead you play is about to happen (the first one is kept before)
@@ -1084,7 +1255,16 @@ bool havePoint(int w);                    // a restore point is kept for lead w 
 int restoreBothNow(bool golden);          // worker: both leads back (golden: their first good points first), ending on the one you play (or Match Body swapped you from); how many
 bool* repairAuto();                       // 0.13.1: Repair Automatically (a lead found without a head or body is restored, no button)
 bool restoring();                         // 0.15.0: a restore runs, or is about to
+void shopOpens();                         // worker, 0.15.5: a shop menu opens where you stand: how you look is kept, and put right should you fall apart in it
+void artOff(int w, uint32_t item);        // 0.15.5: lead w's tattoo was taken off (tattoos.cpp): neither the net under the shop menus nor Repair Automatically brings it back
+void artOn(int w, uint32_t item);         // and put on again
+bool shopMend();                          // worker: put right now. False: you still have no head or body
+bool shopWhole();                         // the lead you play has a head and a body, and most of what they had
 bool savesHeld();                         // 0.13.1: the game's saves wait now (a lead isn't themselves)
+bool inventoryGone(std::string* why = nullptr);  // 0.15.5 (#454): the leads' inventory reads empty and held things before: write nothing to it
+#if !(defined(_WIN32) && defined(_MSC_VER))
+extern std::function<int64_t()> simMoney;        // the simulator: cash and BuckMe together
+#endif
 void testAuto(bool on);                   // the simulator: Repair Automatically on or off for a test
 void testHoldModel(bool on);              // the simulator: Hold Saves While a Model on or off (0.13.1)
 void saveCurrent();                       // Save Current As Restore Point
@@ -1114,6 +1294,7 @@ bool supported(std::string* why = nullptr);
 bool list(const Ped& p, std::vector<uint32_t>* ids, std::string* why = nullptr);
 int count(const Ped& p, std::string* why = nullptr);                // how many; -1 when they can't be read
 Result wear(const Ped& p, int index, std::string* why = nullptr);  // worker fiber: waits (up to ~8 s) until it's on
+Result wearToRead(const Ped& p, int index, std::string* why = nullptr);  // 0.15.5: the same on Kerosene's own hidden ped, made to read a look off
 // Wear Their Look (0.11.0): look `index` of another model's (donor) put on p, who stays the same ped (Jason or Lucia).
 Result wearFrom(const Ped& p, uint64_t donor, int index, std::string* why = nullptr);  // worker fiber
 int countOf(const Ped& p, uint64_t donor, std::string* why = nullptr);                // the donor's looks; -1 unreadable
@@ -1345,5 +1526,10 @@ int menu();                          // Settings > Hotkeys > Addon Hotkeys
 void readSettings(const util::Ini& ini);
 void writeSettings(util::Ini& ini);
 }  // namespace input
+
+namespace nhook     { struct Call { uint64_t* args; uint64_t* ret; int32_t count; };  // what a hooked native gets
+                      void shutdown();
+                      bool attach(uint32_t rva, void (*stub)(void*), void (**original)(void*)); void detach(uint32_t rva); }  // nhook.cpp
+namespace herePrices { void free(bool bothCash = false); void restore(); bool on(); }  // here_prices.cpp: what the Here menus sell costs nothing while one runs
 
 #include "workshop.h"  // the Workshop (0.13.5): wcrypto, json, net and workshop

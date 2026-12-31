@@ -99,6 +99,7 @@ Look look(const Vehicle& v) {
     if (!r.item)
         for (uint32_t i : vpresets::items(v))
             if (isTrackerItem(i)) { r.known = true; r.item = i; r.fromItems = true; break; }
+    if (!r.known) r.known = vpresets::unmoddable(v);  // 0.15.5 (#492): it can't hold a tracker, and the remove call would fault
     return r;
 }
 

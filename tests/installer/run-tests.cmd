@@ -1378,6 +1378,10 @@ call :lines "%UPDATER%" "Kerosene-update[^r]" 0 "U16 no copy of itself in the te
 call :has "%UPDATER%" "System32\curl.exe" "U16 downloads use Windows' curl.exe"
 rem The installer neither (0.12.0): -ExecutionPolicy covers script files, never -Command, so it did nothing there.
 call :lines "%INSTALLER%" "ExecutionPolicy" 0 "U16 install.bat: no -ExecutionPolicy Bypass either"
+rem Dr.Web takes a script that sets many variables named in 5 or more capitals for an obfuscated one (see release.bat).
+for %%S in ("%INSTALLER%" "%UPDATER%") do (
+  powershell -NoProfile -Command "if ([regex]::Matches([IO.File]::ReadAllText('%%~S'),'set \x22[A-Z]{5,}=').Count -gt 30) { exit 1 }" && (call :pass "U16 %%~nxS: few variables named in capitals only") || (call :fail "U16 %%~nxS: few variables named in capitals only")
+)
 
 rem ================================ a ^ in a folder's name ================================
 rem A ^ in a path (pasted, dragged in, found by searching, or handed over by update.bat) reaches every step as it
@@ -1601,6 +1605,7 @@ setlocal
 set "LOCALAPPDATA=%LOCAL%"
 set "USERPROFILE=%HOME%"
 set "APPDATA=%HOME%\AppData\Roaming"
+set "COROQ_PROFILE_DIR="
 set "OneDrive="
 set "DARNER_HOME=%T_DARNER_HOME%"
 cmd /d /c call "%RUNDIR%\install.bat" %1 %2 %3 /nopause > "%OUTF%" 2>&1
@@ -1619,6 +1624,7 @@ setlocal
 set "LOCALAPPDATA=%LOCAL%"
 set "USERPROFILE=%HOME%"
 set "APPDATA=%HOME%\AppData\Roaming"
+set "COROQ_PROFILE_DIR="
 set "OneDrive="
 set "TEMP=%ROOT%\tmp"
 set "TMP=%ROOT%\tmp"
@@ -1640,6 +1646,7 @@ setlocal
 set "LOCALAPPDATA=%LOCAL%"
 set "USERPROFILE=%HOME%"
 set "APPDATA=%HOME%\AppData\Roaming"
+set "COROQ_PROFILE_DIR="
 set "OneDrive="
 set "DARNER_HOME=%T_DARNER_HOME%"
 set "RQ_REST=%*"
@@ -1658,6 +1665,7 @@ setlocal
 set "LOCALAPPDATA=%LOCAL%"
 set "USERPROFILE=%HOME%"
 set "APPDATA=%HOME%\AppData\Roaming"
+set "COROQ_PROFILE_DIR="
 set "OneDrive="
 rem Never the tester's own darner home: only the one a test asks for.
 set "DARNER_HOME=%T_DARNER_HOME%"

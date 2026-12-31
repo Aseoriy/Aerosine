@@ -505,7 +505,7 @@ older makes such changes.
   car, or its own turn of that same bone, goes too. If the game changes a car's wheels while an addon holds its
   grip, Kerosene puts the car's own grip back on all wheels when the addon stops (still to check in game). If you're not in a car when the last radio tune ends, an earlier addon's tune isn't put back. While a mission has
   its own look on, an addon's picture preset is refused. Adding a radio station, or tuning to one, stops the game for 1 to 1.5
-  seconds on ViceHook 0.29.2. ViceHook 0.31.0 fixed that; Kerosene 0.15.0 comes with 0.33.0.
+  seconds on ViceHook 0.29.2. ViceHook 0.31.0 fixed that; Kerosene 0.15.0 comes with 0.33.0, 0.15.5 with 0.38.0, 0.15.6 with 0.38.1.
 
 *Addons > Addon Details* shows the player what your addon is changing now, so they can tell which addon is behind something odd.
 What you change without Kerosene isn't there. *Settings > Advanced > Diagnostics > Export Diagnostic Log* has the list too, and ViceHook.log gets a line when
@@ -1117,6 +1117,9 @@ static void playStation(void*) { g_api->radio_station_tune(g_api->context, g_sta
   the game loads (try again later), or the game has no room for one more station. Call it once, not in every frame: it looks at the folder each time.
 - **Limits:** 4 stations for one addon, 16 for all (*Shared limits*), and 4 new ones at once, then one every 10 seconds. Kerosene removes yours when
   your addon stops.
+- **With VISE** (its own ViceHook.dll) a station takes the place of one of the game's own on the wheel, WKTT first, and your icon isn't shown: `radio_station_add` still
+  says `KEROSENE_OK`. Once removed, it stays on the wheel, silent, until the game is restarted. The same id and name get that place again, another folder or icon too;
+  another name takes one more of the game's, and so does an Insert reload. So keep a station's name.
 
 *In a whole addon:* [Street Race](../examples/street-race/README.md) has a station with a song made by code, in [`sounds.cpp`](../examples/street-race/sounds.cpp).
 

@@ -108,6 +108,31 @@ static void testWearRefused() {
     undo::stop(A, "a"), wait(2);
     is(p, "and back", kOwnClothes);
 }
+// 0.15.5 (#551): the game holds 64 pieces on one ped, and metaped::wearPiece refuses the next one
+static void testWearFull() {
+    using namespace closet;
+    fresh();
+    const Ped p = ped(1);
+    w.most = 7;
+    undo::wear(A, p, kCap), wait(2);
+    is(p, "a full ped: the cap doesn't go on, and nothing comes off for it", kOwnClothes);
+    check(undo::count(A, Kind::Worn) == 0, "and it isn't kept waiting");
+    fresh();
+    w.most = 7, w.dressing = true;  // a whole look is going on: how full they'll be isn't known yet
+    undo::wear(A, p, kCap), wait(2);
+    is(p, "a look going on: the cap waits", kOwnClothes);
+    check(undo::count(A, Kind::Worn) == 1 && !w.puts, "and isn't refused");
+    w.most = 8, w.dressing = false, wait(1.5);
+    is(p, "and goes on after it", "102 201 301 401 501 601 602");
+    fresh();
+    w.most = 8;
+    check(undo::wear(A, p, kCap) == Dress::Ok, "room for one more"), wait(1.5);
+    is(p, "the cap goes on", "102 201 301 401 501 601 602");
+    w.most = 7;  // full with the cap on
+    undo::stop(A, "a"), wait(5);
+    is(p, "stopped: the cap makes room for its own hat", kOwnClothes);
+    check(allGone() && !w.bad && !g.bad, "and nothing is left to do");
+}
 static void testWearTwo() {
     using namespace closet;
     fresh();
@@ -470,6 +495,6 @@ static void clothesRun(int steps, bool replaces, double shows) {
     printf("clothes: %d put on, %d taken off, %d stops, %d looks of Kerosene's own, %d times the Wardrobe, compared %d times\n", done[0], done[1], done[2], done[3], done[4], checked);
 }
 static void testClothes() {
-    testWear(), testWearRefused(), testWearTwo(), testWearUnseen(), testRedressed(), testLead(), testLeadLacks(), testWearReload(), testWearReloadUnread(), testWearFaults();
+    testWear(), testWearRefused(), testWearFull(), testWearTwo(), testWearUnseen(), testRedressed(), testLead(), testLeadLacks(), testWearReload(), testWearReloadUnread(), testWearFaults();
     for (int i = 0; i < 4; ++i) clothesRun(15000, i & 1, i < 2 ? 0.03 : 0.15);
 }

@@ -191,22 +191,6 @@ uint64_t modelKey(const std::string& name) {
     return h1;
 }
 
-std::string toUtf8(const std::wstring& w) {
-    if (w.empty()) return {};
-    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
-    std::string out(size_t(n), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &out[0], n, nullptr, nullptr);
-    return out;
-}
-
-std::wstring toWide(const std::string& s) {
-    if (s.empty()) return {};
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0);
-    std::wstring out(size_t(n), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), &out[0], n);
-    return out;
-}
-
 bool pendingText(const std::wstring& path, std::string* text);  // below: a writeFileSoon not on disk yet
 
 bool fileExists(const std::wstring& p) {
@@ -520,6 +504,21 @@ bool util::onPluginUnload(void (*handler)()) {
     if (!add || !handler || !g_module) return false;
     add(g_module, handler);
     return true;
+}
+
+void* util::keptMemory(const wchar_t* name, size_t size) {
+#if defined(_WIN32)
+    wchar_t full[80];
+    swprintf_s(full, L"Kerosene.%ls.%lu", name, GetCurrentProcessId());
+    // neither the handle nor the view is ever given back: that is what keeps it for the next copy
+    const HANDLE h = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, DWORD(size), full);
+    return h ? MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, size) : nullptr;
+#else
+    static std::map<std::wstring, std::vector<uint64_t>> kept;  // the simulator: one copy, so it only reads back its own
+    auto& m = kept[name];
+    if (m.empty()) m.resize(size / 8 + 1);
+    return m.data();
+#endif
 }
 
 namespace {

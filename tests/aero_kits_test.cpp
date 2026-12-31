@@ -1,5 +1,6 @@
 // Aerosine - the outfit covers' hook (src/aero_filter_kits.cpp), the real code over a made-up game image: on an untouched
-// kit lookup, and in front of another mod's hook of it (ExtendedShops hooks it first).
+// kit lookup, in front of another mod's hook of it (ExtendedShops hooks it first), and with Kerosene's own hook for
+// Passers-by's Clothes (SafetyHook, src/npcclothes/kit_hook.cpp), which has to go in first.
 //
 //   cl /std:c++17 /EHsc /MT /utf-8 /D_CRT_SECURE_NO_WARNINGS /Isrc /Isdk\vicehook\inc tests\aero_kits_test.cpp /link /FORCE:UNRESOLVED user32.lib
 // (what the menu page needs isn't here, and isn't called)
@@ -15,7 +16,13 @@ void* getGameBase() { return g_image; }
 namespace util {
 std::string fmt(const char* f, ...) { char b[1024]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); return b; }
 void log(const char*, ...) {}
+std::wstring dataDir() { return L""; }
+bool fileExists(const std::wstring&) { return false; }
 }  // namespace util
+static bool g_wantPassersBy = true, g_ready, g_failed;
+namespace clothingRoom { bool passersBy() { return g_wantPassersBy; } }
+namespace npcClothes { bool ready() { return g_ready; } bool failed() { return g_failed; } }
+namespace aerofilter { bool enabled() { return true; } }
 
 using namespace aerofilterkits;
 static int g_pass = 0, g_fail = 0;
@@ -109,6 +116,41 @@ int main() {
     memcpy(now, g_image + kLookupRva, 32);
     check(memcmp(before, now, 32) == 0, "hooked: the other mod's jump is back");
     check(lookup(0, kSrc) == 0x10000 + kSrc && g_otherCalls == 8, "hooked: the other mod still works");
+
+    // SafetyHook's jump: the instruction it cut in two is nops to its end
+    freshLookup();
+    rel(g_image + kLookupRva, 0xE9, kLookupRva, kRelayRva);
+    g_image[kLookupRva + 5] = g_image[kLookupRva + 6] = 0x90;
+    memcpy(before, g_image + kLookupRva, 32);
+    check(findLookup() && g_next == g_base + kRelayRva, "nops: found, with the other hook");
+    check(install(), "nops: covers in front");
+    covered("nops", 7);
+    uninstall();
+    check(memcmp(before, g_image + kLookupRva, 32) == 0, "nops: the jump and its nops are back");
+    // one nop only, or nops without a jump: not that
+    g_image[kLookupRva + 6] = 0x40;
+    uintptr_t b1, t1, n1;
+    check(!isLookup(g_base + kLookupRva, &b1, &t1, &n1), "a single nop is turned down");
+    freshLookup();
+    g_image[kLookupRva + 5] = g_image[kLookupRva + 6] = 0x90;
+    check(!isLookup(g_base + kLookupRva, &b1, &t1, &n1), "nops without a jump are turned down");
+
+    // Passers-by's Clothes on: the covers wait for its hook, or for word that there won't be one
+    freshLookup();
+    g_tableState = 1;
+    g_covers[0].mode = kAlways;
+    tick(1);
+    check(!g_at && !g_patched, "the covers wait for the passers-by's clothes");
+    g_ready = true;
+    tick(2);
+    check(g_at && g_patched, "and go on once those are in");
+    reset();
+    freshLookup();
+    g_ready = false, g_failed = true;
+    tick(3);
+    check(g_patched, "or once they couldn't be put in");
+    reset();
+    g_covers[0].mode = kOff;
 
     // it hooks between the search and the install
     freshLookup();

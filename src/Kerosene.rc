@@ -36,3 +36,7 @@ BEGIN
         VALUE "Translation", 0x0409, 1200
     END
 END
+
+// Which clothes, hair and tattoos only passers-by have (npcclothes.cpp, kitfiles.cpp): numbers and Kerosene's own names, no game content.
+NPCLIST RCDATA "npcclothes/list.bin"
+NPCPICS RCDATA "npcclothes/pics.bin"

@@ -513,3 +513,91 @@ Asked for: one row that puts every catalog piece a story character doesn't own i
 
 What ships (0.14.2, ReSerendipity's #223; `wallet::addItems` already since 0.13.0): `addAllToWardrobe` (wardrobe.cpp),
 menu Wardrobe > Add All to Wardrobe (EXP). The simulator has no transaction code, so the row reports it unavailable there.
+
+## 2026-12-28: requests are kept, and the game stops when it has no room for one (Infiexe's #551, read again in 1.0.2.1)
+
+Infiexe, in game twice, after about 850 and 1,150 different pieces in one session: the int3 at 0x00B46F7C in the request
+(0x007A0E80 -> 0x007A0F00 -> 0x00B46A10). RVAs:
+
+- An asset map entry (0x480 bytes) comes from a store of 1,300 (pointer at 0x078A94E8: +0x08 item size, +0x0C how many fit, +0x10 in use; made
+  at 0x0591FE90, 0x016CBE00). With none free the request stops the game, whoever asks.
+- A request always adds a hold to the entry, also when there is one already, in the list for the highest LOD of key[10] (0x00B47650: +0x424 for
+  0x08; +0x404 for 0x01). 0x00C3C670 `(const key*)` takes one off the same list (0x00CFB960, 0x00CFB850), and does nothing when there's none. The
+  game does it itself after dressing a ped (0x00CFB250: request, resident check, equip, release). A worn piece has a hold of its own.
+- A look's entry (key type 4) is filed under (its id in the model's look table 0x02772640, the kit's hash), which doesn't change when the kit
+  registers, so its request is taken back the same way. Taking the last one back lets the kit go, and the pieces only it defines with it.
+- src/piece_asks.h: pieces are let go 20 s after the last request, looks only below 500 free places and when no ped wears them.
+
+### 64 pieces on one ped (#551)
+
+Infiexe, in game twice (2026-12-25, Jason in one piece of every category): a crash when a 65th piece went on. In 1.0.2.1's code:
+
+- 0x027A7840 makes the component list (count +0x98 / +0x160 from the MetaPed object) from the ped's records. It keeps a count of the pieces with
+  something to draw and compares it with 0x40 (0x027A7D87, 0x027A7F33): from there it drops a piece of a category flagged for it (0x03E494B0, byte
+  +0x21 of the category's entry) or marks the new one left out. So a 65th piece wouldn't have shown either.
+- The list itself has room for 0x81. Where the crash comes from past 64 wasn't found; that it does is from the game only.
+- DirectEquipItem only queues the job, so the count is behind by some frames: metaped.cpp counts what it has put on until it shows (3 s at most).
+- A whole look goes on the same way, some frames later, and takes the place of everything that's on (mode 2). So pieces put on right after it count
+  with the look that is coming, not with the old one (look_room.h).
+- The dressing (0x02772770) takes out what the piece it adds can't be worn with, so of two for one place the later one stays. How many are left is
+  only known from the filled look inventory: 0x01143140 `(inventory)` gives its list. metaped::dress counts there before the look goes on.
+- Not known: whether every tattoo counts for the 64. The lab builds' Test: 64 Pieces (fulltest.cpp) logs how many of each it had on.
+
+## 2026-12-28: how a piece is worn, and the room for owned clothing (Kaidan-29's #546, maqrashi's #495)
+
+- **The pack in a piece's key is its wearing style.** 0x01A67930 writes it at +4 (0 -> 0x44E21C90, "base") and makes no key when neither the item
+  nor its parent item has a record for it in its style list (0x03E47940: 0xB8 bytes a record, +0x0C how many, +0x10 the array). The values are the
+  joaat of plain names. Found by hashing words against tools/re/wardrobe_audit/npc_kit_items.json: 3F016923 tucked, D3D1DBA2 untucked, 0B200C62
+  hightucked, 03AFCF04 rolled_mid, ECC6017D open_rolled, 0CA9532A no_belt, CCDDAC6E mid_waist, 8B3F6913 tied_waist, 9C783318 open, 69D3EE70 closed,
+  785508B7 half_open, B3FF2432 opencollar, 779DD32B cuff_alt, A03CDD16 hoodup, 9ED83011 hooddown, EBFD59B5 raised (glasses), 32CEDAF3 backward,
+  83E8716F under_pants (boots). Many others have no name yet.
+- The dressing (0x02772770) takes {item, style}, and Kerosene gives it style 0: every build wears a piece its usual way. A saved outfit's 1:1 list has
+  the whole key, so the style was in the file all along; `wardrobe::restyle` puts those pieces on again with it.
+- **Jason and Lucia are different** (2026-12-29, in game: a hoodie saved with its hood up came back with it down). Their own pieces' records hold no key
+  Kerosene takes (byte 11 isn't 0xFF: +0x08 is something else there), so their outfits had no style in them. The record still starts {item, style}: the
+  copy below reads both there, and so does the list the game's own Wear Style row works from (`_0x21657BA953693A3B`, 0x03EB21E0, with
+  0x019F1710 giving the record). `_0x8A7A172421D89484` (type, item) lists an item's styles (0x03E46030). metaped::worn reads the style from there
+  for every piece, and metaped::dress hands it to the build. An item's style that 0x03E47940 doesn't know is left out of the build by 0x01D8E120.
+- **Make-up in place of brows and lashes** (2026-12-29, ViceHook.log, Lucia after Barber Anywhere): her own look has brows 7C50AD43, lashes 83A664E7,
+  browscolor BC5D1108 and lashescolor BB5A1E47; made up she has makeupfacefull D45CC3CE, makeupbrows 0242A48F, makeuplashes 637BC818 and A9B16C2E (name not
+  found) instead. Two sets, never both, unless Kerosene puts one on by hand and leaves the other: an outfit has to take the other off.
+- The copy of a ped into a look inventory (`_0x01905CE10F8F2159`, 0x01AD8E10: metaped::rebuild, and what Keep Changes in Save writes) reads item and style
+  from each piece's record (+0x00, +0x04) and hands both to 0x02776420: a whole build of what they wear keeps the style, unlike the dressing above.
+- **Owned clothing is one pool for both leads** (CClothingItem, pointer at 0x07ED55E0, made at 0x05D18EE0): +0x0C how many fit (5,700), +0x10 in use
+  (0x02EBB215 lock inc, 0x02EBCE00 lock dec). With none free 0x02EBB1E9 makes nothing and the piece is gone without a word. Add All in game
+  (2026-12-16) came to 3,110 for Lucia and 2,783 for Jason: 5,893 together.
+
+## 2026-12-28: a checkpoint's snapshot, and saves that wait during a mission (xiaochen2025y-cyber's #454)
+
+Jason and Lucia without guns, items, cash and BuckMe after a checkpoint retry, with a look of Wear Their Look on. Read in
+1.0.2.1's code (not tried in game). RVAs:
+
+- `_QUEUE_SAVEGAME_OPERATION` 0x03E8EB30 -> 0x03E9A200 takes 0 and 1 only -> 0x028BB810: clears the "good" byte (0x078B2678 + op) and starts
+  the job at 0x078B26C0 (0) or 0x078B26E0 (1). Its worker 0x0289F070 fills a buffer in memory and sets the byte. No file.
+- `_0xAF10CDDE830690ED` 0x03E92500 -> 0x0289EAA0 reads that byte: is there a snapshot to go back to?
+- `_0x067CE418333A1B8A` (op, flags) 0x03E8EAD0 -> 0x028BB900 -> 0x0289EA30 goes back to it (it needs the byte). The list of blocks (0x028A13E0)
+  always has both inventory blocks: 0x028A8230 (load 0x0288C3F0) and 0x028A8420 (load 0x02887580). Each load first empties every inventory
+  (0x02EDE390 on the manager at 0x0A922BD8, 0x01C80410 per entry), then fills them from the buffer.
+- ViceHook's holdGameSaves holds operations 0 and 1 together with the autosave. A held one is answered as queued and not made, and the good
+  byte of the last one stays. Kerosene held them for as long as a look was on, the whole mission. So a retry went back to a
+  snapshot from before, or found none. Not proven: that this is what emptied the inventory in the report.
+- 0.15.5: nothing but being a model holds them during a mission or activity (failsafe.cpp). A look stays on meanwhile (wearlook.cpp).
+  The autosave alone still waits there for a lead without a head or body, or an inventory that reads empty: a snapshot asked for
+  meanwhile is let go in the same tick (dropHeldSaves takes the autosave out first).
+
+## 2026-12-28: the body control setter (#415, #452)
+
+0x04F95310 `(store, id, value)`: returns at once, writing nothing, unless the byte at store+0xE8 is 1. With store+0xE9 at 1 the value goes straight
+into the values (+0x68); else it's kept in a map (+0xA8, its lock at +0xB8). It never compares with the value that's there. Not found: what
+empties that map, and whether the body is shaped again only when a value changes (why a slider moved and put back helps after a load).
+
+## 2026-12-29: taking pieces off, and the last build that wins
+
+Outfit 1 (no clothes) after outfit 3: a hoodie, shoes or nails stayed on in some presses (session log, 26 passes, all explained by this). 1.0.2.1, RVAs:
+
+- Taking a piece off that others are fitted to (hoodies, trousers, shorts, tank tops, make-up lashes and brows) starts a build of the whole look in the
+  background: 0x02798B60 -> 0x027992C0, from what is on at that moment minus the pieces of that one call. Shoes, nails, face make-up and own brows are only
+  marked and are gone shortly after.
+- Several such calls in one frame are builds side by side, each still holding the others' pieces. The one that lands last wins and brings them back.
+- metaped::remove with all categories in one call makes one build without any of them. wardrobe.cpp's takeOffAll does that, waits until they're gone, and only
+  then tries what's left one by one. The simulator does the same now (metaped::simRefit): the old code fails three of its six new checks.

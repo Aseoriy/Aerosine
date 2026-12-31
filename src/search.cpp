@@ -18,6 +18,7 @@
 // index and builds the rows shown, so it's quick on every letter. The last searches are kept in settings.ini
 // (search_recent). UI fiber.
 #include "kerosene.h"
+#include "search_text.h"
 
 #include <chrono>
 #include <cctype>
@@ -58,25 +59,6 @@ std::vector<std::string> g_recent;
 bool g_wantTyping = false;
 int g_firstResult = -1;          // the first result's row on the page (selected as you type)
 
-std::string lower(const std::string& s) {
-    std::string o = s;
-    for (char& c : o) c = char(std::tolower(static_cast<unsigned char>(c)));
-    return o;
-}
-std::vector<std::string> words(const std::string& q) {
-    std::vector<std::string> out;
-    std::string cur;
-    for (char c : lower(q)) {
-        if (c == ' ' || c == '\t') {
-            if (!cur.empty()) out.push_back(cur), cur.clear();
-        } else {
-            cur += c;
-        }
-    }
-    if (!cur.empty()) out.push_back(cur);
-    return out;
-}
-
 // ---- the index -----------------------------------------------------------------------------------------------------
 void buildIndex() {
     const auto t0 = std::chrono::steady_clock::now();
@@ -110,9 +92,9 @@ void buildIndex() {
             e.chain = q.chain;
             e.key = it.key;
             e.label = it.label;
-            e.lowLabel = lower(it.label);
-            e.lowKey = lower(it.key);
-            e.lowDesc = lower(it.desc);
+            e.lowLabel = searchtext::fold(it.label);
+            e.lowKey = searchtext::fold(it.key);
+            e.lowDesc = searchtext::fold(it.desc);
             e.type = it.type;
             e.live = !q.setup;
             g_index.push_back(std::move(e));
@@ -125,7 +107,7 @@ void buildIndex() {
             g_chains.push_back(std::move(chain));
             const std::string& up = g_paths[size_t(q.chain)];
             g_paths.push_back(up.empty() ? it.label : up + " > " + it.label);
-            g_lowPaths.push_back(lower(g_paths.back()));
+            g_lowPaths.push_back(searchtext::fold(g_paths.back()));
             queue.push_back({it.target, int(g_chains.size()) - 1, setup});
         }
     }
@@ -304,8 +286,8 @@ void buildPage(ui::Menu& m) {
         m.info("Indexing the menu...", "A moment: every page of the menu is being read.");
         return;
     }
-    const std::vector<std::string> ws = words(q);
-    const std::string whole = lower(q);
+    const std::string whole = searchtext::fold(q);
+    const std::vector<std::string> ws = searchtext::terms(whole);
     const size_t before = m.items.size();
     if (g_lookIn <= 1) addMenuResults(m, ws, whole);
     if (q.size() >= 2 || g_lookIn >= 2) {

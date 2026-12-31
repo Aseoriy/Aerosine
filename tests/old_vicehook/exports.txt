@@ -86,3 +86,9 @@ worldGetNear worldToScreen
 
 [0.33.0]
 hudTextCard hudTextCardClear hudTextCardOpened hudTextCardStatus phoneAppBadge
+
+[0.37.0]
+gravityGet gravityReset gravitySet
+
+[0.38.0]
+getHookKeyDefault getHookKeyName passHookKeys resetHookKeys

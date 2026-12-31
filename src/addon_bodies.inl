@@ -59,15 +59,11 @@ bool boneTagOf(const char* text, int* tag) {
     *tag = bodyshape::boneTag(name.c_str());
     return true;
 }
-// Never a child's body or clothes: Body Shape is for adults only as well.
-bool isChild(const Ped& ped) {
-    const char body = wearlook::bodyOf(game::modelOf(ped));
-    return body == 'k' || body == 'i';
-}
-// For body parts and clothes, where one that Kerosene can't tell isn't taken for an adult either.
+// For body parts and clothes: a person, and never a child or anyone whose age can't be told (0.15.5, #494: metaped asks for them
+// all, a lead in the look of one too). Body Shape is for adults only as well. An animal has no body Kerosene knows.
 bool isAdult(const Ped& ped) {
-    const char body = wearlook::bodyOf(game::modelOf(ped));
-    return body && strchr("mfMFb", body);
+    const models::BuiltInPed* m = models::builtInPed(game::modelOf(ped));
+    return m && !m->animal && !metaped::handsOff(ped);
 }
 // What was refused moments ago isn't asked for again: ViceHook logs a line each time, and an addon may ask in every frame.
 bool refusedNow(const undo::Key& k, const undo::Value& v, bool add) {
@@ -192,7 +188,7 @@ int32_t changeBone(void* ctx, const uint64_t ped[2], const char* bone, float x, 
     const bool had = undo::valueOf(a, key, &v);
     v.f[at] = x, v.f[at + 1] = y, v.f[at + 2] = z;
     if (had && undo::same(a, key, v)) return KEROSENE_OK;
-    if (isChild(who) || !hasBone(who, tag)) return KEROSENE_NOT_FOUND;
+    if (metaped::handsOff(who) || !hasBone(who, tag)) return KEROSENE_NOT_FOUND;
     return changeBody(*a, key, v);
 }
 int32_t KEROSENE_CALL api_ped_bone_turn(void* ctx, const uint64_t ped[2], const char* bone, float x, float y, float z) {

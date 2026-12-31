@@ -13,6 +13,7 @@
 // they are (RowRef, each page's chain of links) for Favorites and Search All; / and = as the menu's keys.
 #include "kerosene.h"
 #include "tap_rescue.h"
+#include "menu_press.h"
 #include "window_chain.h"
 #include "dpad_axis.h"
 #include "menu_stack.h"
@@ -1579,6 +1580,10 @@ std::string testRowValue(int menu, const char* key) {
         if (it.key == key) return valueText(it);
     return "";
 }
+// Simulator only (0.15.5): Ghost Observer's pad buttons, Pad Combo Window, and the lone buttons the player knows about.
+int& testGhostPad() { return settings.pads[int(Hotkey::Ghost)]; }
+int& testPadWindow() { return settings.padWindow; }
+int& testLoneTold() { return settings.loneTold; }
 
 // Simulator only (0.13.0): the text box, the page shown and its selected row.
 std::string testTextValue();
@@ -2071,7 +2076,7 @@ const int kAutoMiniXS[] = {VK_F4, VK_F2, VK_HOME, VK_F11, VK_END, 0, 0, 0, 0, 0,
 // larp-more-better (git.gtahub.st/larp-more-better, 0.13.1): larp's bin\larp.exe (and bin\larp-znver5.exe) with larp's
 // keys (F5 force on-foot, F7 first person, F8 vehicle camera auto-center, F9 its performance HUD, F10 its settings
 // panel) plus Shift+F9, Shift+F10 and Ctrl+F12 (a bug bundle). Read in v0.6.3's larp.exe and README, 2026-12-17;
-// the same in v0.8.1's, 2026-12-24.
+// the same in v0.8.1's, 2026-12-24. 0.9.1's F9, F10 and Ctrl+F12 are the same (read 2026-12-28).
 // larp's keys but First Person on End, so Ctrl+F12 never toggles it (and hotkeyPressed ignores Ctrl+F12 there).
 const int kAutoLmb[] = {VK_F4, VK_F3, VK_F1, VK_F11, VK_END, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
 // Vodka (skuza's fork of larp) uses F5 (force on-foot), F6 (cursor lock), F7 (first person), F8 (vehicle camera
@@ -2088,11 +2093,37 @@ const int kAutoVodka[] = {VK_F4, VK_F3, VK_F2, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK
 // Noclip is End (0.15.0).
 // VIctory Bogdy (3.1.1, read 2026-12-24; not played): built on Vodka, with F5 to F10 its own and F2 its Bogdy Menu.
 const int kAutoBogdy[] = {VK_F4, VK_F3, VK_END, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
+// Its V3.2 Deluxe (0.15.5; read in its source, 2026-12-29) is built on darner: F1 its advanced menu, F2 Bogdy Menu, End a screenshot.
+const int kAutoBogdyDeluxe[] = {VK_F4, VK_F3, VK_PAUSE, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
 const int kAutoShadder[] = {VK_F4, VK_F3, VK_F2, VK_END, VK_F12, 0, 0, 0, 0, 0, VK_F1, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
+// Tequila (0.15.5; read in 0.8.1's source, its normal and its native version, 2026-12-28): Vodka's F5 to F10, [ and ], plus F1 its
+// menu (native), F3 DLSS 5 on and off (native: a panel), F11 dismisses its alerts and F12 takes a screenshot (native).
+const int kAutoTequila[] = {VK_F4, VK_SCROLL, VK_F2, VK_HOME, VK_END, 0, 0, 0, 0, 0, VK_PAUSE, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
+// Coroq (coroq.app, a fork of Kelvaroq, 0.15.5): native\coroq-engine.exe. Read in 1.5.0 and its docs, 2026-12-24: F9 its
+// performance panel, F10 its menu, F11 the window, F12 screenshots, Insert its advanced panel (so ViceHook's reload moves).
+const int kAutoCoroq[] = {VK_F7, VK_F8, VK_F3, VK_END, VK_F5, 0, 0, 0, 0, 0, VK_F6, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
 // DarlingLucia (0.15.0): bin\victory.exe beside bin\DarlingLucia.exe. Read in 2.5.1 and its source, 2026-12-24: F1 and F10
 // its settings, F3 its overlay, F4 and Insert its own mod menu, F5 on-foot keys, F6 the mouse, F7 first person, F8
 // auto-center, F12 screenshots, [ and ] mouse sensitivity.
 const int kAutoLucia[] = {VK_F9, VK_NEXT, VK_HOME, VK_F11, VK_END, 0, 0, 0, 0, 0, VK_PRIOR, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
+// Suspect (DKSus17/Suspect, 0.15.5; read in 3.2.0's source, 2026-12-29). Its Native engine is built on darner and has darner's
+// keys: F5, F6 and F8 are free with its default controls, F1 to F4, F7, F9, F10 and F12 are not, and F11 it counts as its own.
+// Its Classic engine has larp's F5 to F10, F3 to compare settings, F11 screenshots (kept from the game), End to switch the
+// keyboard and mouse off, Ctrl+F12 (its bug bundle), [ and ]. molotovah found F11 and End (#625).
+// No automatic key of a launcher added in 0.15.5 is one Spooner Mode uses itself (Page Up, Page Down), but SHADDER Native's Delete (#625).
+const int kAutoSuspectNative[] = {VK_F6, VK_F8, VK_HOME, VK_END, VK_F5, 0, 0, 0, 0, 0, VK_PAUSE, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
+const int kAutoSuspect[] = {VK_F4, VK_F2, VK_F1, VK_HOME, VK_F12, 0, 0, 0, 0, 0, VK_PAUSE, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
+// Leila (tshadofr/Leila, 0.15.5; read in 2.4.1's source, 2026-12-29): F1 its settings, F4 its own mod menu, F5 on-foot, F6 the
+// mouse, F7 first person, F8 auto-center, F9 its FPS counter, [ and ] mouse sensitivity.
+const int kAutoLeila[] = {VK_F3, VK_SCROLL, VK_F2, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
+// Mandy (MandyFR/mandy, 0.15.5; read in its source, 2026-12-29): F1 its settings, F3 its stats, F4 its trainer (off unless switched
+// on), F5 and F6 mouse and keyboard, F7 first person, F8 auto-center, in both its engines.
+const int kAutoMandy[] = {VK_F2, VK_SCROLL, VK_END, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
+// SHADDER Native (0.15.5; the release of 2026-12-29, played): its game is Tequila's native engine, in engine\native\tequila.exe,
+// with Tequila's keys (F1 its trainer, F3 a panel, F5 to F12), and Page Up and Page Down are SHADDER's Self Radio.
+// Pause is ViceHook's reload in that folder (shadderInsertTick), so Clean Recording has Delete: not while Spooner Mode is on
+// (spooner::ownsKey).
+const int kAutoShadderNative[] = {VK_F4, VK_DELETE, VK_F2, VK_HOME, VK_END, 0, 0, 0, 0, 0, VK_SCROLL, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0, 0};
 // Teleport to Waypoint, Undo Last Teleport, Auto Drive (0.11.0, akarakalp's #92 and #94), Vehicle Jump (0.11.0,
 // Gamen0ut's #72: its F3 under larp is larp's clean recording key now, and larp has no F key left) and Restore Original
 // Character (0.11.0, issue #41) and Take Screenshot (0.15.0, #305) have no automatic key (0 above) on any layer (Spooner Mode, 0.12.0, Kyuhl's #106, has one:
@@ -2104,7 +2135,11 @@ static_assert(std::size(kHotkeyLabels) == size_t(Hotkey::Count) && std::size(kHo
                   std::size(kAutoLarp) == size_t(Hotkey::Count) && std::size(kAutoNerr) == size_t(Hotkey::Count) &&
                   std::size(kAutoMiniXS) == size_t(Hotkey::Count) && std::size(kAutoVodka) == size_t(Hotkey::Count) &&
                   std::size(kAutoShadder) == size_t(Hotkey::Count) && std::size(kAutoLmb) == size_t(Hotkey::Count) &&
-                  std::size(kAutoNerr7) == size_t(Hotkey::Count) && std::size(kAutoBogdy) == size_t(Hotkey::Count) && std::size(kAutoLucia) == size_t(Hotkey::Count),
+                  std::size(kAutoNerr7) == size_t(Hotkey::Count) && std::size(kAutoBogdy) == size_t(Hotkey::Count) && std::size(kAutoCoroq) == size_t(Hotkey::Count) && std::size(kAutoLucia) == size_t(Hotkey::Count) &&
+                  std::size(kAutoSuspect) == size_t(Hotkey::Count) && std::size(kAutoSuspectNative) == size_t(Hotkey::Count) &&
+                  std::size(kAutoLeila) == size_t(Hotkey::Count) && std::size(kAutoMandy) == size_t(Hotkey::Count) &&
+                  std::size(kAutoBogdyDeluxe) == size_t(Hotkey::Count) && std::size(kAutoShadderNative) == size_t(Hotkey::Count) &&
+                  std::size(kAutoTequila) == size_t(Hotkey::Count),
               "every hotkey table has one entry per ui::Hotkey");
 static_assert(size_t(Hotkey::Count) <= sizeof(Settings::keys) / sizeof(int), "Settings::keys holds every hotkey");
 // Where an automatic hotkey goes when its key is taken (by a key you picked for another hotkey): the first free one.
@@ -2184,11 +2219,17 @@ static bool underNerr7() {
 }
 // larp-more-better (0.13.1): larp*.exe in bin, with BUILD.txt ("larp-more-better v0.6.3 for Windows x64") or README.md
 // ("# larp-more-better") one folder up. 0.8.1 has BUILD.txt in bin, and calls itself "LarpMoreBetter 0.8.1 for Windows x64".
+// 0.9 has none of those: its larp.exe is beside larp-launcher.exe and larp_runtime.dll, which no other larp has (0.15.5).
 static bool underLarpMoreBetter() {
     static const bool detected = [] {
         std::wstring folder, name;
         programPath(folder, name);
         if (folder.empty() || _wcsnicmp(name.c_str(), L"larp", 4) != 0) return false;
+        const auto beside = [&folder](const wchar_t* file) {
+            const DWORD a = GetFileAttributesW((folder + file).c_str());
+            return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+        };
+        if (beside(L"larp_runtime.dll") && beside(L"larp-launcher.exe")) return true;
         for (const wchar_t* file : {L"BUILD.txt", L"..\\BUILD.txt", L"..\\README.md"}) {
             char head[24] = {};
             FILE* f = _wfopen((folder + file).c_str(), L"rb");
@@ -2203,8 +2244,33 @@ static bool underLarpMoreBetter() {
     }();
     return detected;
 }
+// 0.15.5: Vodka Continued. Its native version (the default since its 1.1.4) runs the game in a larp.exe in its own cache folder
+// (%APPDATA%\app.skuza.vodka\cache\native), so there it's known by the program beside the mods folder.
+static bool underVodkaContinued() {
+    static const bool detected = [] {
+        std::wstring folder, name;
+        programPath(folder, name);
+        if (_wcsnicmp(name.c_str(), L"vodka-continued", 15) == 0) return true;
+        if (_wcsnicmp(name.c_str(), L"larp", 4) != 0 && _wcsnicmp(name.c_str(), L"vodka-native", 12) != 0) return false;
+        const DWORD a = GetFileAttributesW((util::moduleDir() + L"..\\vodka-continued.exe").c_str());
+        return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+    }();
+    return detected;
+}
+// 0.15.5: darner's engine makes the game a program of its own, in a folder named native beside the launcher's.
+static bool inNativeFolder(const std::wstring& folder) {
+    const size_t n = folder.size();
+    return n >= 8 && _wcsnicmp(folder.c_str() + n - 8, L"\\native\\", 8) == 0;
+}
+// 0.15.5: SHADDER Native runs the game in engine\native\tequila.exe, with shadder-native.exe in the folder above.
+static bool shadderNative(const std::wstring& folder, const std::wstring& name) {
+    if (_wcsnicmp(name.c_str(), L"shadder-native", 14) == 0) return true;
+    if (_wcsnicmp(name.c_str(), L"tequila", 7) != 0 || !inNativeFolder(folder)) return false;
+    const DWORD a = GetFileAttributesW((folder + L"..\\shadder-native.exe").c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
 // The layer, by the name of the program the game runs in: vodka*.exe (Vodka), darner*.exe, larp*.exe (listed as
-// CNF), victory.exe beside DarlingLucia.exe (DarlingLucia), minixs*.exe (MiniXS) and bandaid*.exe (bandaid; both forks of larp: larp's keys), else VIctory. Vodka is a fork of larp, and its releases
+// CNF), coroq*.exe (Coroq), victory.exe beside DarlingLucia.exe (DarlingLucia), minixs*.exe (MiniXS) and bandaid*.exe (bandaid; both forks of larp: larp's keys), else VIctory. Vodka is a fork of larp, and its releases
 // before the rename shipped the runtime as larp.exe: a larp*.exe with vodka-launcher.exe beside it is Vodka (it has
 // Vodka's keys, not larp's).
 Layer layer() {
@@ -2214,10 +2280,19 @@ Layer layer() {
         if (nameBuf.empty()) return Layer::Victory;
         const wchar_t* name = nameBuf.c_str();
         if (_wcsnicmp(name, L"vodka", 5) == 0) return Layer::Vodka;  // vodka-continued.exe too
+        if (shadderNative(folder, nameBuf)) return Layer::Shadder;    // before Tequila: its game runs in a tequila.exe
         // 0.15.0: Tequila and VIctory Bogdy are built on Vodka, with its keys.
         if (_wcsnicmp(name, L"tequila", 7) == 0 || _wcsnicmp(name, L"victory-amd", 11) == 0) return Layer::Vodka;
         if (_wcsnicmp(name, L"shadder", 7) == 0) return Layer::Shadder;  // shadder-v10-engine.exe (0.13.1)
         if (_wcsnicmp(name, L"darner", 6) == 0) return Layer::Darner;
+        if (_wcsnicmp(name, L"coroq", 5) == 0) return Layer::Coroq;  // coroq-engine.exe, coroq-engine-znver5.exe (0.15.5)
+        // 0.15.5: Suspect's engines (suspect-native.exe, suspect-classic.exe, before 3.0.0 victory-suspect*.exe) and Leila.
+        if (_wcsnicmp(name, L"suspect", 7) == 0 || _wcsnicmp(name, L"victory-suspect", 15) == 0) return Layer::Suspect;
+        if (_wcsnicmp(name, L"leila", 5) == 0) return Layer::Leila;
+        // 0.15.5: forks of larp with its keys, and Mandy (keys of its own below). clancy-larp's native engine is darner's, keys too.
+        if (_wcsnicmp(name, L"clancy", 6) == 0) return inNativeFolder(folder) ? Layer::Darner : Layer::Larp;
+        for (const wchar_t* fork : {L"leonida", L"vcrr", L"kestrel-next", L"revive-runtime"})
+            if (_wcsnicmp(name, fork, wcslen(fork)) == 0) return Layer::Larp;
         // 0.15.0: DarlingLucia runs the game in a victory.exe of its own, beside DarlingLucia.exe.
         if (_wcsnicmp(name, L"darlinglucia", 12) == 0) return Layer::DarlingLucia;
         if (_wcsnicmp(name, L"victory", 7) == 0) {
@@ -2227,6 +2302,7 @@ Layer layer() {
         if (_wcsnicmp(name, L"minixs", 6) == 0) return Layer::Larp;
         if (_wcsnicmp(name, L"bandaid", 7) == 0) return Layer::Larp;
         if (_wcsnicmp(name, L"larp", 4) == 0) {
+            if (underVodkaContinued()) return Layer::Vodka;
             const DWORD a = GetFileAttributesW((folder + L"vodka-launcher.exe").c_str());
             return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY) ? Layer::Vodka : Layer::Larp;
         }
@@ -2242,6 +2318,39 @@ static bool programIs(const wchar_t* start) {
 }
 static bool underBogdy() {
     static const bool detected = programIs(L"victory-amd");
+    return detected;
+}
+static bool programInNativeFolder() {
+    std::wstring folder, name;
+    programPath(folder, name);
+    return inNativeFolder(folder);
+}
+static bool underBogdyDeluxe() {
+    static const bool detected = underBogdy() && programInNativeFolder();
+    return detected;
+}
+static bool underMandy() {
+    static const bool detected = programIs(L"leonida");
+    return detected;
+}
+static bool underSuspectNative() {
+    static const bool detected = programIs(L"suspect-native") || programIs(L"victory-suspect-native");
+    return detected;
+}
+bool onDarnersEngine() {
+    static const bool detected = underDarner() || underSuspectNative() || underBogdyDeluxe() || programIs(L"leonida-native");
+    return detected;
+}
+bool underShadderNative() {
+    static const bool detected = [] {
+        std::wstring folder, name;
+        programPath(folder, name);
+        return shadderNative(folder, name);
+    }();
+    return detected;
+}
+static bool underTequila() {  // its native version runs in a tequila.exe too
+    static const bool detected = programIs(L"tequila") && !underShadderNative();
     return detected;
 }
 // 0.13.1: vodka-rdna (VGLALALA's AMD fork of Vodka): the same vodka.exe, vodka-launcher.exe and keys, so it's Vodka
@@ -2262,13 +2371,18 @@ static bool underVodkaRdna() {
 }
 const char* layerName() {
     switch (layer()) {
-        case Layer::Darner: return "darner";
+        case Layer::Darner: return programIs(L"clancy") ? "clancy-larp (native)" : "darner";
         case Layer::Larp: return underMiniXS() ? "MiniXS (larp)" : underBandaid() ? "bandaid (larp)" : underNerr() ? "Nerr (larp)"
-                               : underLarpMoreBetter() ? "larp-more-better (larp)" : "larp (CNF)";
-        case Layer::Vodka: return underBogdy() ? "VIctory Bogdy" : programIs(L"tequila") ? "Tequila (Vodka)"
-                                : programIs(L"vodka-continued") ? "Vodka Continued" : underVodkaRdna() ? "vodka-rdna (Vodka)" : "Vodka";
-        case Layer::Shadder: return "SHADDER (larp)";
+                               : underLarpMoreBetter() ? "larp-more-better (larp)" : underMandy() ? "Mandy" : programIs(L"clancy") ? "clancy-larp"
+                               : programIs(L"vcrr") ? "vcrr" : programIs(L"kestrel-next") ? "Kestrel Next" : programIs(L"revive-runtime") ? "ReVIve"
+                               : "larp (CNF)";
+        case Layer::Vodka: return underBogdy() ? "VIctory Bogdy" : underTequila() ? "Tequila (Vodka)"
+                                : underVodkaContinued() ? "Vodka Continued" : underVodkaRdna() ? "vodka-rdna (Vodka)" : "Vodka";
+        case Layer::Shadder: return underShadderNative() ? "SHADDER Native" : "SHADDER (larp)";
+        case Layer::Coroq: return "Coroq";
         case Layer::DarlingLucia: return "DarlingLucia";
+        case Layer::Suspect: return underSuspectNative() ? "Suspect Native" : "Suspect Classic";
+        case Layer::Leila: return "Leila";
         default: return "VIctory";
     }
 }
@@ -2286,6 +2400,19 @@ int keyFromName(const std::string& name) {
     return 0;
 }
 bool reservedKey(int vk, std::string* who) {
+    if (underTequila()) {  // 0.15.5: Vodka's keys and four more
+        static const struct { int vk; const char* who; } kTequila[] = {
+            {VK_F1, "Tequila's menu"}, {VK_F3, "Tequila's DLSS 5 switch"}, {VK_F5, "Tequila's on-foot mode"},
+            {VK_F6, "Tequila's cursor lock"}, {VK_F7, "Tequila's first-person view"},
+            {VK_F8, "Tequila's vehicle camera auto-center"}, {VK_F9, "Tequila's performance panel"},
+            {VK_F10, "Tequila's settings menu"}, {VK_F11, "Tequila's alerts"}, {VK_F12, "Tequila's screenshot"},
+            {VK_OEM_4, "Tequila's aim sensitivity"}, {VK_OEM_6, "Tequila's aim sensitivity"}};
+        for (const auto& t : kTequila)
+            if (t.vk == vk) {
+                if (who) *who = t.who;
+                return true;
+            }
+    }
     if (layer() == Layer::Vodka && vk >= VK_F5 && vk <= VK_F10) {
         static const char* const actions[] = {
             "Vodka's Force On-Foot toggle", "Vodka's cursor lock", "Vodka's first-person view",
@@ -2297,6 +2424,18 @@ bool reservedKey(int vk, std::string* who) {
     if (layer() == Layer::Vodka && (vk == VK_OEM_4 || vk == VK_OEM_6)) {  // 0.11.0: [ and ] can be hotkeys, not under Vodka
         if (who) *who = "Vodka's aim sensitivity";
         return true;
+    }
+    if (underBogdyDeluxe() && (vk == VK_F1 || vk == VK_F2 || vk == VK_END)) {  // 0.15.5
+        if (who) *who = vk == VK_F1 ? "Bogdy's advanced menu" : vk == VK_F2 ? "Bogdy Menu" : "Bogdy's screenshot";
+        return true;
+    }
+    if (underShadderNative()) {  // 0.15.5: the four it has besides SHADDER's own below
+        const char* mine = vk == VK_F1 ? "SHADDER's own trainer" : vk == VK_F3 ? "SHADDER's stats panel" : vk == VK_F12 ? "SHADDER's screenshot"
+                           : vk == VK_PRIOR || vk == VK_NEXT ? "SHADDER's Self Radio" : nullptr;
+        if (mine) {
+            if (who) *who = mine;
+            return true;
+        }
     }
     if (layer() == Layer::Shadder && ((vk >= VK_F5 && vk <= VK_F11) || vk == VK_OEM_4 || vk == VK_OEM_6 || vk == VK_INSERT)) {  // 0.13.1
         static const char* const actions[] = {
@@ -2315,11 +2454,14 @@ bool reservedKey(int vk, std::string* who) {
             {VK_F10, "darner's settings menu"}, {VK_F12, "darner's screenshot"}, {0, nullptr}};
         for (const Taken* t = kDarner; t->vk; ++t)
             if (t->vk == vk) {
-                if (who) *who = t->who;
+                if (who) *who = programIs(L"clancy") ? "clancy-larp" : t->who;
                 return true;
             }
     }
-    if (layer() == Layer::DarlingLucia) {  // 0.15.0
+    if (layer() == Layer::Coroq || layer() == Layer::DarlingLucia) {  // 0.15.0
+        static const Taken kCoroq[] = {
+            {VK_F9, "Coroq's performance panel"}, {VK_F10, "Coroq's menu"}, {VK_F11, "Coroq's full screen"},
+            {VK_F12, "Coroq's screenshot"}, {VK_INSERT, "Coroq's advanced panel"}, {0, nullptr}};
         static const Taken kLucia[] = {
             {VK_F1, "DarlingLucia's settings menu"}, {VK_F3, "DarlingLucia's performance overlay"},
             {VK_F4, "DarlingLucia's mod menu"}, {VK_F5, "DarlingLucia's on-foot keys"},
@@ -2327,7 +2469,29 @@ bool reservedKey(int vk, std::string* who) {
             {VK_F8, "DarlingLucia's camera auto-center"}, {VK_F10, "DarlingLucia's settings menu"},
             {VK_F12, "DarlingLucia's screenshot"}, {VK_INSERT, "DarlingLucia's mod menu"},
             {VK_OEM_4, "DarlingLucia's mouse sensitivity"}, {VK_OEM_6, "DarlingLucia's mouse sensitivity"}, {0, nullptr}};
-        for (const Taken* t = kLucia; t->vk; ++t)
+        for (const Taken* t = layer() == Layer::Coroq ? kCoroq : kLucia; t->vk; ++t)
+            if (t->vk == vk) {
+                if (who) *who = t->who;
+                return true;
+            }
+    }
+    if (layer() == Layer::Suspect || layer() == Layer::Leila) {  // 0.15.5
+        static const Taken kNative[] = {
+            {VK_F1, "Suspect's menu"}, {VK_F2, "Suspect's what-limits-FPS box"}, {VK_F3, "Suspect's stats panel"},
+            {VK_F4, "Suspect's FPS line"}, {VK_F7, "Suspect's first-person view"}, {VK_F9, "Suspect's performance panel"},
+            {VK_F10, "Suspect's menu"}, {VK_F11, "Suspect"}, {VK_F12, "Suspect's screenshot"}, {0, nullptr}};
+        static const Taken kClassic[] = {
+            {VK_F3, "Suspect's settings comparison"}, {VK_F5, "Suspect's on-foot keys"}, {VK_F6, "Suspect's mouse release"},
+            {VK_F7, "Suspect's first-person view"}, {VK_F8, "Suspect's camera auto-center"},
+            {VK_F9, "Suspect's performance monitor"}, {VK_F10, "Suspect's settings menu"},
+            {VK_F11, "Suspect's screenshot"}, {VK_END, "Suspect's keyboard and mouse switch"},
+            {VK_OEM_4, "Suspect's mouse sensitivity"}, {VK_OEM_6, "Suspect's mouse sensitivity"}, {0, nullptr}};
+        static const Taken kLeila[] = {
+            {VK_F1, "Leila's settings menu"}, {VK_F4, "Leila's mod menu"}, {VK_F5, "Leila's on-foot keys"},
+            {VK_F6, "Leila's mouse release"}, {VK_F7, "Leila's first-person view"}, {VK_F8, "Leila's camera auto-center"},
+            {VK_F9, "Leila's FPS counter"}, {VK_OEM_4, "Leila's mouse sensitivity"},
+            {VK_OEM_6, "Leila's mouse sensitivity"}, {0, nullptr}};
+        for (const Taken* t = layer() == Layer::Leila ? kLeila : underSuspectNative() ? kNative : kClassic; t->vk; ++t)
             if (t->vk == vk) {
                 if (who) *who = t->who;
                 return true;
@@ -2353,7 +2517,11 @@ bool reservedKey(int vk, std::string* who) {
             {VK_F4, "Nerr's controls menu"}, {VK_F5, "Nerr's on-foot keys"}, {VK_F6, "Nerr's mouse release"},
             {VK_F7, "Nerr's first-person view"}, {VK_F8, "Nerr's vehicle camera, or Menyoo"}, {VK_F9, "Nerr"},
             {VK_F10, "Nerr"}, {VK_HOME, "Nerr's ReShade panel"}, {0, nullptr}};
-        const Taken* t = underMiniXS() ? kMiniXS : underNerr7() ? kNerr7 : underNerr() ? kNerr : kLarp;
+        static const Taken kMandy[] = {  // 0.15.5
+            {VK_F1, "Mandy's settings menu"}, {VK_F3, "Mandy's stats panel"}, {VK_F4, "Mandy's trainer"},
+            {VK_F5, "Mandy's keyboard controls"}, {VK_F6, "Mandy's keyboard controls"}, {VK_F7, "Mandy's first-person view"},
+            {VK_F8, "Mandy's vehicle camera auto-center"}, {0, nullptr}};
+        const Taken* t = underMandy() ? kMandy : underMiniXS() ? kMiniXS : underNerr7() ? kNerr7 : underNerr() ? kNerr : kLarp;
         for (; t->vk; ++t)
             if (t->vk == vk) {
                 if (who) *who = t->who;
@@ -2420,10 +2588,13 @@ static bool pickedKey(int vk) { return vk && !keyName(vk).empty() && !reservedKe
 int autoHotkey(Hotkey h) {
     switch (layer()) {
         case Layer::Darner: return kAutoDarner[int(h)];
-        case Layer::Larp: return (underMiniXS() ? kAutoMiniXS : underNerr7() ? kAutoNerr7 : underNerr() ? kAutoNerr : underLarpMoreBetter() ? kAutoLmb : kAutoLarp)[int(h)];
-        case Layer::Vodka: return (underBogdy() ? kAutoBogdy : kAutoVodka)[int(h)];
-        case Layer::Shadder: return kAutoShadder[int(h)];
+        case Layer::Larp: return (underMiniXS() ? kAutoMiniXS : underNerr7() ? kAutoNerr7 : underNerr() ? kAutoNerr : underLarpMoreBetter() ? kAutoLmb : underMandy() ? kAutoMandy : kAutoLarp)[int(h)];
+        case Layer::Vodka: return (underBogdyDeluxe() ? kAutoBogdyDeluxe : underBogdy() ? kAutoBogdy : underTequila() ? kAutoTequila : kAutoVodka)[int(h)];
+        case Layer::Shadder: return (underShadderNative() ? kAutoShadderNative : kAutoShadder)[int(h)];
+        case Layer::Coroq: return kAutoCoroq[int(h)];
         case Layer::DarlingLucia: return kAutoLucia[int(h)];
+        case Layer::Suspect: return (underSuspectNative() ? kAutoSuspectNative : kAutoSuspect)[int(h)];
+        case Layer::Leila: return kAutoLeila[int(h)];
         default: return kAutoVictory[int(h)];
     }
 }
@@ -2588,10 +2759,67 @@ bool reservedPad(int combo, std::string* who) {
     }
     return false;
 }
-bool captureLonePad() { return g_capturing && g_capLone; }
 bool padCombosClash(int a, int b) {  // the same combo, or one button on its own that's part of the other
     if (a <= 0 || b <= 0) return false;
     return a == b || ((a & b) && (bitCount(a) == 1 || bitCount(b) == 1));
+}
+// 0.15.5: what the game loses to a one-button hotkey (a player set X and couldn't punch any more). The buttons a hotkey can have
+// alone, as the game uses them on foot and in a car. RB and Right alone are ViceMenu's (reservedPad).
+namespace {
+const struct { WORD bit; const char* loses; } kLoneLoses[] = {
+    {0x4000, "With %s alone as a hotkey you can't punch or reload"},
+    {0x8000, "With %s alone as a hotkey you can't get in or out of a car"},
+    {0x0100, "With %s alone as a hotkey you can't open the weapon wheel"},
+    {0x0040, "With %s alone as a hotkey you can't use Focus"},
+    {0x0080, "With %s alone as a hotkey you can't look behind you or use Focus"},
+    {0x0020, "With %s alone as a hotkey the game never gets that button"},
+    {0x0001, "With %s alone as a hotkey you can't open your phone"},
+    {0x0002, "With %s alone as a hotkey you can't change the minimap"},
+    {0x0004, "With %s alone as a hotkey you can't use the radio"},
+};
+int g_loneAsked = 0;         // asked about this button...
+double g_loneUntil = 0;      // ... until then: pressed again, it's set
+bool g_loneAgain = false;    // the capture waits for that second press
+int g_loneNow = 0;           // the one-button hotkeys set (padGuard, every frame)
+std::string loneLoses(int combo) {  // "": two buttons, or the game gets them anyway (no combo window, no guard)
+    if (settings.padWindow > 0)
+        for (const auto& l : kLoneLoses)
+            if (l.bit == combo) return util::fmt(i18n::tr(l.loses).c_str(), padComboName(combo).c_str());
+    return std::string();
+}
+// One-button hotkeys set before Kerosene asked, or in settings.ini: said once, the first time the menu opens with them.
+void loneTell() {
+    int told = 0;
+    for (const auto& l : kLoneLoses) {
+        const std::string loses = (g_loneNow & ~settings.loneTold & l.bit) ? loneLoses(l.bit) : std::string();
+        if (loses.empty()) continue;
+        util::notify("%s. %s", loses.c_str(), i18n::tr("Settings > Hotkeys changes it").c_str());
+        told |= l.bit;
+    }
+    if (!told) return;
+    settings.loneTold |= told;
+    settingsm::save();
+}
+}  // namespace
+bool askLoneButton(int combo) {
+    const std::string loses = loneLoses(combo);
+    if (loses.empty()) return false;
+    const double now = util::now();
+    if (combo == g_loneAsked && now < g_loneUntil) {
+        g_loneAsked = 0;
+        settings.loneTold |= combo;  // no need to say it again when the menu opens
+        settingsm::save();
+        return false;
+    }
+    g_loneAsked = combo, g_loneUntil = now + 12.0, g_loneAgain = true;
+    // Always shown (never as a warning, which can be switched off): it's a question.
+    util::notify("%s. %s", loses.c_str(), util::fmt(i18n::tr("Press %s again to set it anyway").c_str(), padComboName(combo).c_str()).c_str());
+    return true;
+}
+std::string captureText() {
+    if (g_capturing && g_capLone) return i18n::tr("Hold one, press another");
+    if (g_capturing && g_loneAgain && g_loneAsked) return util::fmt(i18n::tr("%s again to set it").c_str(), padComboName(g_loneAsked).c_str());
+    return i18n::tr("Key or 1-2 pad buttons...");
 }
 bool padComboHeld(int combo) { return validCombo(combo) && (WORD(g_padNow & ~g_padSwallow) & combo) == combo; }
 bool padComboPressed(int combo) { return !textInputActive() && !g_capturing && comboPressed(combo); }
@@ -2601,9 +2829,9 @@ bool hotkeyPressed(Hotkey h) {
     if (textInputActive() || g_capturing) return false;
     const int vk = hotkey(h);  // looked up once: it isn't free, and this runs for every hotkey every frame
     // While flying with noclip, its speed keys change the speed: a hotkey on one of them waits (its pad combo doesn't).
-    if (h != Hotkey::ReloadPlugins && keyPressed(vk) && !noclip::ownsKey(vk)) {  // ViceHook runs its own reload key
-        // larp-more-better's Ctrl+F12 (its bug bundle) is its own, not an F12 for a hotkey (0.13.1)
-        if (!(vk == VK_F12 && (keyMods(VK_F12) & kModCtrl) && underLarpMoreBetter())) return true;
+    if (h != Hotkey::ReloadPlugins && keyPressed(vk) && !noclip::ownsKey(vk) && !spooner::ownsKey(vk)) {  // ViceHook runs its own reload key
+        // larp-more-better's Ctrl+F12 (its bug bundle) is its own, not an F12 for a hotkey (0.13.1); Suspect Classic's too
+        if (!(vk == VK_F12 && (keyMods(VK_F12) & kModCtrl) && (underLarpMoreBetter() || layer() == Layer::Suspect))) return true;
     }
     const int c = padCombo(h);
     if (!c || (isOpen() && (c & kPadNav))) return false;
@@ -2711,6 +2939,7 @@ static void captureTick(double now) {
     g_captured = -1;
     g_capFirst = 0;
     g_capLone = false;
+    g_loneAgain = false;  // askLoneButton, in the callback, asks for another capture
     g_padSwallow |= g_padNow;  // the buttons of the combo (or the B) don't reach the menu as they're let go
     if (got == kCaptureClear) g_keepAllUntil = now + 0.5;  // Esc: kept from the game (its pause menu) a moment longer
     auto done = std::move(g_captureDone);
@@ -2821,6 +3050,11 @@ bool g_guardOn = false;
 struct LayerBit { int frames = 0; double since = 0, padAt = -1e9, replayUntil = 0; bool passed = false; };
 LayerBit g_layerOnly[16];
 WORD g_layerPrev = 0;
+// The menu's own buttons (kPadNav) that went down for the open menu: the menu's until they're let go, also once it has
+// closed. Without this, B in a combo (RB + B) and pressed to close the menu was a combo's button that didn't become the
+// combo, and the game got it as a tap right after. Only presses that begin while it's open: a button held for the game
+// since before is the game's again when the menu closes.
+WORD g_menuTook = 0, g_heldPrev = 0;
 constexpr int kLayerFrames = 3;
 constexpr double kLayerSecs = 0.05, kLayerQuiet = 0.1;
 void layerOnly(WORD all, WORD down, double now) {
@@ -2859,13 +3093,18 @@ void padGuard(bool reading, double now) {
     int combos[int(Hotkey::Count) + 128];
     int n = 0;
     WORD all = 0;
+    g_loneNow = 0;
     for (int h = 0; h < int(Hotkey::Count); ++h) {
         if (noclipSpeedKey(Hotkey(h)) && !noclip::active()) continue;  // the game's while you don't fly
         const int c = padCombo(Hotkey(h));
         if (validCombo(c)) combos[n++] = c;
+        if (bitCount(c) == 1 && !noclipSpeedKey(Hotkey(h))) g_loneNow |= c;
     }
+    const int own = n;
     n += keybinds::padCombos(combos + n, 64);  // Key Bindings' pad combos too
     n += input::padCombos(combos + n, 64);     // and addons' hotkeys' (0.13.5)
+    for (int i = own; i < n; ++i)
+        if (bitCount(combos[i]) == 1) g_loneNow |= combos[i];
     {
         int k = 0;
         for (int i = 0; i < n; ++i)
@@ -2924,21 +3163,34 @@ void padGuard(bool reading, double now) {
     if (win <= 0 || !reading || !all) {  // no guard: the game reads the buttons as it always did
         if (g_guardOn) pads::guardPad(0, 0, 0), g_guardOn = false;
         layerOnlyReset();
+        g_heldPrev = down;
         return;
     }
     layerOnly(all, down, now);
+    const WORD heldNow = WORD(down | g_layerPrev);
+    if (isOpen()) g_menuTook |= WORD(heldNow & ~g_heldPrev & kPadNav);
+    g_heldPrev = heldNow;
+    for (int x = 0; x < 16; ++x) {
+        const WORD bit = WORD(1u << x);
+        if (!(g_menuTook & bit)) continue;
+        g_guard[x].replayUntil = 0, g_layerOnly[x].replayUntil = 0;  // let go: no tap for the game
+        if (!(heldNow & bit)) g_menuTook &= WORD(~bit);
+    }
     WORD pass = 0;
     double passFor = 0;
+    WORD used = 0;  // down as a combo
     for (int x = 0; x < 16; ++x) {
         const GuardBit& gb = g_guard[x];
         const LayerBit& lb = g_layerOnly[x];
+        if (gb.state == kGChord) used |= WORD(1u << x);
         if (gb.state == kGPassed || lb.passed) pass |= WORD(1u << x), passFor = std::max(passFor, 0.15);
         else if (gb.replayUntil > now) pass |= WORD(1u << x), passFor = std::max(passFor, gb.replayUntil - now);
         else if (lb.replayUntil > now) pass |= WORD(1u << x), passFor = std::max(passFor, lb.replayUntil - now);
     }
     if (isOpen()) pass &= WORD(~kPadNav);  // the open menu's own buttons stay the menu's
+    pass &= WORD(~g_menuTook);             // and the one that closed it, until it's let go
     const WORD hide = WORD(all & ~(kPadLT | kPadRT));  // the triggers are analog to the game: never kept
-    g_guardOn = pads::guardPad(hide, pass, uint32_t(passFor * 1000.0 + 0.5)) || g_guardOn;
+    g_guardOn = pads::guardPad(hide, pass, uint32_t(passFor * 1000.0 + 0.5), used) || g_guardOn;
 }
 }  // namespace
 
@@ -3560,6 +3812,7 @@ void textInputFrame(double now) {
 std::atomic<int> g_guardMode{0};     // 0 off, 1 typing: keep the keys, 2 typing ended: only the releases of kept keys
 std::atomic<bool> g_guardAte[256];   // keys whose press message was kept (their release and repeats are kept too)
 std::atomic<bool> g_guardAteRaw[256];  // the same for keyboard raw input (a window may get only that)
+menupress::Keeper g_menuPresses;       // 0.15.5 (#574): the open menu's presses in a native build, whatever the mode
 struct GuardFwd {
     volatile uint64_t fn;     // guardProc, or 0
     uint64_t orig;            // the procedure it was put in front of
@@ -3586,6 +3839,7 @@ LRESULT CALLBACK guardProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         break;
     case WM_KILLFOCUS:
         forgetWindowKeys();
+        g_menuPresses.clear();
         break;
     case WM_INPUT:
         if (!g_legacyKeys.load(std::memory_order_relaxed)) {  // a window with raw input only (no WM_KEYDOWN)
@@ -3608,10 +3862,14 @@ LRESULT CALLBACK guardProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         if (m == WM_SYSKEYDOWN && wp == VK_F4) break;  // Alt+F4 still closes the game
         if (mode == 1) { g_guardAte[vk] = true; return 0; }
         if (mode == 2 && g_guardAte[vk].load()) return 0;  // a kept key's auto-repeat
+        // The menu still gets it: ViceHook asks Windows for the keys, and noteWindowKey has seen it above.
+        if (g_menuPresses.keyDown(vk, (lp & (1 << 30)) != 0, (lp & (1 << 29)) != 0, pads::pressWanted(vk))) return 0;
         break;
-    case WM_KEYUP: case WM_SYSKEYUP:
-        if (g_guardAte[vk].exchange(false)) return 0;
+    case WM_KEYUP: case WM_SYSKEYUP: {
+        const bool typed = g_guardAte[vk].exchange(false), menu = g_menuPresses.keyUp(vk);  // a key can be both
+        if (typed || menu) return 0;
         break;
+    }
     case WM_CHAR: case WM_SYSCHAR: case WM_DEADCHAR: case WM_SYSDEADCHAR: case WM_UNICHAR:
         if (mode != 0) return 0;
         break;
@@ -3701,7 +3959,8 @@ void guardAttach(HWND w) {
         f->orig = static_cast<uint64_t>(was);
         SetPropW(w, kGuardProp, f);
         util::log("input: key messages of window %p seen by Aerosine (the menu's quick taps; kept from the game and other "
-                  "mods only while typing), in front of %s's", (void*)w, moduleAt(f->orig).c_str());
+                  "mods only while typing%s), in front of %s's", (void*)w, pads::keepsPresses() ? ", and the open menu's own keys" : "",
+                  moduleAt(f->orig).c_str());
     }
     g_guards.push_back({w, f});
     InterlockedExchange64(reinterpret_cast<volatile LONG64*>(&f->fn), reinterpret_cast<LONG64>(&guardProc));
@@ -3714,8 +3973,8 @@ void typingGuard(bool typing) {
     // 0.14.2 (#335): on the game's window from the start (not only once a text box was used), so its key messages give
     // the menu the taps ViceHook's once-a-frame read missed; once a second while the game is in front.
     static DWORD s_attachAt = 0;
-    // 0.15.0 (#385): not with tap_rescue=0, which is as before 0.14.2.
-    if (!typing && tapRescueOn() && GetTickCount() - s_attachAt >= 1000) {
+    // 0.15.0 (#385): not with tap_rescue=0, which is as before 0.14.2, but where the menu's presses are kept (#574).
+    if (!typing && (tapRescueOn() || pads::keepsPresses()) && GetTickCount() - s_attachAt >= 1000) {
         s_attachAt = GetTickCount();
         guardAttach(keyWindow());
     }
@@ -5965,10 +6224,10 @@ void drawMenu() {
     if (searchBar) yDesc += barH;
     else if (sCrumb.visible) yDesc += th::CrumbH;
     yDesc += listH;
-    // The description: every line of it, never cut with "..." (0.11.0). The box is as tall as the page's longest
-    // description (0.14.0), so it keeps one height while you scroll: the menu's height, a picture behind the whole menu, the
-    // description's own picture and the footer stay still instead of moving with each row's line count (a shorter text
-    // leaves room under it). If the longest would run past the bottom of the screen (under the footer), the page's text
+    // The description: every line of it, never cut with "..." (0.11.0). The box fits the selected row's text, and there is none
+    // for a row without one (0.15.5). Only with a theme's picture behind the menu, the description or the footer is it as tall as
+    // the page's longest description (0.14.0), so that the picture stays still while you scroll. The text keeps one size on a
+    // page: if the longest would run past the bottom of the screen (under the footer), the page's text
     // gets a little smaller, down to 80%, and if even that is too tall it's all shown anyway. Worked out once per page
     // (its rows, width, size and room), and each row's text wrapped once per text, not every frame.
     const Item* cur = n > 0 ? &m.items[size_t(f.sel)] : nullptr;
@@ -6050,8 +6309,10 @@ void drawMenu() {
     const std::vector<std::string>& lines = s_lines;
     const float descSize = s_descSize;
     const float lineH = descSize * 1.38f;
-    // Never shorter than the page's longest (a "Working: ..." note or a text past the widest 64 can be longer).
-    float descH = descPadY * 2.f + lineH * float(std::max<size_t>(std::max<size_t>(lines.size(), 1), s_pageLines));
+    const bool still = S(PMenu).image >= 0 || sDesc.image >= 0 || sFooter.image >= 0;
+    // (a "Working: ..." note or a text past the widest 64 can be longer than the page's longest)
+    const size_t rows = still ? std::max(std::max<size_t>(lines.size(), 1), s_pageLines) : desc.empty() ? 0 : lines.size();
+    float descH = rows ? descPadY * 2.f + lineH * float(rows) : 0.f;
     if (sDesc.height >= 0.f) descH = std::max(descH, sDesc.height);
     float yEnd = yDesc;
     if (sDesc.visible) yEnd += descH;
@@ -6385,7 +6646,7 @@ void drawMenu() {
     y += listH;
 
     // 5. Description
-    if (sDesc.visible) {
+    if (sDesc.visible && descH > 0.f) {
         PartAlpha pa(sDesc);
         TextScope ts(sDesc);
         drawShadow(sDesc, x, y, w, descH);
@@ -6571,13 +6832,13 @@ static void worldsmithNoteTick(double now) {
 
 // 0.15.0: Insert is SHADDER 12's camera auto-center and ViceHook's plugin reload as shipped, so one press did both: under
 // SHADDER the reload moves to Pause (ViceHook.ini keeps it). Once (settings.ini shadder_insert): a key picked later stays.
-// The same under DarlingLucia (its mod menu).
+// The same under Coroq (its advanced panel) and DarlingLucia (its mod menu).
 static void shadderInsertTick() {
     static bool done = false;
     if (done) return;
     done = true;
     const Layer l = layer();
-    if (l != Layer::Shadder && l != Layer::DarlingLucia) return;
+    if (l != Layer::Shadder && l != Layer::Coroq && l != Layer::DarlingLucia) return;
     if (!vhKeysChangeable() || vhKey(1) != VK_INSERT) return;
     const std::wstring file = util::dataDir() + L"settings.ini";
     util::Ini ini;
@@ -6861,6 +7122,9 @@ void tick(double now, float dt) {
     } else {
         if (g_btn[B_TOGGLE].pressed) { if (g_open) close(); else open(); }
         else if (g_open) navigate();
+        static bool s_open = false;
+        if (g_open && !s_open) loneTell();  // 0.15.5
+        s_open = g_open;
         newTick(now);
         // Every key while a hotkey is being set, and (0.11.0) while the Esc that cleared one is held and half a second
         // after: Esc is the game's pause menu. 0.13.0: and while a key held when a text box closed is still held.
@@ -6873,7 +7137,7 @@ void tick(double now, float dt) {
         if (g_open || keepAll || (g_blockLinger && anyMenuKeyHeld())) {
             // Only the menu's own keys (WASD still walks and drives), every key while a hotkey is being set; the pad's
             // d-pad, A and B whichever way the layer reads the pad (pads.cpp).
-            pads::block((keepAll ? VH_BLOCK_KEYBOARD : pads::kBlockMenuKeys) | VH_BLOCK_PAD_NAV);
+            pads::block((keepAll ? VH_BLOCK_KEYBOARD : 0) | pads::kBlockMenuKeys | VH_BLOCK_PAD_NAV);
         } else {
             g_blockLinger = false;
         }

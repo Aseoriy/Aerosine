@@ -374,6 +374,11 @@ void detach() {
     if (keepsRecord(live.car)) release(live.car);
     shutdownSound();
 }
+// Kerosene's menu, or a shop menu opened where you are, has the pad and the keys. 0.15.5: Mod Shop Anywhere's is used from the
+// driver's seat, and the shift buttons (RB / LB, the d-pad, A / X) were kept from it and changed gears instead.
+bool menuHasControls() {
+    return ui::isOpen() || ui::textInputActive() || nativeWardrobe::menuOpen();
+}
 void tick(double seconds) {
     previewAvailable = false;
     const bool preview = ui::isOpen();
@@ -452,7 +457,7 @@ void tick(double seconds) {
     l.equipment = cfg.range == 4 ? l.fit : cfg.range;
     if (!(l.equipment & 1)) l.low = false;
     if (!(l.equipment & 2)) l.split = false;
-    const bool blocked = ui::isOpen() || ui::textInputActive();
+    const bool blocked = menuHasControls();
     Command command;
     int previous = l.gear;
     l.gear = in.current;

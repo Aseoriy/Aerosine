@@ -26,6 +26,7 @@
 #include "kerosene.h"
 #include "undo.h"
 #include "version.h"
+#include "weather_hold.h"
 #include <algorithm>
 
 namespace weather {
@@ -84,11 +85,20 @@ int g_rain = 0, g_wind = 0, g_snow = 0;  // g_snow: the snow level in force (0 o
 int g_snowSel = 0;        // the Snow list's position
 int g_beforeSnow = -1;    // the weather before Snow took over
 bool g_keep = false;      // Keep This Weather
+// Random Weather (0.15.5): one of these every few minutes, the everyday ones of the main list (no hurricane or sandstorm).
+const char* const kEveryday[] = {"am_highpressure", "am_clear", "am_sunny", "am_scattered_clouds", "am_clouds", "am_mixed",
+                                 "am_overcast_light", "am_overcast", "am_haze", "am_misty", "am_fog", "am_drizzle",
+                                 "am_shower", "am_rain", "am_heavyrain", "am_thunder", "am_thunder_storm"};
+bool g_random = false;
+int g_randomMin = 5;      // minutes each one stays
+int g_drawn = -1;         // the one it set (kTypes index), -1 none
+double g_nextDraw = 0;
 uint32_t g_hash = 0;      // what we asked for
 uint32_t g_seen = 0;      // the type the game reports for it
 uint32_t g_gameHash = 0;  // the game's own weather when Kerosene first took over (it's in the cycle)
 double g_check = 0;
 int g_reapplied = 0;
+weatherhold::State g_hold;  // the frozen flag's flips, which keep a launcher's weather fix from letting go of it (0.15.6)
 
 // Our script timecycle modifier: its hash, strength and the index the game gave it. The slot itself is undo.cpp's
 // (0.15.0): an addon's picture preset can be over ours, and then ours waits below it.
@@ -114,8 +124,44 @@ void force(bool clouds) {
     vh::invoke<void>(kSetWeather, g_hash, 1, 1, 0, 0.0f, clouds ? 2 : 0, 0);  // now, persistent; 2: clouds too
 }
 
-void setFrozen(bool on) {
+void putFrozen(bool on) {
     if (game::nativeOk(kFrozen)) vh::invoke<void>(kFrozen, on ? 1 : 0);
+}
+
+// For good: a flip under way (holdTick) is over.
+void setFrozen(bool on) {
+    putFrozen(on);
+    weatherhold::start(g_hold, util::now());
+}
+
+// 0.15.6 (#644): may the frozen flag flip now? Not in an activity, the one flag that has the launchers' weather fixes wait (they
+// count on through SET_MISSION_FLAG's), not over a weather that a script or a mission put in place of ours, and not while an
+// addon's weather.frozen is still in the game: undo.cpp takes that out within a moment of a pick, and leaves the flag alone for as
+// long as the weather is ours (hasFrozen). The log says when that changes: a player's log then shows who took a weather away.
+bool mayFlip() {
+    if (!game::nativeOk(kFrozen)) return false;
+    enum { None, Holding, Activity, Gone };
+    static int s_was = None, s_lines = 0;
+    const uint32_t is = forcedPersist();
+    const bool ours = is && (is == g_hash || is == g_seen);
+    const int state = !ours ? Gone : weatherfix::activityNow() > 0 ? Activity : Holding;
+    if (state != s_was && s_lines < 40) {
+        ++s_lines;
+        if (state == Holding)
+            util::log("weather: holding %s: the frozen flag flips for a moment every %.0f s, so a launcher's weather fix doesn't let go of it",
+                      kTypes[g_cur].label, weatherhold::kEvery);
+        else
+            util::log("weather: %s %s: forced 0x%08X, the game shows 0x%08X -> 0x%08X (mission or activity %d, activity %d)", kTypes[g_cur].label,
+                      state == Gone ? "was taken away by the game, a script or a launcher" : "is in, no flips during an activity", is,
+                      MISC::GET_PREV_WEATHER_TYPE_HASH_NAME(), MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME(), weatherfix::missionNow(), weatherfix::activityNow());
+    }
+    s_was = state;
+    float own = 0;
+    return state == Holding && !undo::own(undo::gameValue(util::joaat("weather.frozen"), {}), &own);
+}
+
+void holdTick(double now) {
+    if (g_cur >= 0 && weatherhold::due(g_hold, now) && weatherhold::step(g_hold, now, mayFlip())) putFrozen(weatherhold::flag(g_hold, g_keep));
 }
 
 // ---- the script timecycle modifier (Rain, Snow) ----
@@ -468,7 +514,8 @@ void apply(int i) {
     g_seen = 0;
     g_reapplied = 0;
     force(true);
-    if (g_keep) setFrozen(true);
+    if (g_keep || g_hold.flipped) setFrozen(g_keep);
+    weatherhold::start(g_hold, util::now());
     const uint32_t prev = MISC::GET_PREV_WEATHER_TYPE_HASH_NAME(), next = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
     if (prev == next && next) g_seen = next;
     const bool refused = next != g_hash && next == before && prev == before;
@@ -481,6 +528,7 @@ void apply(int i) {
     for (size_t r = 0; r < g_main.size(); ++r)
         if (g_main[r] == i) g_sel = int(r);
     g_check = util::now() + 0.5;
+    g_nextDraw = util::now() + g_randomMin * 60.0;  // Random Weather: this one stays its time, one you picked too
     if (g_tcHash) tcApply(0.5f);  // a weather change can drop the script modifier
 }
 
@@ -505,6 +553,28 @@ void releaseWeather() {
     }
     g_gameHash = 0;
 }
+
+// Random Weather, every frame. Keep This Weather, Snow and a mission's own weather go first: it waits, and its time starts
+// when they let go.
+void drawWeather(double now) {
+    if (g_keep || g_snow || weatherfix::missionNow() > 0) { g_nextDraw = now + g_randomMin * 60.0; return; }
+    if (now < g_nextDraw) return;
+    constexpr int n = int(sizeof(kEveryday) / sizeof(kEveryday[0]));
+    int k = rand() % n;
+    if (indexOf(kEveryday[k]) == g_cur) k = (k + 1 + rand() % (n - 1)) % n;  // always another one
+    g_drawn = indexOf(kEveryday[k]);
+    apply(g_drawn);
+}
+
+// The weather it set back to the game's own. One you picked since stays, and so does one Keep This Weather holds.
+void dropDrawn() {
+    if (g_drawn < 0) return;
+    if (g_snow) { if (g_beforeSnow == g_drawn) g_beforeSnow = -1; }  // Snow Off hands the weather to the game then
+    else if (g_cur == g_drawn && !g_keep) releaseWeather();
+    g_drawn = -1;
+}
+void settle() { if (g_hold.flipped) setFrozen(g_keep); }
+void unloadNow() { dropDrawn(); settle(); }  // before a plugin reload (world.cpp)
 
 // Snow on the Ground: what Snow and the list ask for, the snow level eased to it (tick), the look of the game's own
 // fallen snow, and winter held where the look can't be set.
@@ -571,6 +641,8 @@ void setRain(int i) {
 }
 
 void backToNormal() {
+    g_random = false;
+    g_drawn = -1;
     if (g_snow) snowOff();
     if (g_groundSel || g_groundNow) { g_groundSel = 0; groundUpdate(); }
     tcClear();
@@ -654,7 +726,7 @@ bool owned() { return g_cur >= 0 || g_keep || g_snow; }
 int hasFrozen() { return g_keep ? 2 : owned() ? 1 : 0; }
 
 void reset() {
-    if (g_cur >= 0 || g_keep || g_rain || g_wind || g_snow || g_tcHash || g_groundSel || g_groundNow) backToNormal();
+    if (g_cur >= 0 || g_keep || g_random || g_rain || g_wind || g_snow || g_tcHash || g_groundSel || g_groundNow) backToNormal();
 }
 
 // Lab (0.13.0): the fallen snow settings, one field of them, and Snow on the Ground by number.
@@ -799,6 +871,16 @@ void addItems(int menu) {
                     setFrozen(g_keep);
                     if (g_keep && g_cur < 0) apply(g_main.empty() ? 0 : g_main[size_t(g_sel)]);
                 })
+        .toggle("Random Weather", &g_random,
+                "Another everyday weather every few minutes: sun, clouds, fog, rain or thunder, no hurricane or sandstorm. "
+                "Waits in a mission, and while Keep This Weather or Snow is on. Off: the game's own weather goes on.",
+                [] { g_nextDraw = 0; if (!g_random) dropDrawn(); })
+        .exp()
+        .markNew("0.15.5")
+        .integer("New Weather Every", &g_randomMin, 1, 30, 1, "%d min",
+                 "How long Random Weather leaves each one. A weather you pick yourself stays that long too.",
+                 [] { g_nextDraw = std::min(g_nextDraw, util::now() + g_randomMin * 60.0); })
+        .markNew("0.15.5")
         .list("Rain", &g_rain, std::vector<std::string>(std::begin(kRainNames), std::end(kRainNames)),
               "Rain on top of any weather. Weather Decides hands it back. Rain and Snow take turns.",
               [] { setRain(g_rain); })
@@ -852,8 +934,8 @@ void addItems(int menu) {
         });
 }
 
-// World tick, every frame. Twice a second while Keep This Weather is on (two native reads), and every 2 s while a
-// Rain or Snow module is ours (one read): each puts back what the game or a script took away.
+// World tick, every frame. While Keep This Weather is on (two native reads), and every 2 s while a Rain or Snow module is ours
+// (one read): each puts back what the game or a script took away.
 void tick(double now) {
     // Snow on the Ground: the search's result, the snow level eased to its target (it builds up), the look kept.
     static double s_last = now;
@@ -881,14 +963,18 @@ void tick(double now) {
                 util::log("weather: timecycle module 0x%08X put back (was index %d, now %d)", g_tcHash, idx, g_tcIndex);
         }
     }
+    if (g_random) drawWeather(now);
+    holdTick(now);
     if (g_cur < 0 || !g_keep || now < g_check) return;
-    g_check = now + 0.5;
     const uint32_t prev = MISC::GET_PREV_WEATHER_TYPE_HASH_NAME(), next = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
     if (!g_seen && prev == next && next) g_seen = next;
     const uint32_t want = g_seen ? g_seen : g_hash;
     if (prev == want && next == want) return;
+    // At once, then not again for half a second: a script that sets its own every frame isn't fought every frame. Without the
+    // clouds: another weather that was there for a tick hasn't moved them, and switching them at once would show.
+    g_check = now + 0.5;
     force(false);
-    setFrozen(true);
+    if (!g_hold.flipped) putFrozen(true);
     if (++g_reapplied <= 20 || g_reapplied % 100 == 0)
         util::log("weather: kept %s: the game had 0x%08X -> 0x%08X, put back (%d)", kTypes[g_cur].label, prev, next, g_reapplied);
 }

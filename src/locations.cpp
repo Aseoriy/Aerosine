@@ -20,13 +20,14 @@
 // (tools/gen_surveyed.py): z the floor, the heading facing the door. The calibration neither moves nor uses those spots;
 // a Fix Last Location for the same place still wins.
 #include "kerosene.h"
+#include "search_text.h"
 
 #include <map>
 
 namespace locations {
 namespace {
 struct Loc {
-    std::string id, region, sub, cat, flags, name, area, key;  // key: lower-case name + area, for search
+    std::string id, region, sub, cat, flags, name, area, key;  // key: folded name + area (search_text.h), for search
     float x = 0, y = 0, z = 0;                                 // as in the file
     bool fixed = false;                                        // exact spot from locations_fixes.txt
     float fx = 0, fy = 0, fz = 0;
@@ -164,7 +165,7 @@ void searchPrompt() {
 
 void rebuildList(ui::Menu& m) {
     std::vector<int> idx;
-    std::string q = util::lower(g_search);
+    std::string q = searchtext::fold(g_search);
     switch (g_kind) {
     case SUB:
         m.title = i18n::name("category", g_sub, g_sub);
@@ -242,7 +243,7 @@ void load() {
         if (l.region.empty()) l.region = "Other";
         if (l.sub.empty()) l.sub = l.region;
         if (l.cat.empty()) l.cat = "Businesses & Other";
-        l.key = util::lower(l.name + " " + l.area + " " + l.sub + " " + l.cat);
+        l.key = searchtext::fold(l.name + " " + l.area + " " + l.sub + " " + l.cat);
         if (std::find(g_regions.begin(), g_regions.end(), l.region) == g_regions.end()) g_regions.push_back(l.region);
         auto& subs = g_subs[l.region];
         if (std::find(subs.begin(), subs.end(), l.sub) == subs.end()) subs.push_back(l.sub);
@@ -343,7 +344,7 @@ std::string check(const std::string& category, int first, int count) {
 }
 
 std::vector<Place> find(const std::string& query, const Vector3& from, size_t max) {
-    const std::string q = util::lower(util::trim(query));
+    const std::string q = searchtext::fold(util::trim(query));
     std::vector<std::pair<float, size_t>> hits;
     for (size_t i = 0; i < g_locs.size(); ++i) {
         if (!q.empty() && g_locs[i].key.find(q) == std::string::npos) continue;
@@ -379,7 +380,7 @@ int buildMenu() {
     g_list = ui::create("Locations", "locations");
     // Search All (0.13.0): places by name, street or area, teleported to as from Search All Locations.
     search::addSource("Locations", [](ui::Menu& m, const std::string& q) {
-        const std::string l = util::lower(util::trim(q));
+        const std::string l = searchtext::fold(util::trim(q));
         if (l.empty()) return;
         std::vector<int> idx;
         for (size_t i = 0; i < g_locs.size(); ++i)

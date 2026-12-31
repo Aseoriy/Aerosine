@@ -227,6 +227,8 @@ void learnConsumableCaps(const Ped& me) {
     }
 }
 void fillConsumables() {
+    std::string gone;
+    if (failsafe::inventoryGone(&gone)) return util::notify(i18n::tr("Fill Consumables: %s").c_str(), i18n::tr(gone).c_str());  // 0.15.5 (#454)
     const Ped me = game::me();
     int have[kConsumableCount] = {}, r = 0;
     const int n = topUpConsumables(me, g_consCap, have, &r);
@@ -244,6 +246,7 @@ void fillConsumables() {
 void consumablesTick(double now) {
     if (now < g_consumablesNext) return;
     g_consumablesNext = now + 0.5;
+    if (failsafe::inventoryGone()) return;  // 0.15.5 (#454)
     const Ped me = game::me();
     learnConsumableCaps(me);
     int have[kConsumableCount] = {}, r = 0;

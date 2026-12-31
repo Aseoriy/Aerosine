@@ -69,6 +69,10 @@ bool giveBack(Part& p) {
     p.tries = std::min(p.tries + 1, 6), p.again = util::now() + kNoBody * p.tries;
     return false;
 }
+// Body Shape has that part of theirs now, or it's a lead in the look of someone who is left alone (0.15.5, #494): an addon's
+// value waits, and their own is back meanwhile.
+bool partHeld(const Ped& ped, uint32_t id) { return bodyshape::holdsControl(ped, id) || wearlook::leftAlone(ped); }
+bool boneTaken(const Key& k) { return bodyshape::holdsBone(entityOf(k), int(k.sub)) || wearlook::leftAlone(entityOf(k)); }
 bool bodyPartOn(Entry& e) {
     const Ped ped = entityOf(e.key);
     Part* p = partOf(e.key);
@@ -78,7 +82,7 @@ bool bodyPartOn(Entry& e) {
         g_parts.push_back({e.key.a, e.key.b, {e.key.sub, uint32_t(e.value.u)}, {}, {}, {}, true});
         p = &g_parts.back();
     }
-    if (bodyshape::holdsControl(ped, p->id[0])) {
+    if (partHeld(ped, p->id[0])) {
         if (util::now() >= p->again && giveBack(*p)) p->waits = true;  // Body Shape may not have read the character's own yet
         return true;
     }
@@ -174,7 +178,7 @@ void partsAgain(double now) {
         const Key k{Kind::BodyPart, p.a, p.b, p.id[0]};
         if (topOf(k) < 0) continue;  // partsLeft
         const Ped ped = entityOf(k);
-        const bool held = bodyshape::holdsControl(ped, p.id[0]);
+        const bool held = partHeld(ped, p.id[0]);
         if (held != p.waits) {
             later(k);
             continue;
@@ -205,7 +209,7 @@ void boneWait(const Key& k, bool on) {
 }
 // Before a bone is changed. True: Body Shape uses it, so the change waits.
 bool boneHeld(const Key& k, void (*off)(const Key&, int)) {
-    const bool held = bodyshape::holdsBone(entityOf(k), int(k.sub));
+    const bool held = boneTaken(k);
     if (held && !boneWaits(k)) off(k, 0);
     boneWait(k, held);
     return held;
@@ -213,7 +217,7 @@ bool boneHeld(const Key& k, void (*off)(const Key&, int)) {
 void bonesAgain() {
     for (const Entry& e : g_list)
         if ((e.key.kind == Kind::BoneTurn || e.key.kind == Kind::BoneMove) &&
-            bodyshape::holdsBone(entityOf(e.key), int(e.key.sub)) != boneWaits(e.key)) later(e.key);
+            boneTaken(e.key) != boneWaits(e.key)) later(e.key);
 }
 void run();
 void bodiesAgain(double now) {

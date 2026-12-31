@@ -73,6 +73,7 @@ void effectsOff() {
     firstperson::off();
     player::reset();
     world::reset();
+    mtimers::off();
     aerolaw::reset();
     aeroextras::reset();
     aeroroad::reset();

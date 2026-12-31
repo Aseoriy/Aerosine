@@ -18,6 +18,7 @@
 // tried as a model (its key) and as an item (joaat), then searched for in every list Kerosene has by name.
 // Recent: the last 20 used, in Kerosene\spawn_by_hash.ini. UI fiber (menu callbacks); spawning on the worker fiber.
 #include "kerosene.h"
+#include "search_text.h"
 
 #include <cctype>
 #include <cerrno>
@@ -310,8 +311,7 @@ std::vector<Result> search(const std::string& text, int want) {
     if (want == Auto || want == Part) add(Part, vshop::findParts(text, kResultsPerList));
     if (want == Auto || want == ItemK) add(ItemK, items::findItems(text, kResultsPerList));
     if (want == Auto || want == Veh || want == PedK) {
-        std::vector<std::string> words;
-        for (const std::string& w : util::split(util::lower(text), ' ')) if (!w.empty()) words.push_back(w);
+        const std::vector<std::string> words = searchtext::terms(searchtext::fold(util::trim(text)));
         for (int k = 0; k < 2; ++k) {
             const int kind = k == 0 ? Veh : PedK;
             if (want != Auto && want != kind) continue;
@@ -319,7 +319,7 @@ std::vector<Result> search(const std::string& text, int want) {
             for (const models::Model& m : models::list(k == 0 ? models::VEHICLES : models::PEDS)) {
                 if (n >= kResultsPerList) break;
                 const std::string shown = k == 0 ? models::vehicleName(m) : peds::nameOf(m.key);
-                const std::string a = util::lower(shown), b = util::lower(m.name);
+                const std::string a = searchtext::fold(shown), b = searchtext::fold(m.name);
                 bool all = !words.empty();
                 for (const std::string& w : words) if (a.find(w) == std::string::npos && b.find(w) == std::string::npos) { all = false; break; }
                 if (!all) continue;

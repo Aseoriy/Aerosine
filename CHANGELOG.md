@@ -1,11 +1,43 @@
 # Aerosine changelog
 
 Aerosine is a fork of [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT) by ACDevkit and the Kerosene contributors.
-Aerosine has its own versions from 1.0.0-alpha; the entries from 0.15.0-alpha down are Kerosene's own, kept as they were
+Aerosine has its own versions from 1.0.0-alpha; the entries from 0.15.6-alpha down are Kerosene's own, kept as they were
 (Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old names).
 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
+
+## 1.3.0-alpha (2026-12-31)
+
+**Kerosene 0.15.6: the game's own barber, tattoo, clothes and mod shop menus where you stand, guns that stay after a save,
+nine more launchers, and ViceHook 0.38.1. Everything Aerosine adds is still there.**
+
+### Added
+
+- **Everything new in Kerosene 0.15.5 and 0.15.6** (their entries are below): Barber, Nails, Tattoo, Clothes and Mod Shop
+  Anywhere, Remove Tattoos, Make It My Personal Vehicle, Pause Mission Timers, Match PC Clock, Faster Clock, Random
+  Weather, Add All for one kind of clothing, and Show Startup Notification.
+- **More launchers in `install.bat` and `update.bat`**: Coroq, Suspect, Leila, clancy-larp, Mandy, vcrr, Kestrel Next and
+  ReVIve, and larp-more-better 0.9 installs again. Vodka Continued and Tequila are known by name.
+
+### Changed
+
+- **ViceHook 0.38.1 in both zips** (1.2.1 had 0.33.0).
+- **Request My Car** stays beside Kerosene's new **Make It My Personal Vehicle**: the new row makes the car you drive the
+  game's own personal vehicle, and Request My Car brings that one to you, or any other car on your list.
+
+### Fixed
+
+- **Content Filter, outfit covers** work together with Kerosene's new Passers-by's Clothes (Wardrobe > Anywhere Options).
+  Both use the same function of the game. The covers wait until those clothes are in, so none you own get lost.
+
+### Known limits
+
+- Tested outside the game only: nothing of this version has been tried in game yet.
+- **Nerr 7, SHADDER 12 and SHADDER Native** still don't work with Aerosine: their launchers only keep Kerosene, by its file
+  name. `install.bat` says so and changes nothing there.
+- Kerosene's online Workshop and its installer app aren't part of Aerosine.
+- Save before you try the Anywhere menus.
 
 ## 1.2.1-alpha (2026-12-28)
 
@@ -165,6 +197,442 @@ after a load, every quick press caught and a Mod Shop that keeps the wheels on, 
 - **Release zips named Aerosine**: Aerosine-<version>-larp.zip, -victory-darner.zip and -SHA256SUMS.txt.
 - **Kerosene's licence and credit kept**: licenses\Kerosene-LICENSE.txt beside Aerosine's own.
 - **install.bat moves a Kerosene.asi out**: in the same mods folder both would open on F4 and run twice.
+
+## 0.15.6-alpha (2026-12-30)
+
+**Mod Shop Anywhere opens on Tequila 1.0, and with a second Kerosene in the game, without the big FPS drop. The weather you pick stays on launchers
+with a weather fix of their own, training locks no longer wear out your health and stamina, and searches find every Turkish letter.**
+
+<!-- highlights: Mod Shop Anywhere opens on Tequila 1.0 (vulcan-raven, #646, #638), with a second Kerosene in the game (#637), and without the big FPS drop | The weather you pick no longer changes back (#644) | Training locks no longer wear out your health and stamina (#617) | KERO Radio should no longer crash the game with VISE (Ruslik31, #616) | Make It My Personal Vehicle no longer makes the car disappear (fraustiz, #419) | Searches find every Turkish i, and accented capitals (3150214587, #610) | install.bat no longer sets off a false virus alarm -->
+
+Thanks to [IAmZT90](https://github.com/IAmZT90) for the report with a log and a video, and to [kellne](https://github.com/kellne), who saw the weather change back too. Thanks to [vulcan-raven](https://github.com/vulcan-raven) for
+the Mod Shop Anywhere fix on Tequila 1.0 ([#646](https://github.com/ACDevkit/Kerosene/pull/646)), and to [jonaaa20](https://github.com/jonaaa20) and [tw1st31337](https://github.com/tw1st31337) for their reports with logs.
+Thanks as well to [Ruslik31](https://github.com/Ruslik31) ([#616](https://github.com/ACDevkit/Kerosene/pull/616)), [3150214587](https://github.com/3150214587) ([#610](https://github.com/ACDevkit/Kerosene/pull/610)) and [fraustiz](https://github.com/fraustiz) ([#419](https://github.com/ACDevkit/Kerosene/pull/419)) for their fixes, and to [RadicalInquisitor](https://github.com/RadicalInquisitor) and
+[bugycugy](https://github.com/bugycugy) for their reports.
+
+What says **works in game** was checked there. Everything else passed the tests outside the game only.
+
+### Fixed
+
+- **Mod Shop Anywhere opens on Tequila 1.0** ([#638](https://github.com/ACDevkit/Kerosene/issues/638), [#646](https://github.com/ACDevkit/Kerosene/pull/646) by [vulcan-raven](https://github.com/vulcan-raven)): it said "doesn't work here", because it waited for the shop at a place in memory only
+  Vodka Continued has. Now it asks the game where that is, so other launchers with the same trouble should open it too. The figures on the right follow the parts there as well.
+  **Works in game** (Tequila 1.0.0 Classic, played by vulcan-raven; Tequila 0.8.1 and Vodka Continued).
+- **No more "Kerosene was just reloaded" at every try** ([#637](https://github.com/ACDevkit/Kerosene/issues/637), reported by [tw1st31337](https://github.com/tw1st31337) on Coroq): with two copies of Kerosene in the game, the one that only waits kept the
+  Anywhere menus of the other one shut for good. That was Mod Shop, Barber, Nails, Tattoo and Clothes Anywhere. **Works in game** (Vodka Continued, with a second copy put in on purpose).
+- **Mod Shop Anywhere no longer drops your FPS to 3 to 10 while it opens**: 0.15.5 had the game build 20 times as much of the shop in each frame. Now the loading follows your
+  frame rate. The shop takes about 2 seconds, with "Opening the mod shop..." on the screen at once. On the same PC the longest frame was 327 ms, and is 58 to 114 ms now.
+  **Works in game** (Vodka Continued, Tequila 0.8.1).
+- **Barber, Nails, Tattoo and Clothes Anywhere load at your frame rate too**, and all five say so when you press the row again while the menu is still opening.
+- **The weather you pick no longer changes back** ([#644](https://github.com/ACDevkit/Kerosene/issues/644)): many launchers let go of a weather they take for one a script left behind, 15 seconds after a mission,
+  30 seconds after a save, or else after 2 minutes. A weather from Time & Weather looked just like that. Now their count starts anew every few seconds,
+  for a weather you pick, Snow and Random Weather, with and without Keep This Weather. Coroq, Vodka, Vodka Continued, Tequila, LARP More Better, SHADDER
+  and Nerr have such a fix. **Works in game** (Vodka Continued: the fog stayed after the game saved).
+- **Keep This Weather puts a changed weather back at once** ([#644](https://github.com/ACDevkit/Kerosene/issues/644)): it took up to half a second, and the other weather flashed up.
+- **Training locks no longer wear out your health and stamina** ([#617](https://github.com/ACDevkit/Kerosene/issues/617), found by [RadicalInquisitor](https://github.com/RadicalInquisitor)): each time the game took a locked Strength or Cardio level and the lock
+  put it back, the health or stamina under the maximum stayed 10 lower for good, down to blurred sight and staggering. Now both numbers move together, as the game does it. Changing
+  a level by hand and Max Out Training left the same gap, and don't any more. **Works in game** (Vodka Continued, levels changed by hand; a lock at work only in the simulator).
+- **KERO Radio should no longer crash the game with VISE** ([#614](https://github.com/ACDevkit/Kerosene/issues/614), [#616](https://github.com/ACDevkit/Kerosene/pull/616) by [Ruslik31](https://github.com/Ruslik31)): VISE refuses the station's picture, and Kerosene added the station anew every
+  10 seconds. Each time it took the place of one more of the game's own stations. Now it's added once and stays, without its picture. The same for stations of addons.
+  Not tried with VISE yet; without VISE, KERO Radio **works in game** as before.
+- **Make It My Personal Vehicle no longer makes the car disappear** ([#419](https://github.com/ACDevkit/Kerosene/pull/419) by [fraustiz](https://github.com/fraustiz)): when the game was slow to follow the new car, Kerosene called a second function
+  of the game, and the car was gone until a save was loaded. Now it only waits, and says what went wrong if it did. **Works in game** (Vodka Continued; the game followed at once there, so the wait itself is only tested outside it).
+- **Searches find every Turkish i, and accented capitals** ([#542](https://github.com/ACDevkit/Kerosene/issues/542), reported by [bugycugy](https://github.com/bugycugy); [#610](https://github.com/ACDevkit/Kerosene/pull/610) by [3150214587](https://github.com/3150214587)): İ, I, ı and i are the same letter to Search All,
+  and É finds é. That goes for the menu's rows, and for vehicles, people, weapons, items, clothes, animations, the Workshop and the search boxes in their pages too. **Works in game** (Search All, in English, with Turkish letters typed).
+- **`install.bat` no longer sets off a false virus alarm**: an antivirus took it for a hidden script, only because of how many of its variables had names in
+  capitals. They have other names now, and it does just what it did before. On December 30, VirusTotal found nothing in `install.bat` or `update.bat` (0 of 62).
+
+### Changed
+
+- **ViceHook 0.38.1 in both zips** (0.15.5 had 0.38.0), with [one crash fix](https://github.com/0x000NULL/vicehook/releases/tag/v0.38.1): the game could close when you loaded a save after something a mod
+  tried to spawn had failed. `install.bat` and `update.bat` put it in for you.
+
+### Known limits
+
+- **Barber, Nails and Tattoo Anywhere can still hitch once as they open**: 0.07 to 0.1 seconds on Vodka Continued, up to 0.3 seconds with the barber on Tequila.
+- **Tire Sidewall is still missing in Every Part in the Game**, the other half of [#638](https://github.com/ACDevkit/Kerosene/issues/638).
+- **Mod Shop Anywhere without any message** ([#637](https://github.com/ACDevkit/Kerosene/issues/637), [kellne](https://github.com/kellne)): no cause found yet. A ViceHook.log from it would help.
+- **A save that already lost health or stamina to a training lock isn't repaired by itself** ([#617](https://github.com/ACDevkit/Kerosene/issues/617)): Kerosene can't tell it from a character who is just worn out.
+- **With VISE a radio station stays on the wheel, silent, once it's off**, until the game is restarted, and each Insert reload takes the place of one more of the game's stations.
+- **Places on the map are found by their English names only**, in every language.
+- **A mission can still change a weather you picked** while Keep This Weather is off. Switch it on to keep yours.
+
+### Developer notes
+
+- **Short-term heap** (`src/script_heap.h`, [#646](https://github.com/ACDevkit/Kerosene/pull/646)): the controller is settled once it is outside the 2 MiB from `game+0xABCE178`. `tests/script_heap_test.cpp` has addresses from real logs.
+- **Two copies** (`npcClothes::aside`, `back`, called by `instance::waitForTurn`): the copy that waits gives the named event away, and takes it again when the game is its own.
+  `tests/unload_test.cpp`. ViceHook.log now has the full paths of both copies.
+- **Load pace** (`src/load_pace.h`, `src/here_loading.cpp`): the points the shop scripts may use in a frame go up while three frames together stay within a tenth (or 3 ms) of the usual
+  frame, and down otherwise. ViceHook.log has a line for each opening (`loaded in ...`). `tests/load_pace_test.cpp` runs it on a model made from frames measured in game.
+- **The flow manager is remembered** for a story session (`vccEnlist`): finding it read the whole script heap at each opening, some 40 ms in one frame.
+- **Weather hold** (`src/weather_hold.h`, `holdTick` in `weather.cpp`, #644): the game's frozen flag flips for 0.1 s every 4 s while the forced weather is Kerosene's. Not while the
+  activity flag is set (the launchers don't count then), and not while an addon has the flag. ViceHook.log says `weather: holding ...`, and `was taken away` with
+  what the game has instead. `tests/weather_hold_test.cpp` runs it against a model of the launchers' fix.
+- **Training rewards** (`src/training_rewards.h`, #617): the game's own reward (Shared `3DCECF`) keeps the difference between attribute 30 or 31 and 0 or 1; so does `syncRewards` now,
+  for the character and for the ped you play. `tests/training_rewards_test.cpp`, and the simulator's training session.
+- **Stations with VISE** (`undo.cpp`, `vhx::viseBridge`, #614, #616): VISE is known by an export of its own ViceHook.dll. A station Kerosene plays isn't removed there; it goes silent,
+  and is used again under the same name. `tests/undo_test.cpp` has a model of it.
+- **Personal vehicle** (#419): `0x3A1A82` isn't called any more, only `0x3B079C`. The wait ends after 20 answers or 30 seconds.
+- **Search text** (`src/search_text.h`, #610): `searchtext::fold` is for both sides of a search only. Model names, keys and paths stay on `util::lower`.
+
+### Pull requests in this release
+
+- [#646](https://github.com/ACDevkit/Kerosene/pull/646), [vulcan-raven](https://github.com/vulcan-raven), "Mod Shop Anywhere: ask the game where its short-term heap is (#638)". Thank you!
+- [#616](https://github.com/ACDevkit/Kerosene/pull/616), [Ruslik31](https://github.com/Ruslik31), "Prevent repeated KERO Radio registration after VISE rejects a station icon". Thank you!
+- [#610](https://github.com/ACDevkit/Kerosene/pull/610), [3150214587](https://github.com/3150214587), "Fix Search All matching for Turkish dotted and dotless I". Thank you!
+- [#419](https://github.com/ACDevkit/Kerosene/pull/419), [fraustiz](https://github.com/fraustiz), the last commit, "Personal Vehicle: only wait for the tracking, never finish it". Thank you!
+
+## 0.15.5-alpha (2026-12-30)
+
+**The game's own barber, nail salon, tattoo parlour, clothes shop and mod shop open right where you stand, guns Kerosene gives you stay after a
+save, and LARP More Better 0.9, Vodka Continued and Tequila work. New launchers: Coroq, Suspect, Leila, SHADDER Native, clancy-larp, Mandy and more.**
+
+<!-- highlights: Barber, Nails, Tattoo, Clothes and Mod Shop Anywhere: the game's own shop menus where you stand (D-E-N-U, #446) | Guns Kerosene gives you are still yours after a save, with their parts (#432) | Playing a mission in someone else's look no longer keeps its checkpoints from being made, a likely cause of the emptied inventory (#454) | Make It My Personal Vehicle (fraustiz, #419) | Pause Mission Timers, Match PC Clock, Faster Clock and Random Weather (maqrashi, #536, #523) | Outfits remember a hood up, tucked in and rolled up (#546), and Add All works for one kind of clothing (maqrashi, #495) | Saved Vehicles come back with every part (maqrashi, #490) | LARP More Better 0.9 installs and updates again, on Windows and Linux (#570) | An old ViceHook loader that can stop LARP More Better 0.9 at the start is taken out (#594) | The right hotkeys on LARP More Better 0.9: First Person is on End | Vodka Continued confirmed in game, and it installs on Linux too, as does Tequila | Tequila confirmed in game, its normal and its native version: Kerosene goes in the right folder for its native version too, and has hotkeys Tequila doesn't use | Nine more launchers in install.bat and update.bat: Coroq (#475), Suspect, Leila, SHADDER Native, clancy-larp (#568, #588), Mandy, vcrr, Kestrel Next and ReVIve | The menu's arrow keys no longer open the phone in Tequila's native version (#574, #576), nor in other native versions (#624) | update.bat looks again with the newest installer when it finds nothing | ViceHook 0.38.0, and less work each frame, which may help with stutters (#549, #585, #438) | Mod Shop: tires go on as whole sets, and the wheels are repaired after a change, so they no longer keep scraping the road (#363) | The freeze about 10 seconds after the start with VI Emotes installed (#564) | The crash after about a thousand different pieces of clothing in one session, and the one on a 65th piece on one person (Infiexe, #551) | Two possible crashes, and vehicles that can't hold parts (maqrashi, sadlynotbased, #486, #444, #492) -->
+
+LARP More Better 0.9 moved `larp.exe` out of its `bin` folder, and Kerosene's installers only looked there. Thanks to
+[w3239258069](https://github.com/w3239258069), [H8DCarnifeX](https://github.com/H8DCarnifeX), who found that out, and [Lydrel](https://github.com/Lydrel) for their reports,
+and to [D-E-N-U](https://github.com/D-E-N-U), [maqrashi](https://github.com/maqrashi), [A6uh](https://github.com/A6uh), [akarakalp](https://github.com/akarakalp), [fraustiz](https://github.com/fraustiz), [sadlynotbased](https://github.com/sadlynotbased), [UnexpectedRobot](https://github.com/UnexpectedRobot),
+[molotovah](https://github.com/molotovah), [Infiexe](https://github.com/Infiexe), [DineshSolanki](https://github.com/DineshSolanki), [Paradox101](https://github.com/Paradox101), [timorjay](https://github.com/timorjay) and the translators for their work ([docs/CREDITS.md](docs/CREDITS.md)).
+
+What says **works in game** was checked there. Everything else passed the tests outside the game only.
+
+### Added
+
+- **Barber, Nails, Tattoo, Clothes and Mod Shop Anywhere** (EXP, D-E-N-U's #446): the game's own shop menus right where you stand, free of charge,
+  as Jason or Lucia (Nails: Lucia only). Wardrobe > Anywhere, and Vehicle > Mod Shop Anywhere for the car you sit in. An earlier version could leave Lucia without a head or body
+  after a second tattoo; its cause is taken out. Should it ever happen all the same, Kerosene puts the look right within about a second, and
+  the game's saves wait until then. Your clothes come back on after Tattoo Anywhere. Tattoos, the barber, clothes and the mod shop **work in game**
+  (Vodka Continued). Nails isn't checked in game yet.
+- **Tattoos come off again**: on a tattoo you wear, Tattoo Anywhere shows Remove (Y or Triangle on a controller), and Wardrobe > Remove Tattoos lists
+  the ones on you by name and place, with Remove All Tattoos. They stay yours. Apply puts any tattoo you own back on, Signature ones too, and what
+  can't be worn with it comes off and stays yours, also after Add All to Wardrobe marked every tattoo as worn (#471). Putting owned ones back on **works in game**.
+- **Anywhere Options** (Wardrobe, #446): Room for More Clothes gives the game room for 30,000 pieces instead of 5,700, and Passers-by's Clothes adds
+  what only passers-by wear. Both are off at first and work from the next start of the game.
+- **Make It My Personal Vehicle** (EXP, Vehicle, fraustiz's #419; #279, #450, #582): the car, truck or motorcycle you're driving becomes Jason's or Lucia's own,
+  registered by the game itself. If they have one already, you're asked first. **Works in game**, also after a load.
+- **Pause Mission Timers** (EXP, Mission, maqrashi's #536; #466, #387): the countdowns of missions, races and challenges stand still while it's on.
+  It goes off by itself when the game says the mission is over, after 10 minutes where the game doesn't say there is one (story missions so far),
+  and after 30 minutes in any case. Not checked in game yet.
+- **Match PC Clock, Faster Clock and Random Weather** (EXP, World > Time & Weather, maqrashi's #523; #569): the game's time follows your PC's, or runs up to
+  20 game minutes a second. Random Weather brings another everyday weather every few minutes (New Weather Every: 1 to 30). Missions, sleeping and
+  scenes that set the time go first. Match PC Clock, Faster Clock and Freeze Clock work **in game**; Random Weather isn't checked yet.
+- **Add All for one kind of clothing** (maqrashi's #495; #250): open a kind of clothing and choose Add All Here to My Wardrobe. Add All to Wardrobe has a page of its
+  own with Yes, Stop, and how many pieces you own.
+- **Show Startup Notification** (Settings > Appearance, timorjay's #577; #573): off hides the ready message. Warnings still show.
+- **0.15.0's texts in Chinese, Korean and Turkish**: 125 Chinese menu texts (ReSerendipity's #561) and the names of 3,637 people and places
+  (juzi730's #602), 1,051 Korean texts (reikys's #540) and 1,023 Turkish ones (bugycugy's #541).
+  What 0.15.5 adds still shows in English.
+- **Nine more launchers in `install.bat` and `update.bat`**, from either zip (SHADDER Native: the larp one). Kerosene's hotkeys keep clear of each one's own.
+  Coroq 1.6.1, both Suspect engines, Leila 2.4.1 and SHADDER Native are checked in game. The others aren't yet:
+  - **Coroq** (1.6.1, #475), menu on F7. Kerosene goes in a folder of its own and is switched on in Coroq's settings; ViceHook starts it, with no extra file.
+  - **Suspect** (3.2.0), menu on F6 with Suspect Native and F4 with Suspect Classic. One copy works for both, and Suspect's updates leave it alone.
+    F11 and End are Suspect Classic's own (screenshots, and keyboard and mouse off), so Noclip is Home and First Person F12 there (found by molotovah, #625).
+    Those two keys aren't checked in game yet.
+  - **Leila** (2.4.1), menu on F3.
+  - **SHADDER Native** (2026-12-29), menu on F4, known by its own name in Settings > Hotkeys. It replaces the Kerosene 0.15.0 that comes with it.
+  - **clancy-larp** (#568, #588), **vcrr**, **Kestrel Next** and **ReVIve**, menu on F4 (F6 in clancy-larp's native version), and **Mandy**, menu on F2.
+- **Launchers we don't know by name**: give `install.bat` from the larp zip the launcher's folder. It checks that the program can load Kerosene and installs
+  it, or says why not and changes nothing.
+- **VIctory Bogdy V3.2 Deluxe**: Ghost Observer is on Pause there, away from its screenshot on End. Not checked in game.
+
+### Fixed
+
+- **Guns Kerosene gives you are still yours after a save, with their parts** (#432): a gun for Jason or Lucia goes into their own weapon locker and is
+  taken out of it. esurfing-BYG found that way and tried it in game. One you own but aren't carrying comes out with its parts instead of a second plain
+  one. Give Weapons, Variants, Customize Weapons and every loadout do this. Every gun you give yourself stays in your locker. A pistol
+  with parts was still there after a save and a load **in game**.
+- **A gun in your weapon locker could be deleted when a give failed**: Kerosene could take a gun you had put away for a leftover and remove it,
+  parts and all. Found while working on #432.
+- **Customize Weapons said Not Yours Yet about a gun you hold** (DineshSolanki's #575): the search went through your whole wardrobe first and gave up
+  before it came to your guns.
+- **Guns, items, cash and BuckMe gone in a mission with a look on** (#454), mostly after a checkpoint retry: with a look from Wear Their Look on, a mission's checkpoints weren't
+  made, so a retry went back to an older one. They're made now, and you can still play missions as whoever you like: a look stays on, and you can change it during one.
+  If your things ever read as gone all at once, Kerosene tells you to load your last save, gives nothing into the empty inventory,
+  and has the autosave wait up to 10 minutes. A mission in a look works **in game**, with the same guns and cash. That this is what happened in the report isn't confirmed.
+- **Body Shape and Stand Straight When Taller stay after a load** (#415, #452, from akarakalp's #421): what you set is written again by itself after a load, a
+  character switch or a change of clothes. Both stay after a save and a load **in game**.
+- **Hair flickering while you move, with Body Shape's size above 100%**: Stand Straight When Taller gave the hair and clothes the last frame's height and the body
+  this one's, up to 3 mm apart in every frame while moving. They get the same now. Neck Muscle, which the game keeps setting back, is left to the game sooner, and new
+  hair or make-up doesn't have the whole body written again. **Works in game**.
+- **Revert to Yourself brings back tattoos, make-up, nails and skin detail**: it only put back clothes, hair, head and body, and called that "exactly as they were". They go
+  back on as a saved outfit puts them on, and the look's own come off. A tattoo you removed while in the look stays off. **Works in game**.
+- **The wrong hair colour after Revert to Yourself**, and after an outfit without a hair colour: the colour was taken off after the character was built, so it stayed
+  in the hair. Jason and Lucia are built once more without it now. Not checked in game yet.
+- **Outfits forgot how clothes are worn** (#546): a hood up, a cap backwards, tucked in and rolled up come back with an outfit. Jason's and Lucia's
+  outfits need saving once more for it. A hood up **works in game**; the others aren't checked there yet.
+  Picking glasses or a hat no longer untucks your shirt.
+- **Make-up, nails and brows of the last outfit stayed on**: an outfit saved without them now takes them off, and the same goes for lashes and hair
+  colour. After a switch Lucia could wear her own brows and the make-up's brows at once. **Works in game**.
+- **A hoodie, shoes or nails of the last outfit sometimes stayed on**: Kerosene took clothes off one by one, and the game then builds the whole look
+  again for each of them at the same time: the last one to finish brought the others back. They come off together now. **Works in game**.
+- **Saved Vehicles came back with a part missing** (maqrashi's #490): a part that came off could take another one along, and nobody looked again. Tire
+  sets and other setups still come off as a whole, and the message counts what is really on. **Works in game**.
+- **Putting on one tattoo marked all the others as not worn**: in the Wardrobe, only those that can't be worn together with the new one go now. One you took
+  off stays off after a save, a repair and Put Clothes Back. Not checked in game yet.
+- **Children always keep their clothes** (maqrashi's #494): no option, outfit, look, hotkey or addon changes the clothes or body of a child, or of
+  anyone whose age the game's data doesn't tell. Not checked in game yet.
+- **Add All could lose clothes** (#495): the game has room for 5,700 owned pieces, Jason's and Lucia's together, and drops the rest without a word. Everything
+  for both comes to about 5,900. Add All stops before that now.
+- **Cash & Bank locked after ViceHook reloaded its mods with WardrobeStudio installed** (Paradox101's #579): Kerosene reads the item list itself, so another mod's hook doesn't
+  matter. Body Shape no longer goes N/A the same way next to Heavy Weight. Not checked in game yet.
+- **The B that closes the menu reached the game** (A6uh's #533) when B is also part of a pad combo.
+- **Pad combos in native versions** (A6uh's #548; #566, #574, #576): in Tequila's native version and others like it, the menu's buttons and your pad combos
+  are kept from the game too. A controller in Tequila worked before this change; with it, it isn't checked in game yet.
+- **A hotkey on Delete ran while Spooner Mode deleted something**: Delete only deletes in Spooner Mode now. The launchers new in 0.15.5 have none of Kerosene's keys on
+  Page Up or Page Down either, which Spooner Mode uses too (molotovah's #625). Not checked in game yet.
+- **One pad button as a hotkey**: picking a single button, such as X, now says what you lose in the game and asks you to press it again. One you set
+  before is mentioned once and stays.
+- **Auto Drive waiting behind stopped cars, or driving into them** (akarakalp's #420; #351, #572): Aggressive and Fast slow down late for a car ahead and go past
+  it, and brake for people. Behind one that stands Aggressive waits about a second and Fast two, then they go round it.
+  Aggressive **works in game**; Fast isn't checked there yet.
+- **Auto Drive taking turns too wide, missing them and driving over the pavement** (with chendaleiQ's #181): it looks along the GPS route and slows down
+  in time for each bend (**works in game**). When it leaves the route it goes slowly until it's back, instead of a lap round the block. Aggressive no longer
+  leaves the road to avoid something, with what D-E-N-U found out in game about the driver's settings (#229). After a crash it backs out sooner and goes on slowly for a moment. What it does after a crash isn't checked in game yet.
+- **LARP More Better 0.9 installs and updates again** (#570): `install.bat`, `update.bat` and the Linux scripts find it, also before its
+  Native Setup has run or with a `larp.exe` copied into `bin`. **Works in game** (0.9.1).
+- **An old loader that can stop LARP More Better 0.9 at the start is taken out** (#594): with ViceHook's `xinput1_4.dll` beside `larp.exe`
+  the start can end in "misdirected extra detour" and 0x80004005. `install.bat` moves it to `Kerosene-backup`. Not confirmed yet by the
+  person who reported it.
+- **The right hotkeys on LARP More Better 0.9**: Kerosene took it for plain larp, so First Person was on F12, next to its own Ctrl+F12. It's
+  on End now, as on 0.8, unless you picked a key yourself.
+- **`update.bat` looks again before it says it can't find Kerosene**: when nothing is found, the newest release's installer looks too. That
+  helps when an emulator moves its files after a Kerosene release. `update.sh` does the same.
+- **Tequila** (0.8.1). **Works in game**, in its normal and its native version (Windows):
+  - its native version runs from the `native` folder. Dragging that folder, or the `tequila.exe` in it, onto `install.bat` put Kerosene
+    there, where the normal version never looks. It goes beside the main `tequila.exe` now, which both versions read. A copy that ended up in
+    `native` is moved to `Kerosene-backup`, and its settings come along, unless there are some beside the main `tequila.exe` already.
+  - Kerosene's hotkeys no longer share keys with Tequila's own menu, DLSS 5 switch, alerts and screenshots: the menu stays on F4 and Ghost
+    Observer on F2, Clean Recording is Scroll Lock, Noclip Home, First Person End and Spooner Mode Pause.
+  - the folder its launcher plays from is found, wherever it is.
+- **The menu's arrow keys also opening the phone in Tequila's native version** (#574, #576, from UnexpectedRobot's #558): that version shows
+  the game every key press its window hears of, and Kerosene only hid the keys being held. With the menu open its own keys are now kept from
+  the window too, as are the key you pick for a hotkey and Keep From Game's; WASD still walks and drives. The same goes for other launchers that run
+  the game's own program with ViceHook, such as Vodka Continued 1.1.4's native version (#624, still to be confirmed there). **Works in game** (Tequila 0.8.1). A controller worked in its native version too, before the change to
+  pad combos above.
+- **The crash after about a thousand different pieces of clothing** (from Infiexe's #551): the game keeps every piece Kerosene asks for loaded
+  until Kerosene lets go of it, which it never did, and it has room for 1,300. Pieces are let go 20 seconds after they were last needed; what
+  someone wears stays on. Whole looks (Wear Their Look, Character Looks) are let go when room gets tight and nobody wears them. If the game is
+  still nearly full, Kerosene loads nothing new and says so. Infiexe's fix works in their game. In ours, changing
+  clothes works as before (Tequila 0.8.1); that many pieces in one session is tested outside the game only.
+- **The crash when a 65th piece of clothing goes on one person** (from Infiexe's #551): the game holds 64 at once, body and head included (Jason and
+  Lucia have about 30 of their own). Kerosene puts no more on and says so; nothing you wear comes off for it. At 64 a piece still takes
+  another's place, and a saved outfit still goes on whole over another one. Below 64 nothing changes. Infiexe hit the crash in game twice.
+  Changing clothes works in our game (Tequila 0.8.1); the limit itself is tested outside the game only.
+- **Put Clothes Back leaving some of an NPC's clothes off** (from Infiexe's #551): a piece that had just come off could be gone from memory
+  before it went back on. Kerosene holds it until it's on, wherever it puts clothes on.
+- **GIMZZY's V6 build is found by itself**: its new setup puts it in a folder of its own, and `install.bat` reads where.
+- **Dragging Vodka's, Vodka Continued's or Tequila's launcher onto `update.bat`** works, as it did with `install.bat`.
+- **Vodka Continued and Tequila install on Linux**: `install.sh` and `update.sh` only knew `vodka.exe`, so they didn't find them.
+- **Less work each frame** (#549, #585, #438), after reports of stutters. In a car with the menu open, or with Drivetrain & Sound on, one
+  check of the car took about 3 ms of every frame, and the NPC Inspector looked at everyone around you once a second, also with the menu
+  closed. Measured in game before the change (Vodka Continued). That it ends the stutters you reported isn't confirmed.
+- **Tires that vanish or scrape the road** (#363): after a change in Mod Shop > Wheels & Tires, some tires were invisible, and the wheels could
+  go on scraping and making sparks, even after Back to Stock. The wheels are now repaired once the new parts are on, and by Back to Stock and
+  Fix Tires. **Works in game** (Vodka Continued, a Comet S2).
+- **Sets of tires, Race Prep and Pro Builds go on and come off whole** (#363, maqrashi's #488): the menu shows which one is on, the next one
+  replaces it, Remove takes it off, and Back to Stock puts back every part it changed. Random Look no longer puts two parts in one slot.
+- **The freeze with VI Emotes** (#564): about 10 seconds after the start, Kerosene and VI Emotes could end up calling each other without end, and
+  the game froze and closed. Kerosene now hooks the keyboard and pad once and leaves the other mod's hook alone. Reproduced and fixed in a
+  test outside the game. The menu, keyboard and driving **work in game** with the change; with VI Emotes itself it isn't confirmed yet.
+- **A possible crash with Drivetrain & Sound** (#486, maqrashi): when you left the car, switched it off or reloaded Kerosene, a game thread
+  still inside one of its sound hooks could run into memory that was already freed. That memory is now freed a moment later. Driving, getting
+  out and back in **works in game** with it on.
+- **Vehicles that can't hold parts** (#492, maqrashi): the Mod Shop, Vehicle Armour, Paint, Nitrous, Remove Tracker and presets no longer make
+  a game call that fails on them, and the Mod Shop, Paint and Nitrous say once that the game didn't take the part. With a ViceHook older than 0.14.0 that call froze the game.
+- **Saved Character Looks** (#444, sadlynotbased): reading the saved list used memory that was already freed, which could crash or lose a look.
+  **Works in game**: starred looks are still there after a restart.
+- **Stray copies in LARP More Better are cleaned up**: a `ViceHook.dll` or `Kerosene.asi` in its main folder or in `bin` goes to `Kerosene-backup`.
+
+### Changed
+
+- **Wheels & Tires shows only what works by itself** (#363, #146): "Wheels" ("Wheel 38"), Tire Removal and a tire's own model and sizes are gone, as each one
+  alone takes the wheels or tires off or doesn't fit. Tread and sidewall only show where the game has some for that vehicle. Every Part in the Game leaves out tires for other kinds of vehicles.
+- **The description box fits its text**: a short description gets a small box, and a row without one gets none. With a theme that has a picture behind
+  the menu it keeps one height, so the picture stays still.
+- **ViceHook 0.38.0** in both zips (0.15.0 had 0.33.0). Every call Kerosene makes to the game takes less time in it: ViceHook measured
+  that outside the game only. Some of you saw stutters with 0.15.0 (#549, #585), and this may help; it isn't confirmed. When a call to the
+  game crashes, `ViceHook.log` now names the mod that made it. **Works in game** (Vodka Continued).
+- **The Linux scripts know LARP More Better by name**, 0.8 and 0.9, and leave the loader out, as `install.bat` does.
+- **Vodka Continued checked against 1.1.3 and 1.1.4**: it loads mods the way Vodka does, and `install.bat` and `update.bat` work with its real files, also
+  when it's unpacked over a Vodka folder. **Works in game** (Windows). The menu opens in 1.1.4's native version too, which Kerosene now knows as Vodka
+  Continued: it runs the game in a `larp.exe`, and was taken for larp.
+- **`install.bat` says what stops when it replaces VISE's loader**: VISE's mods, and Quit Game in the pause menu.
+
+### Known limits
+
+- **Save your game before you try the Anywhere menus or Make It My Personal Vehicle**: both are new and use the game's own shop and garage scripts.
+- **Clothes Anywhere gives for good**: what you put on, what you already wear, and one piece for each empty shelf.
+- **Keep Room for More Clothes and Passers-by's Clothes on once you use them**: a game started without them, or without Kerosene, drops those
+  clothes, and your next save is without them.
+- **Don't save from the pause menu while Tattoo Anywhere is open**: you're undressed then, and the save can keep that until the next one. The
+  same can happen if the game switches you to the other character while it's open. Your clothes stay yours.
+- **Wear Their Look in missions**: when the game dresses Jason or Lucia itself (a cutscene, a retry), the look is gone for a few seconds. If a mission keeps
+  doing that, the look pauses after five times in a minute: Wear Again puts it back on.
+- **Guns a save keeps**: guns and melee weapons, for Jason and Lucia as themselves. Throwables, tools, weapons lent by an addon, and missions with an
+  inventory of their own are as before. A gun an older Kerosene gave you isn't kept: drop it and give it again.
+- **A few grown-ups can't have their clothes changed**, because the game's data doesn't tell their age: some story characters, the shop
+  mannequins, and ped models added by mods.
+- **Pause Mission Timers** makes everything else a mission times wait too. If a mission doesn't go on, switch it off.
+- **Match PC Clock** makes a game day last 24 hours, so what waits for the next day in the game waits that long.
+- **Auto Drive** can still hit something when there's no room, above all at high speed. It slows down for bends only on the way to a waypoint: saved
+  locations, places and Cruise Around have no GPS route to look along, and Off-Road drives straight at it.
+- **Remove Tattoos** (the Wardrobe's page) can't be used during missions and activities, and lists tattoos only. Restore Character and saved outfits bring back the tattoos that were on
+  when they were saved.
+- **Outfits with more pieces than fit**: at most 64 go on one person, so some accessories stay off, and Kerosene says how many.
+- **With VISE instead of ViceHook** the menu's arrow keys can still reach the game in launchers that run the game's own program, such as
+  Anachronic: VISE hears its keys from the same window messages, so keeping them would take them from the menu too.
+- **Vodka Continued 1.1.3's native renderer** doesn't load mods. Update to 1.1.4, where it does, or use the normal (Legacy) one.
+- **Quit Game in Vodka Continued's pause menu** needs VISE, which uses the same `xinput1_4.dll` as Kerosene. Only one of them can be there.
+- **Kerosene copied by hand into LARP More Better 0.9**: `update.bat` from 0.15.0 or older says "Couldn't find Kerosene on this PC" there. Run
+  `install.bat` from this zip once. After that, `update.bat` works.
+- **The Kerosene Installer app** needs version 2.0.0 or newer for LARP More Better 0.9 and for the launchers new in 0.15.5.
+- **"Mod Kerosene did not load (Windows error 126)"** in LARP More Better's log is harmless: ViceHook loads Kerosene right after.
+
+### Developer notes
+
+- **Anywhere menus** (`src/here_*.cpp`, `modshop_*`, `npcclothes*`, `barber/`, `nails/`, #446): two-step tattoo purchases lost the copy of the look the second step needs;
+  `here_looks.cpp` keeps those copies. Added to the pull request: hooks go in only on build 1.0.2.1 and where the code looks as expected, those in
+  `nhook.cpp` come out without touching another mod's, `look_guard.h` and `shopTick` in `failsafe.cpp` as the safety net, menus that end with a mission, a load or a lead switch, prices put back one by
+  one, and the bigger pool and the passers-by's pieces as options (`clothing_options.h`).
+- **Tattoos** (`src/tattoos.h`, `src/tattoo_rules.h`, `src/here_tattoo_remove.cpp`, #446): a tile's state is the inventory record's worn mark alone, so a marked tattoo that isn't on
+  the body took no press. Remove and replace take the tattoo off the body and clear that mark; the record is never deleted. The page takes
+  no press on an owned tattoo that isn't worn, so Kerosene watches Apply itself there. What a purchase replaces (native 0xE7622B4886266059) is answered with
+  nothing: the game deleted the old tattoo and dressed the player anew, with trousers. Two tattoos the game never wears together are told from its table, the slot
+  an item counts as (D4A5BD74), or by seeing it happen once. The prompt's text is the game's own (0x69E7F78F); `kit_hook.cpp` goes in over ViceHook's hook on the text lookup.
+- **64 pieces** (`src/look_room.h`, #551): whole looks are counted before the game builds them. `build.bat lab` has Settings > Diagnostics > Test: 64 Pieces, which checks it in game.
+- **The weapon locker** (`src/gun_locker.h`, `src/weapons.cpp`, #432): a record booked in slot 7A78C04D stays; the game's own give uses 1D2757A5, on the body only.
+  Native 0xFC28595CA0088AF6 takes one record out by its GUID.
+- **Checkpoints** (`src/failsafe.cpp`, #454): `_QUEUE_SAVEGAME_OPERATION` 0 and 1 are snapshots in memory, which `holdGameSaves` holds together with the
+  autosave. Going back to one empties every inventory first. In a mission only the autosave waits now, except while you're a model (Become Them). See `research/wardrobe/NOTES.md`.
+- **Body Shape** (`src/body_hold.h`, #421): the game's setter does nothing until its store is ready, and Kerosene counted those tries as the game fighting back.
+- **Hair with Body Shape** (`src/hair_lift.h`, `src/body_hold.h`): the game copies a frame for the hair before it poses the body from it. The body is posed with the lift
+  those copies were given, and the one worked out from its pose is the next pass's. Lab builds log what could move the hair every 5 s ("hair [lab]").
+- **Revert** (`detailsBack` in `src/wearlook.cpp`): the outfits' 1:1 pass (`wardrobe::wearExactly`) for everything `diffBefore` calls "other". A hair colour shows only in a
+  whole build, which `buildColour` left out for the leads after that pass.
+- **Wearing style** (`metaped::styleOf`, #546): it's the second four bytes of a piece's key. Jason's and Lucia's own pieces have no key, only item and style at
+  the start of the game's record: read there, kept in their outfits, and handed to the game's build (`metaped::dress`). `wardrobe::restyle` does the rest by hand.
+- **Face pieces** (`metaped::facePiece`): `exactly` left every body part and every kind of piece it has no name for on. With `face` set (saved outfits only)
+  nails, make-up, brows, lashes, hair colours and pieces of an unknown kind the outfit doesn't have come off, but only with the outfit's own head and body on.
+- **Children** (`mayChange` in `src/metaped.cpp`, #494): asked in the lowest functions that change a ped, so menus, hotkeys, loops, undo and addons all go through it.
+  Undress Everyone Around from the pull request isn't in.
+- **Native pad filter** (`kNatCode` in `src/pads.cpp`, `tests/pads/native_stub.c`, #548): in the pad objects' table, after the layer's update (+0x7A4150). It is
+  compiled from that file with Visual Studio's clang-cl; the pad tests run the same bytes.
+- **Mission clock** (`src/mtimers.cpp`, `src/script_clock.h`, #536) hooks the two natives scripts read the time with. If Kerosene has no turn for 10 s, the clock goes on by itself.
+- **PC clock** (`src/pc_clock.h`, #523): the pace of the game's own clock (_SET_MILLISECONDS_PER_GAME_MINUTE) instead of setting the time ten times a second.
+  The game keeps the milliseconds it has counted when the pace changes, so the minute is started anew before a faster one.
+- **Item lookup** (`src/item_lookup.h`, #579): Kerosene walks the item list itself. `src/foreign_hook.h` accepts another mod's five-byte jump in two places: the body setter and the text lookup
+  (`kit_hook.cpp`).
+- **How 0.9 is told apart**: `larp_runtime.dll` beside `larp-launcher.exe` (`:is_lmb9` in `install.bat`, `is_lmb9` in `install.sh`, and
+  `underLarpMoreBetter` in `src/ui.cpp`). Before Native Setup its `release-manifest.json` does it.
+- **The start error** (#594): it checks its own hooks in the game before it loads `mods`, but loads an `xinput1_4.dll` beside `larp.exe`
+  earlier. ViceHook hooks PLAYER_PED_ID, one of the functions it checks. Read in 0.9.1's `larp_runtime.dll`, not reproduced.
+- **Second look** (`:find_newest` in `update.bat`, `find_newest` in `update.sh`): not with `/check`, which downloads nothing.
+- **`vmods::inspect` reads the vehicle's ID directly** (`guardedEcs` in `src/vehmods.cpp`), not through `peek`: its `VirtualQuery` was the 3 ms.
+  `npc::tick` scans only with the menu open or a ped selected.
+- **Hooks come out in two steps** (`takeOut` in `src/drivetrain/vehicle_audio.cpp`, #486): all disabled, 250 ms, then freed, the way Surface Grip's do.
+  Stress test outside the game: 8 of 8 runs crashed before, none after.
+- **Scraping wheels** (`repairWheels` in `src/vehshop.cpp`, #363): a wheel keeps "burst", "tire gone" and "runs on its brake disc" when parts
+  change. SET_VEHICLE_TYRE_FIXED clears all three, for tires 0 to 19. Read in 1.0.2.1's code. After other parts only a tire that burst with
+  the change is repaired. Each repair logs "mod shop: wheels:" with the tire, the rims, and whether a tire is burst or missing.
+- **Which tires go on what** (`src/vehshop_tires.h`): a set is up to nine parts. `tyre_drift_002` shares a size with 37 of 588 rims, every
+  other tire with 525 or more, so it's left out unless the car came with it.
+- **Input hooks** (`HookBook` in `src/pads.cpp`, #564): the imports with a stub are remembered in memory named after the process, so a hot
+  reload knows them too. One that another mod hooked since is left; one put back to Windows' own function gets its stub again. If the other mod
+  drops Kerosene's hook, the menu's keys can reach the game too. `tests/pads` has another mod that does what the report describes.
+- **Coroq, Suspect, Leila and SHADDER Native** (`Layer` in `src/core.h`, `kAuto...` and `reservedKey` in `src/ui.cpp`; `:install_coroq`, `:suspect_home`,
+  `:install_leila` and `:is_shadder` in `install.bat`): told by the program's name. Suspect Native is built on darner, so its pad reader is treated as darner's
+  (`onDarnersEngine`). Coroq: exit code 5 is a game's own list that starts another ViceHook.dll. `launchers_test.py` has all of them.
+- **Suspect Classic's and Spooner Mode's keys** (`kAutoSuspect` and `reservedKey` in `src/ui.cpp`, `spooner::ownsKey`, #625): a saved F11 or End goes back to automatic there, and Ctrl+F12
+  is Suspect's bug bundle. SHADDER Native has Clean Recording on Delete and Spooner Mode on Scroll Lock, as ViceHook's reload has Pause in that folder.
+- **`make` on Linux** (#591): the Makefile left out Drivetrain & Sound's hooks since 0.14.0, so it didn't link. It builds everything in `src`'s folders and SafetyHook now. Not built on a Linux PC since.
+- **clancy-larp, Mandy, vcrr, Kestrel Next and ReVIve** are rows of one table in `install.bat` (`:own_row`): a word, a name, a folder in `%LOCALAPPDATA%`,
+  the programs and the menu key. A launcher that loads mods the same way needs a row there and its keys in `src/ui.cpp`.
+- **Engines built on darner** (`onDarnersEngine` in `src/ui.cpp`): Suspect Native, clancy-larp's and Mandy's native versions and Bogdy V3.2 Deluxe read pads as darner does.
+- **Tequila's keys** (`kAutoTequila` and `reservedKey` in `src/ui.cpp`): F1, F3, F5 to F12, [ and ] are its own, read in 0.8.1's source for both versions.
+- **Kept key presses** (`src/menu_press.h`, `guardProc` in `src/ui.cpp`, `pads::keepsPresses`, #574): Tequila's native version counts `WM_KEYDOWN`
+  (`tequila-input/src/keys.rs`), so hiding a held key isn't enough. Only where the game is the process's own program, and not with
+  `vise_core.dll` loaded (DarthPotato's finding on #558). A press, its repeats and its release go the same way; Alt combinations are the
+  window's. `menu_key_messages=0` in `settings.ini` turns it off. From #558, without its 145 disabled control actions and its pairing of double presses.
+- **Requests for clothes are counted and taken back** (`src/piece_asks.h`, `askedTick`, `releasePiece` and `roomFor` in `src/metaped.cpp`, #551): a request
+  always adds one hold (0x00B46A10), 0x00C3C670 takes one off, and with no place free the game stops at 0x00B46F7C. Read again in 1.0.2.1's code.
+  Nothing new is asked for with fewer than 128 places free. Added to the pull request: whole looks (key type 4) are let go below 500 free
+  places, a kit in use can still be asked for when the game is full, and `wearPiece` holds a piece for every caller. The new
+  clothes in #551 aren't in.
+- **No 65th piece on a ped** (`full` and `waitRoom` in `src/metaped.cpp`, #551): the game's rebuild of a look (0x027A7840) works with 64 pieces and
+  starts leaving some out there. Added to the pull request: pieces put on count before they show, so an outfit's pieces can't run past 64 in
+  a few frames; at 64 the piece that's replaced comes off first and goes back on if the new one doesn't (`placeOf`, `putBack` in `src/wardrobe.cpp`); an outfit's
+  pieces with no room yet are tried again in its next pass. An addon's pieces go on through it too.
+- **`vpresets::unmoddable`** (#492) asks the game's list of fitted parts, which looks for the mod component. The fit, remove and preset natives
+  don't (read in 1.0.2.1's code). Added to the pull request: the preset native.
+- **Auto Drive** (`src/autodrive_rules.h`, `govern` in `src/autodrive.cpp`, #181, #420, #351, #572): four times a second it looks along the GPS route for bends and at who is
+  ahead, and sets the task's speed. Without the flag "stop behind vehicles" the game's driver doesn't queue, so Kerosene brakes for the car ahead itself. The native
+  0x1B9C1D158B720C17 sets how hard the driver brakes and how fast it takes corners. The log's lines start with "autodrive:". See `research/autodrive/NOTES.md`.
+- **Outfits come off in one go** (`takeOffAll` in `src/wardrobe.cpp`): each piece taken off alone starts a build of the whole look, and the last one to finish wins.
+- **Looks in missions** (`undress` in `src/wearlook.cpp`, `inventoryTick` in `src/failsafe.cpp`, #454): nothing is written to the outfits the game keeps and nobody is
+  built afresh during one. Revert and Restore take the look off in place, and finish after the mission.
+- **Make It My Personal Vehicle** (`src/personal_vehicle.cpp`, `src/personal_vehicle_rules.h`, #419) calls the story's own functions for it and writes no garage value itself.
+- **Setups and Saved Vehicles** (`src/vehshop_setups.h`, #488; `fitSlots` and `wrongSlots` in `src/vehsaved.cpp`, #490): the game takes a setup apart, so its own slot stays empty.
+  A saved vehicle's slots are read again and fitted until they match.
+- **Add All** (`src/wardrobe.cpp`, #495) stops 100 pieces before the 5,700 both characters share.
+- **Vodka Continued's native version** (`underVodkaContinued` in `src/ui.cpp`) is told by `vodka-continued.exe` beside `mods`, as the game runs in a `larp.exe` there.
+- **Tests**: `tests/piece_asks_test.cpp` runs 3,000 pieces and 2,500 looks against a store of 1,300, and stops at about 1,100 pieces without the
+  fix; the simulator fills a ped to 64 pieces and past, one at a time, in batches and by outfits; `tests/installer/launchers_test.py` and `run-tests.sh` have LARP More Better 0.9, Vodka Continued, Tequila
+  with its native folder, and the second look.
+
+### Pull requests in this release
+
+- [#446](https://github.com/ACDevkit/Kerosene/pull/446), [D-E-N-U](https://github.com/D-E-N-U), "The game's own shop menus where you stand: Barber, Nails, Tattoo, Clothes and Mod Shop Anywhere". Thank you!
+- [#419](https://github.com/ACDevkit/Kerosene/pull/419), [fraustiz](https://github.com/fraustiz), "Vehicle: Make It My Personal Vehicle for Jason and Lucia (EXP)". Thank you!
+- [#490](https://github.com/ACDevkit/Kerosene/pull/490), [maqrashi](https://github.com/maqrashi), "Saved Vehicles: a saved vehicle could come back with a part missing". Thank you!
+- [#494](https://github.com/ACDevkit/Kerosene/pull/494), [maqrashi](https://github.com/maqrashi), "Wardrobe: child characters keep their clothes, and Undress Everyone Around". Only the first part is in. Thank you!
+- [#495](https://github.com/ACDevkit/Kerosene/pull/495), [maqrashi](https://github.com/maqrashi), "Wardrobe: Add All for one kind of clothing too, on a page with Yes and Stop". Thank you!
+- [#523](https://github.com/ACDevkit/Kerosene/pull/523), [maqrashi](https://github.com/maqrashi), "Time & Weather: Match PC Clock, Faster Clock and Random Weather". Thank you!
+- [#536](https://github.com/ACDevkit/Kerosene/pull/536), [maqrashi](https://github.com/maqrashi), "Mission: Pause Mission Timers". Thank you!
+- [#533](https://github.com/ACDevkit/Kerosene/pull/533), [A6uh](https://github.com/A6uh), "Fix B reaching the game after it closes the menu, when B is in a pad combo". Thank you!
+- [#548](https://github.com/ACDevkit/Kerosene/pull/548), [A6uh](https://github.com/A6uh), "Keep pad combos from the game on native layers". Thank you! And to [mokkamokacaffe](https://github.com/mokkamokacaffe) and BIGWORM for testing it on Tequila's native version.
+- [#420](https://github.com/ACDevkit/Kerosene/pull/420), [akarakalp](https://github.com/akarakalp), "Auto Drive: Aggressive no longer waits behind stopped cars (#351)". Thank you!
+- [#181](https://github.com/ACDevkit/Kerosene/pull/181), [chendaleiQ](https://github.com/chendaleiQ), "Follow the GPS route in Auto Drive and recover from sustained wrong-way driving". Its way of reading the route is in; the driving is written anew. Thank you!
+- [#229](https://github.com/ACDevkit/Kerosene/pull/229), [D-E-N-U](https://github.com/D-E-N-U), "Auto Drive: follow the GPS route to the waypoint". Closed earlier; its tests of the driver's settings in game are used now. Thank you!
+- [#421](https://github.com/ACDevkit/Kerosene/pull/421), [akarakalp](https://github.com/akarakalp), "Body Shape: write the values again after a load or a change of look (#415)". Taken over in part. Thank you!
+- [#575](https://github.com/ACDevkit/Kerosene/pull/575), [DineshSolanki](https://github.com/DineshSolanki), "Fix Customize Weapons showing Not Yours Yet for carried weapons". Thank you!
+- [#579](https://github.com/ACDevkit/Kerosene/pull/579), [Paradox101](https://github.com/Paradox101), "Cash & Bank: keep working after a reload when another mod hooks the item lookup". The cause is theirs; solved another way. Thank you!
+- [#577](https://github.com/ACDevkit/Kerosene/pull/577), [timorjay](https://github.com/timorjay), "Settings: let players hide the startup notification". Thank you!
+- [#561](https://github.com/ACDevkit/Kerosene/pull/561), [ReSerendipity](https://github.com/ReSerendipity), "i18n(zh-CN): translate the remaining 125 texts of 0.15.0-alpha". Thank you!
+- [#602](https://github.com/ACDevkit/Kerosene/pull/602), [juzi730](https://github.com/juzi730), "Complete zh-CN locale for v0.15.0 (3,779 missing entries translated)". The names of people and places are in. Thank you!
+- [#540](https://github.com/ACDevkit/Kerosene/pull/540), [reikys](https://github.com/reikys), "Fill 1,051 missing Korean UI strings for 0.15.0". Thank you!
+- [#541](https://github.com/ACDevkit/Kerosene/pull/541), [bugycugy](https://github.com/bugycugy), "l10n: Turkish translation of the 1,023 texts added in 0.15.0". Thank you!
+- [#488](https://github.com/ACDevkit/Kerosene/pull/488), [maqrashi](https://github.com/maqrashi), "Mod Shop: sets of tires and other setups are recognised, switched and taken off whole". Thank you!
+- [#486](https://github.com/ACDevkit/Kerosene/pull/486), [maqrashi](https://github.com/maqrashi), "Drivetrain & Sound: fix a possible crash when the sound hooks are taken out". Thank you!
+- [#492](https://github.com/ACDevkit/Kerosene/pull/492), [maqrashi](https://github.com/maqrashi), "Vehicle: no frozen game when a part goes on a vehicle that can't hold parts". Thank you!
+- [#444](https://github.com/ACDevkit/Kerosene/pull/444), [sadlynotbased](https://github.com/sadlynotbased), "peds: keep the saved-look key's strings alive while parsing". Thank you!
+- [#551](https://github.com/ACDevkit/Kerosene/pull/551), [Infiexe](https://github.com/Infiexe), "Wardrobe: the missing clothes, styles and colors from the game files, one row per piece". Only its fixes for the two crashes and for Put Clothes Back are in; the new clothes are still open. Thank you!
+- [#558](https://github.com/ACDevkit/Kerosene/pull/558), [UnexpectedRobot](https://github.com/UnexpectedRobot), "fix(input): keep the menu's presses from the game in native builds". The part for the keyboard is in, written anew. Thank you! And to [DarthPotato](https://github.com/DarthPotato) for testing it on Anachronic, and [Sakurayyyooo](https://github.com/Sakurayyyooo) on Tequila.
+- [#625](https://github.com/ACDevkit/Kerosene/pull/625), [molotovah](https://github.com/molotovah), "Suspect: hotkeys that stay off its own keys". Suspect's keys were already in; that F11 and End are Suspect Classic's own, and that Spooner Mode's keys can clash with hotkeys, is from it. Thank you!
+- [#591](https://github.com/ACDevkit/Kerosene/pull/591), [A6uh](https://github.com/A6uh), "Makefile: fix the Linux build, broken since 0.14.0". The same fault, repaired separately with the new menus. Thank you!
+
+Issues, and who opened them:
+
+- [#432](https://github.com/ACDevkit/Kerosene/issues/432), [esurfing-BYG](https://github.com/esurfing-BYG): a gun from Give Weapons gone after a reload, with the way to keep it, tried in game. Done that way, and works in our game too.
+- [#454](https://github.com/ACDevkit/Kerosene/issues/454), [xiaochen2025y-cyber](https://github.com/xiaochen2025y-cyber): the inventory and BuckMe empty after a checkpoint retry with a look on, with a careful log, and later without a retry too. A likely cause is fixed; still to be confirmed.
+- [#415](https://github.com/ACDevkit/Kerosene/issues/415), [EgoHeroic](https://github.com/EgoHeroic); [#452](https://github.com/ACDevkit/Kerosene/issues/452), [frenchysealy-wq](https://github.com/frenchysealy-wq): body changes and straight legs on a taller body gone after a load. A body preset stays in our game; the rest is still to be confirmed.
+- [#546](https://github.com/ACDevkit/Kerosene/issues/546), [Kaidan-29](https://github.com/Kaidan-29): outfits that forgot tucked in and rolled up. Jason's and Lucia's own clothes too since 29 December; a hood up works in game, the rest is still to be confirmed.
+- [#250](https://github.com/ACDevkit/Kerosene/issues/250), [willbasic](https://github.com/willbasic): adding clothes by kind, and a question before it. Added; taking them out again isn't.
+- [#279](https://github.com/ACDevkit/Kerosene/issues/279), [Eldrax2](https://github.com/Eldrax2); [#582](https://github.com/ACDevkit/Kerosene/issues/582), [raja685](https://github.com/raja685); [#450](https://github.com/ACDevkit/Kerosene/issues/450), [Haurukyun](https://github.com/Haurukyun): a car of your own as the personal vehicle. Added (EXP), and works in our game; the list of vehicles asked for in #450 isn't.
+- [#466](https://github.com/ACDevkit/Kerosene/issues/466), [Eldrax2](https://github.com/Eldrax2); [#387](https://github.com/ACDevkit/Kerosene/issues/387), [Al-Rashed](https://github.com/Al-Rashed): pausing mission timers. Added (EXP).
+- [#569](https://github.com/ACDevkit/Kerosene/issues/569), [t0et0e](https://github.com/t0et0e): the game's time following the PC's. Added (EXP).
+- [#351](https://github.com/ACDevkit/Kerosene/issues/351), [Eldrax2](https://github.com/Eldrax2); [#572](https://github.com/ACDevkit/Kerosene/issues/572), [Runixzan](https://github.com/Runixzan): Auto Drive waiting behind cars on Aggressive and driving into them on Fast. Aggressive works in our game; Fast is still to be confirmed. Thank you also to [ezioeen1900](https://github.com/ezioeen1900) for what the log showed.
+- [#573](https://github.com/ACDevkit/Kerosene/issues/573), [Screamir](https://github.com/Screamir): hiding the ready message. Added.
+- [#566](https://github.com/ACDevkit/Kerosene/issues/566), [RoseYerka](https://github.com/RoseYerka): the drivetrain's shift buttons on darner. Its native version keeps them from the game now; still to be confirmed.
+- [#570](https://github.com/ACDevkit/Kerosene/issues/570), [w3239258069](https://github.com/w3239258069): LARP More Better 0.9.1 couldn't be installed to. Fixed.
+- [#363](https://github.com/ACDevkit/Kerosene/issues/363), [Vektor010](https://github.com/Vektor010): wheels and tires going wrong in the Mod Shop, and Back to Stock not undoing it. Fixed, and works in our game; still to be confirmed on the vehicles in the report.
+- [#146](https://github.com/ACDevkit/Kerosene/issues/146), [Eisbrecher17](https://github.com/Eisbrecher17): "Wheel 38" taking the wheels off. It has no page any more.
+- [#549](https://github.com/ACDevkit/Kerosene/issues/549), [Dantasstic](https://github.com/Dantasstic); [#585](https://github.com/ACDevkit/Kerosene/issues/585), [kleokaye-del](https://github.com/kleokaye-del); [#438](https://github.com/ACDevkit/Kerosene/issues/438), [uxot66](https://github.com/uxot66): stutters. Kerosene does less each frame; still to be confirmed.
+- [#564](https://github.com/ACDevkit/Kerosene/issues/564), [funnotbun](https://github.com/funnotbun): the freeze with VI Emotes, with the cause found. Fixed; still to be confirmed with VI Emotes.
+- [#574](https://github.com/ACDevkit/Kerosene/issues/574), [Sakurayyyooo](https://github.com/Sakurayyyooo); [#576](https://github.com/ACDevkit/Kerosene/issues/576), [Zhaniiik](https://github.com/Zhaniiik): the menu's arrow keys also opening the phone in Tequila. Fixed, and works in our game, in both versions.
+- [#594](https://github.com/ACDevkit/Kerosene/issues/594), [Lydrel](https://github.com/Lydrel): LARP More Better 0.9.1 stopping at the start. A likely cause is fixed; still to be confirmed.
+- [#475](https://github.com/ACDevkit/Kerosene/issues/475), [IAmZT90](https://github.com/IAmZT90): Kerosene on Coroq. Added, and works in our game.
+- [#568](https://github.com/ACDevkit/Kerosene/issues/568), [Randomx6hype](https://github.com/Randomx6hype); [#588](https://github.com/ACDevkit/Kerosene/issues/588), [SHambles1](https://github.com/SHambles1): Kerosene on clancy-larp. `install.bat` finds it; still to be tried in game.
+- [#471](https://github.com/ACDevkit/Kerosene/issues/471), [abdelrahmanfv-dotcom](https://github.com/abdelrahmanfv-dotcom): tattoos and nails that can't be put on after Add All to Wardrobe marked them all as worn. The tattoos can, in Tattoo Anywhere; nails aren't checked yet.
+- [#624](https://github.com/ACDevkit/Kerosene/issues/624), [yk730166-create](https://github.com/yk730166-create): the menu's arrow keys also opening the phone in Vodka Continued 1.1.4. The same cause as [#574](https://github.com/ACDevkit/Kerosene/issues/574); still to be confirmed.
 
 ## 0.15.0-alpha (2026-12-25)
 

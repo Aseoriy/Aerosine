@@ -107,6 +107,7 @@ fi
 C_KIND=(); C_ZIP=(); C_ARG=(); C_MODS=(); C_VER=(); C_STATE=()
 if [ -n "$WANT" ]; then say " Looking at \"$WANT\"..."; else say " Looking for Aerosine on this computer (where install.sh puts it, and where it installed before)..."; fi
 find_copies "$DET"
+[ "${#C_MODS[@]}" -eq 0 ] && find_newest
 if [ "${#C_MODS[@]}" -eq 0 ]; then none_found; return $?; fi
 states
 if [ -n "$CHECK" ]; then
@@ -199,7 +200,7 @@ ask_yn() {
 
 # ---- The game must be closed: its files can't be replaced while it runs ------------------------------------------
 closed() {
-  local procs="victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe vodka.exe MiniXS.exe bandaid.exe"
+  local procs="victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe vodka.exe vodka-continued.exe tequila.exe MiniXS.exe bandaid.exe"
   [ -n "${AEROSINE_UPDATE_PROCS:-}" ] && procs="$AEROSINE_UPDATE_PROCS"
   local running
   while running="$(running_of $procs)" && [ -n "$running" ]; do
@@ -459,6 +460,18 @@ all_current() {
   say " Everything is up to date: nothing was downloaded or changed."
   say " Aerosine somewhere else too? Run update.sh again and pick [2], or: bash update.sh \"<folder>\""
 }
+# Nothing found: the newest release's installer looks too, unless DET is that one. As :find_newest in update.bat.
+find_newest() {
+  [ -z "$CHECK" ] && [ -z "$Z_VD" ] && [ -z "$Z_LARP" ] || return 0
+  grep -q -F -- "$REL_VER" "$DET" && return 0
+  say " Not found yet. Looking again with the newest release's installer..."
+  fetch larp || return 0
+  local newest=""
+  det_ok "$Z_LARP/install.sh" newest
+  [ -n "$newest" ] || return 0
+  DET="$newest"
+  find_copies "$DET"
+}
 none_found() {
   say ""
   if [ -n "$WANT" ]; then
@@ -476,6 +489,7 @@ none_found() {
   WANT=""; ask_folder
   [ -n "$WANT" ] || { cancelled; return 2; }
   find_copies "$DET"
+  [ "${#C_MODS[@]}" -eq 0 ] && find_newest
   [ "${#C_MODS[@]}" -eq 0 ] && { none_found; return $?; }
   states
   [ "$NTODO" -eq 0 ] && { all_current; return 0; }

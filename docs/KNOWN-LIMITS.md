@@ -5,7 +5,7 @@ marked **N/A**, and say what to use instead.
 
 - Vehicle paint, liveries, parts and nitrous (they work: Vehicle > Vehicle Modifications since 0.10.2, Mod Shop since 0.11.1). They fit the game's own mod items with the four-cell fit (vehicle, item, false). The limits that remain: paint is matched to the
   nearest of the game's own paints (about 4,000 in 1.0.2.1), so an exact RGB value can land a shade off. A vehicle with
-  no mod component (some can't be modded) ignores the calls: the menu says so. Vehicle Armour (0.14.5, #262): Protected
+  no mod component (some can't be modded) can't hold parts: Kerosene leaves it alone and the menu says so (0.15.5, #492). Vehicle Armour (0.14.5, #262): Protected
   Fuel Tank is a switch on the car, not a part, so it isn't kept in the save (set it again after a load or on a new
   car), and Remove Armour leaves the bulletproof glass, the car's windows part (Back to Stock puts it back). Mod Shop (0.11.1, build 1.0.2.1 only):
   Full Upgrade picks the highest "Stage" / "Level" by name, else the last part listed, which may not be the strongest
@@ -17,6 +17,47 @@ marked **N/A**, and say what to use instead.
   (no getter in this build) beyond a dirt slot, or a plate's text (My License Plate, if you set one, goes on it instead). Unlimited Nitrous is EXP: its natives come from VISE's static research, not yet
   checked in game here.
 - Police Siren (#126): traffic stops for it since 0.15.0, but cars haven't been seen pulling over neatly to the side.
+- Anywhere menus (0.15.5, EXP, #446, build 1.0.2.1 only): new, so save your game first. Clothes Anywhere gives you what you put on, what you already
+  wear, and one piece for each empty shelf, for good. With Room for More Clothes or Passers-by's Clothes on, keep them on: a game started without
+  them, or without Kerosene, drops those clothes, and your next save is without them. Don't save from the pause menu while Tattoo Anywhere is
+  open: you're undressed then, and the save can keep that until the next one; the same if the game switches you to the other lead meanwhile. Clothes taken off
+  for it come back when you play that character again. If a mission or a switch interrupts a menu, the game may move you to its shop as it ends.
+- Taking tattoos off (0.15.5): they stay in your inventory, only not worn. Wardrobe > Remove Tattoos lists tattoos only and isn't there in missions. Restore Character,
+  Original Outfit and saved 1:1 outfits bring back the tattoos that were on when they were saved. A tattoo put on over a look of Wear Their Look belongs to that
+  look. Should the shop menu put pants on you all the same, they come off a moment later. On a game build other than 1.0.2.1 a new tattoo replaces only the one in the same slot.
+- With a version of a hairstyle the Wardrobe doesn't list (the game picks one for some styles, such as Lucia's bun), a change of clothes can drop a tattoo that is neither in
+  the wardrobe nor put on with Kerosene, one from another mod for example (seen in the simulator, 0.15.5).
+- 64 pieces (0.15.5, #551): an outfit with more goes on without some accessories, and Kerosene says how many. Close to the limit the last ones go on by hand, which takes a few
+  seconds longer.
+- Make It My Personal Vehicle (0.15.5, EXP, #419): cars, trucks and motorcycles only. It's still yours after a save and a load (works in game,
+  2026-12-29). Save first all the same: what the game does with the one before isn't known.
+  The game sometimes registers the vehicle but its story doesn't follow it: Kerosene only waits, up to 30 s, and then says to load your save.
+- Guns a save keeps (0.15.5, #432), build 1.0.2.1 only: guns and melee weapons, for Jason and Lucia as themselves. Throwables, tools and weapons
+  lent by an addon are given as before, and so is everything during a mission that uses an inventory of its own. A gun that's only on your body (lent by the
+  story, picked up, or given by an older Kerosene) isn't kept by a save, and the menu says so: drop it and give it again. Every gun you give yourself stays in
+  your locker. With no room, one of your guns goes back into the locker.
+- Saved Vehicles (0.15.5, #490): a saved vehicle can take a few seconds until every part is on, and you're put in it after that. One that was
+  saved without its wheels keeps the ones it has. With No Trackers on, a saved tracker isn't put back.
+- Wear Their Look in missions (0.15.5, #454): the look stays on, and you can put one on. When the mission dresses Jason or Lucia itself, it's back after a few
+  seconds; after five times in a minute it pauses (Wear Again). Revert during a mission puts the clothes back piece by piece, so until the mission is over a bit of
+  the body can show through, and tattoos can be missing.
+  While you're a model (Become Them) in a mission, the game's checkpoints still wait: go back to Jason or Lucia first.
+- The inventory reads empty (0.15.5, #454): after starting a new game in the same session, Kerosene can say your things are gone. It stops once you pick something up.
+- Children's clothes (0.15.5, #494): a few grown-ups can't be changed either, because the game's data doesn't tell their age: cs_zach, cs_rolo_cristobal,
+  cs_raina_koleva and a few others, the shop mannequins, and ped models added by mods.
+- Add All to Wardrobe (0.15.5, #495): everything for both Jason and Lucia is about 5,900 pieces, more than the game's 5,700. Add All stops 100 pieces before
+  the limit. Kerosene can't take pieces out of the wardrobe again.
+- How clothes are worn (0.15.5, #546): putting on another top, trousers or shoes sets the other clothes back to their usual way of wearing (a hood, a cap and
+  glasses stay as they are). Wear the saved outfit again to get it back. An outfit of Jason or Lucia saved before 0.15.5 doesn't have it: save it again.
+- Pause Mission Timers (0.15.5, EXP, #536): everything else a mission times waits too, so if a mission doesn't go on, switch it off. In story missions it goes
+  off by itself after 10 minutes. Countdowns that count in another way aren't stopped. Unloading or reloading Kerosene makes a paused countdown jump on.
+- Match PC Clock (0.15.5, EXP, #523): a game day takes 24 hours, so whatever waits for the next day in the game waits that long too, and the game's own weather
+  should change more slowly. When a mission or a scene sets the time, it waits until half a minute after.
+- Auto Drive (0.15.5) can still hit something when there is no room to go round it, above all at high speed. It slows down for bends only to a waypoint,
+  whose GPS route it can read (1.0.2.1 only; the log says "the GPS route couldn't be read" otherwise). Saved locations, places, Cruise Around and the Off-Road style
+  rely on the game's own driver for bends.
+- Body Shape next to another mod's hook (0.15.5, #579): it works when that mod hooks the game's body setter with ViceHook's usual hook. With another
+  kind of hook it's N/A after a reload, until the next start.
 - Spawning many peds (0.13.1): the game has room for only so many people and animals at once. With about 120 spawned,
   a new one may not be made: Kerosene waits 12 s, then says the game may have no room (Ped Spawner > Delete All Spawned
   frees it). It never asks for that one again, and if the game makes it later anyway, it's removed at once (ViceHook.log:
@@ -39,6 +80,12 @@ marked **N/A**, and say what to use instead.
 - NPC pieces' colours (#306, 0.14.2): some NPC pieces come out in one flat dark grey (a white medical coat, scrubs,
   gloves on a spawned NPC). Their colour is in tags on the game's child versions of the item, and Kerosene puts on the
   parent the game can load by key, which carries none. No colour can be picked yet.
+- Room for clothes (0.15.5, #551, build 1.0.2.1 only): the game holds 1,300 pieces and looks at once, those of everyone around you included. When
+  it's nearly full, Kerosene loads nothing new and says "the game has no room for more clothes right now". Pieces make room again after 20
+  seconds. A look nobody wears can then have to load again when you pick it.
+- 64 pieces on one person (0.15.5, #551): the game holds that many at once, the parts of the body included (Jason and Lucia have about 30 of
+  their own), and crashed on the next one. Kerosene puts no more on and says so: take something off first. A piece that takes another's place
+  still goes on.
 - Add All to Wardrobe (0.14.2, EXP, #223): about 3,000 pieces through the game's own transaction, 25 to a commit,
   600 ms apart (about a minute, while Kerosene's other jobs wait); what it adds stays in the save. Hairstyles, hair
   colours, facial hair and brow colours are left out: the game offers them only slots with no room (`fits = 0`), where
@@ -113,7 +160,7 @@ marked **N/A**, and say what to use instead.
 - Auto Drive (0.11.0): the game's driver AI drives, so it drives like the game's traffic (Calm waits at lights; a road it
   can't route to ends with "the car isn't moving"). A car goes to the road nearest the target; to the waypoint, since
   0.14.0 (#229), along the GPS route, with the game's GPS driving flag (`0x4000000`, found on 1.0.2.1). With no route,
-  or past its end, it goes to the road by the waypoint after up to 45 s of driving without getting closer. Saved
+  or past its end, it goes to the road by the waypoint after up to 45 s of driving without getting closer (90 s where the GPS route is read). Saved
   locations and named places have no GPS route: they're driven to the old way. Off-Road drives straight at the target:
   in the city it runs into things, more so at high speed; stuck twice or 45 s without getting closer, it goes by road for
   the rest of the way. Cars are checked in game;
@@ -204,7 +251,7 @@ marked **N/A**, and say what to use instead.
   the landing's protected second can still hurt you).
 - Heat (0.11.0, build 1.0.2.1 only; Player > Wanted Level > Heat): since 0.15.0 (#394, for #225 and #368) Clear Heat, Clear
   Wanted Level and the clothing, appearance and vehicle icons go through ViceHook's own police fields (ViceHook 0.29 or
-  newer; the zips have 0.33.0), with no memory search. With an older ViceHook, or when a field call fails, Kerosene looks
+  newer; the zips have 0.38.1), with no memory search. With an older ViceHook, or when a field call fails, Kerosene looks
   for the police records in the game's memory, as before: writable memory below 8 GB that the game is using, on a thread of
   its own, so the menu never waits for it (0.14.2, #368). That search can find nothing (seen on Vodka). ViceHook.log's
   `heat: path = ...` line says which way ran and why. After Clear Identification the clothing icon can stay while your
@@ -229,7 +276,7 @@ marked **N/A**, and say what to use instead.
   saved and ends with a 1:1 pass; a piece with no key of its own (some of a story model's own) only comes back with its
   look, a piece of a category Kerosene doesn't know is never taken off (it can be part of the body, as cs_mandy's skin
   parts were), and hair only comes off once the saved hair is on, so those can still differ: the notice says how many,
-  ViceHook.log which. Body Shape isn't part of an outfit. Checked in the simulator, not yet in game.
+  ViceHook.log which. Body Shape isn't part of an outfit.
 - Jason and Lucia: a piece the game won't add to their wardrobe (most unowned ones) is worn on the live look only, so a
   safe house, a respawn, a mission or Put Clothes Back takes it off again (they dress from the wardrobe). Since 0.14.2
   (#364) Keep Changes in Save writes each change into the outfit the game keeps for the save a few seconds after the
@@ -331,7 +378,7 @@ marked **N/A**, and say what to use instead.
   traffic ignore that siren, so Kerosene waits until the car's own siren is off. That wait isn't checked in game yet.
 - A car's handling from addons (0.15.0, addon API 1.4): at most 32 cars at once for all addons together (16 for one), siren traffic included, as ViceHook can hold
   the weight of no more. Kerosene's own Engine Power, Top Speed Boost, Grip above 100% and Surface Grip come on top. When the Handling Tuner and an addon change the same thing on a car, the last one wins. Changed gears together with
-  Drivetrain & Sound haven't been tried. How the brakes are split front to back needs ViceHook 0.30.0 or later (the zips have 0.33.0).
+  Drivetrain & Sound haven't been tried. How the brakes are split front to back needs ViceHook 0.30.0 or later (the zips have 0.38.1).
 - Map markers from addons (0.15.0, addon API 1.4): the game's own icons only, and it doesn't say when it has none of a name. Once a marker's icon
   is changed, its first one can't come back: the addon has to make a new marker. A size can be set, but it isn't known to change what you see.
   How many markers the game itself has room for isn't known; all addons together stop at 128.
@@ -349,6 +396,10 @@ marked **N/A**, and say what to use instead.
   once the addon adds the station anew. Songs longer than about 12 minutes are left out. Only Addon Sound Volume changes how loud they are, not the game's
   volume settings. Kerosene plays the songs itself, because ViceHook 0.31.0 stops them after a moment. Checked in game, also
   picking it on the radio wheel.
+- Radio stations with VISE (KERO Radio and addons' stations, #614): VISE's own ViceHook.dll puts a station in the place of one of the game's own on the
+  radio wheel, WKTT first, and can't take it off again. So one that's switched off stays on the wheel, silent, until the game is restarted;
+  on again, it gets the same place. Each Insert reload takes one more place, and so does another name for a station. It has no picture of its own there:
+  VISE only takes pictures that were loaded through it. Not checked in game yet.
 - Seeing the whole world (0.15.0): the list of what's loaded is up to a quarter of a second old, and doesn't have the peds the game keeps ready for a mission.
   ViceHook only gives what has a script handle: some traffic and most of the world's own objects don't. So ESP, Aim Assist and the World page still look through the
   game's short lists of the people around you too. Objects and pickups are looked at every few seconds only.
@@ -406,7 +457,7 @@ marked **N/A**, and say what to use instead.
   game may shut the door again.
 - Weight Tier and Update Body Now (0.15.0, #311): game build 1.0.2.1 only. Update Body Now only works for the character you're playing, on foot and outside missions.
 - Handling Tuner (0.15.0): road vehicles only, in the driver's seat. It's in percent of what the car had when you got in: parts you fit afterwards count
-  from the next time it's switched off and on. Gears together with Drivetrain & Sound haven't been tried. Handling needs ViceHook 0.29.2 or later (the zips have 0.33.0).
+  from the next time it's switched off and on. Gears together with Drivetrain & Sound haven't been tried. Handling needs ViceHook 0.29.2 or later (the zips have 0.38.1).
 - My License Plate (0.15.0): only on a vehicle that Kerosene spawns, as the game draws a plate within a second of making the vehicle and never again. Some have no plate, and a saved
   police car gets a police number, the one painted on it (seen on a Buffalo).
   The plate's logo covers characters 4 and 5.
@@ -424,6 +475,9 @@ marked **N/A**, and say what to use instead.
   built again after each colour, about a second. `hair_colour_build=0` in `settings.ini` turns that off.
 - Rims and Wheels (0.15.0, #395, #363): no Remove row. A car that already lost its wheels may not get them back from Back to
   Stock: spawn it again.
+- Tires (0.15.5, #363): only whole sets. The tire, its tread, sidewall and sizes by themselves have no page, except a tread or sidewall the
+  game lists for the vehicle. A change to the wheels repairs every tire, one that was shot too. Every Part in the Game leaves out tires for
+  other kinds of vehicles and one drift tire that fits few rims; that they wouldn't show is read from the game's files, not tried on each vehicle.
 - Saved Loadouts (0.15.0, #413): 0.13.0 to 0.14.5 cut a loadout with three or more customized guns. What was cut was never in
   the file: save it again. The loadout after it comes back, unless that older version saved the file again since.
 - Noclip speed keys (0.15.0, #171): . and , (Settings > Hotkeys > Noclip Faster / Noclip Slower), and Num + and Num -. While you
@@ -498,12 +552,43 @@ marked **N/A**, and say what to use instead.
   Nerr writes Kerosene's keys at every Play: menu F11, Ghost Observer Page Up, Noclip End, First Person F12, Clean Recording
   Page Down, Spooner Mode Delete. A key you pick stays only if Nerr doesn't use it. Nerr's "Reset all settings" switches
   Kerosene off again: turn it on in Nerr's Mods page. Works in game (7.0).
+- Coroq (0.15.5): it has no mods folder. `ViceHook.dll` in `%LOCALAPPDATA%\Coroq\kerosene`, listed under `scriptHooks` in Coroq's
+  settings, is a script hook of its own since ViceHook 0.33.2 and loads Kerosene beside it. `install.bat` writes that line. If Coroq
+  already starts a ViceHook.dll, Kerosene goes beside that one, as only one can run. "Play once without mods" leaves it out for one start. Coroq's
+  "remove data" clears the settings: run install.bat again. Menu F7. Works in game (1.6.1).
+- Suspect (0.15.5, read in 3.2.0's source, both engines played on 2026-12-29): both its engines load the `mods` folder of its data folder themselves, so there is no loader.
+  `install.bat` finds that folder as Suspect does (`SUSPECT_HOME`, `home.txt`, `%LOCALAPPDATA%\Suspect`, or `VIctorySuspect` from before
+  3.0.0). A `home.txt` naming a folder that is gone, or with letters the console can't pass on, stops it with a message. Suspect Native keeps F1 to F4,
+  F7 and F9 to F12, Suspect Classic F3, F5 to F11, End (keyboard and mouse off), Ctrl+F12, [ and ].
+- Leila (0.15.5, read in 2.4.1's source, played on 2026-12-29): it loads mods from `engines\mods` in its folder, the running engine's own `mods` and
+  `%LOCALAPPDATA%\Leila\mods`, in that order, and a file name only once. Kerosene goes in the last one; a copy in an earlier one is updated
+  where it is. With every mod switched off in Leila's launcher none loads. It keeps F1, F4 to F9, [ and ].
+- SHADDER Native (0.15.5, the release of 2026-12-29, played the same day; its game runs in `engine\native\tequila.exe`): Kerosene goes in `engine\mods` and `engine\mods-optional`, as on
+  SHADDER 12, with `shadder-native.ini` as its settings. It comes with Kerosene 0.15.0; `install.bat` replaces that. F1 is its own trainer.
+- clancy-larp, Mandy, vcrr, Kestrel Next and ReVIve (0.15.5, read in their source on 2026-12-29, not played yet): each loads mods from the folder above its
+  program, from beside it and from `%LOCALAPPDATA%` (`clancy`, `leonida`, `vcrr`, `kestrel-next`, `VictoryX`), a file name only once. Kerosene goes in the
+  last one. A copy in one of the others wins; `install.bat` updates it when it knows the launcher's folder.
+  clancy-larp's native version is built on darner and has darner's keys. Mandy's own trainer (F4) is off unless you switch it on.
+- Any other launcher (0.15.5): `install.bat` from the larp zip takes a folder it's given when the program in it has both `xinput1_4.dll` and `xgameruntime`
+  in it. That tells whether our loader can start there, not that every feature works: Kerosene has no keys of its own for it: the
+  menu is on F7, or on F4 when its program's name starts with larp, and other hotkeys may clash. The message at the start names the menu key.
+- PengVIn: it runs on Linux only and loads mods made for it, not Windows ones, so Kerosene's zips don't work there. Its community builds a
+  Kerosene of its own, which isn't made or tested by us.
 - DarlingLucia (0.15.0): Kerosene goes in its Mods folder (`Data\Mods` in the portable zip, `%LOCALAPPDATA%\DarlingLucia\Mods`
   when installed), and `allowNativeMods` must be on in its settings: install.bat switches it on. Menu F9. Works in game (2.5.1,
   portable).
 - Portable DarlingLucia: ViceHook doesn't find its saves, so it makes no copies of them (0.15.0).
-- VIctory Bogdy, Vodka Continued and Tequila (0.15.0): from their source, not played. Bogdy Menu and Kerosene shouldn't both
+- Vodka Continued (0.15.5, checked against 1.1.3 and 1.1.4): its mods load as Vodka's do, `xinput1_4.dll` beside `vodka-continued.exe` and `mods`. Its
+  native version, the default since 1.1.4, loads them too, and the menu works in it (2026-12-29); in 1.1.3 it loaded none. Its Quit Game in the pause menu brings VISE,
+  whose loader has the same name as ViceHook's, so only one of the two can be there. Works in game (Windows, 2026-12-28).
+- Tequila (0.15.5, 0.8.1): its normal and its native version work in game (Windows, 2026-12-28). Both its versions load `xinput1_4.dll` beside the main
+  `tequila.exe` and the `mods` folder there. It keeps F1, F3, F5 to F12 and [ ]. In its native version (Play > Experimental: Native PC renderer)
+  the menu's arrow keys also reached the game (#574, #576), as it counts the presses its window is told of; Kerosene keeps those too now.
+  ViceHook doesn't know Tequila's saves, so it copies none.
+- VIctory Bogdy (0.15.0): from its source, not played. Bogdy Menu and Kerosene shouldn't both
   be on: set Bogdy's menu to Off in its launcher.
+  V3.2 Deluxe (read 2026-12-29) is built on darner and loads the same `mods` folder; Kerosene's Ghost Observer is on Pause there, as End takes its
+  screenshot.
 - SHADDER 12's No-RT mode reads `engine\nort\mods`, not `engine\mods`, so Kerosene most likely doesn't load in it (0.15.0).
 - Controllers (0.10.2): Kerosene reads Xbox pads (through ViceHook's XInput), PlayStation pads (DualShock 4, DualSense,
   DualSense Edge) and Switch Pro pads (8BitDo in Switch mode too) for the menu itself, USB or Bluetooth. Other
@@ -523,6 +608,10 @@ marked **N/A**, and say what to use instead.
   image) and the game's GameInput keyboard reading. A layer that reads the keyboard some other way could still see the
   arrows and Enter while you work the menu; if none of its keyboard imports is found at all, the menu keeps the whole
   keyboard from the game, as before (Kerosene's log says which: `keyboard:` lines). `menu_keys_only=0` keeps it whole anyway.
+- Native builds (0.15.5, #574): where the game is the launcher's own program (Tequila's native version, Anachronic), it is also shown every key press
+  its window hears of, so the open menu's are kept from the window too (`menu_key_messages=0`: not). Not with VISE, which hears its keys from the same
+  messages; there, the arrows can still reach the game. Nor with Alt held, nor in Noclip, Freecam and Spooner Mode with the menu closed: a tap of a
+  key there can still reach the game.
 - A key Windows reads as held (0.13.1, #260, #252): when Windows loses a key's release (Shift with a numpad key and
   NumLock on), every program reads it as held. The menu leaves such a key alone and says which one, but can't release
   it: the game still reads it as held (Shift stuck) until you press that key and let go.
@@ -552,7 +641,8 @@ marked **N/A**, and say what to use instead.
   the d-pad, A and B from the game by filtering darner's own copy of a PlayStation pad's reports; Xbox pads go
   through ViceHook. A Switch Pro pad is only covered when it's connected after the game started. What else needs the GameInput filter doesn't work there with a PlayStation or Switch Pro pad: Freecam,
   Noclip and the Spooner can't keep the sticks and triggers from the game, and a hotkey combo's buttons also reach it. With a DualShock 4
-  and a DualSense both on USB at once, neither is filtered. Checked without the game (`tests/pads`), not yet in game.
+  and a DualSense both on USB at once, neither is filtered. 0.15.5 (#548) filters the game's own pad objects on layers that replace its pad update, combos included: where
+  ViceHook.log says "this layer hands the game its pads itself", what this says of the GameInput filter no longer holds. Checked without the game (`tests/pads`), not yet in game.
 - `pad_input=0` (0.14.5, #341): the controller is the game's and the menu the keyboard's. No Xbox pad emulation then
   (a pad the layer doesn't read itself needs DS4Windows or Steam Input); Freecam, Noclip, the Spooner and a flying
   animal fly from the keyboard and mouse only, while the game gets the pad (the character can move with the stick);
@@ -571,14 +661,21 @@ marked **N/A**, and say what to use instead.
   in game under Vodka (2026-12-09; the port is woxa99's, pull request #20).
 - vodka-rdna, larp-more-better and SHADDER (0.13.1): confirmed support. They most likely ran Kerosene before; now
   install.bat and update.bat know each by name and Settings > Hotkeys > Emulator says which one you're on. vodka-rdna
-  is Vodka for AMD cards (the same files and keys; checked against 1.4.1). larp-more-better (checked against v0.6.3 and v0.8.1)
+  is Vodka for AMD cards (the same files and keys; checked against 1.4.1). larp-more-better (checked against v0.6.3, v0.8.1 and v0.9.1)
   loads Kerosene from its own `mods` folder with no loader; it keeps larp's keys plus Shift+F9, Shift+F10 and
   Ctrl+F12, so First Person is End there. SHADDER (checked against v10.0) loads Kerosene from `engine\mods` with no
   loader; SHADDER 12's launcher sets that folder up at every Play, so install.bat also replaces its own Kerosene in
   `engine\mods-optional` and sets its Mod Menu to Kerosene (0.15.0). It keeps F5 to F11, Insert and [ ], so Noclip is End and Spooner Mode F1, and its worldsmith trainer shares the
-  RB + d-pad left combo (Kerosene says so once). install.sh and update.sh on Linux don't name larp-more-better or
-  SHADDER yet: they install larp-more-better as larp (it skips the loader in `bin` and loads `mods` itself), and
-  SHADDER is installed by hand as INSTALL-larp.txt says.
+  RB + d-pad left combo (Kerosene says so once). install.sh and update.sh on Linux don't name SHADDER
+  yet: it is installed by hand as INSTALL-larp.txt says.
+- larp-more-better 0.9 has `larp.exe` in its own folder, not in `bin` (0.15.5, #570). ViceHook's loader (`xinput1_4.dll`)
+  must not be beside it: larp-more-better loads that file before it checks its own hooks in the game, ViceHook hooks one
+  of the same functions (PLAYER_PED_ID), and the game would stop with "misdirected extra detour" and 0x80004005 (#594; read
+  in 0.9.1's `larp_runtime.dll`). From `mods` ViceHook starts after that check. The installers take that loader out. Not confirmed yet by the person who reported it.
+- larp-more-better 0.9 writes "mod failed to load mod_name=Kerosene ... error=126" at every start. It's harmless: it tries Kerosene before
+  ViceHook is there, and ViceHook loads it right after.
+- Kerosene 0.15.0 or older copied by hand into larp-more-better 0.9: that copy's own `update.bat` says "Couldn't find Kerosene on this PC", as
+  its installer doesn't know 0.9. Run `install.bat` from the newest zip once; from 0.15.5 on, `update.bat` works there.
 - Model Changer: the story needs the real Jason or Lucia (issue #41). This build can't change their model in place
   (SET_PLAYER_MODEL only queues a request nothing applies in free roam), so a model is a new ped your control moves
   into, and the real character is kept hidden until Restore Original Character. Everything of the story that looks for
@@ -706,7 +803,7 @@ marked **N/A**, and say what to use instead.
   car's own grip back on all wheels when the addon stops; still to check in game. Removing an addon's radio station while you listen to it can leave the radio silent: pick another one.
   Adding a radio station, or tuning the radio to one, stops the game for 1 to 1.5 seconds each time (measured with ViceHook
   0.29.2). The time goes in ViceHook's search of the game's stations, which asks Windows about the memory before each read.
-  ViceHook 0.31.0 made those reads fast (the zips have 0.33.0): the freeze is gone there (timed in game, Vodka).
+  ViceHook 0.31.0 made those reads fast (the zips have 0.38.1): the freeze is gone there (timed in game, Vodka).
   Removing a station isn't slow. ViceHook.log names any change that takes over 50 ms: "undo: setting a radio station held the
   game up for 1466 ms".
 - World: Clear Area clears with Kerosene's own deletion and works; its **Spare Story Missions** check (by the game's
@@ -732,7 +829,9 @@ marked **N/A**, and say what to use instead.
   a saved lock can still be switched off). The visible body follows a strength or weight change with
   Update Body Now (the character you play, on foot, outside missions) or a save and reload. A level
   set here skips the game's own workout, so Kerosene gives the +10 max health or stamina that workout would; Lucia's
-  special fifth strength level gives none. Locks belong to Jason and Lucia, not to a save: a locked level is put back
+  special fifth strength level gives none. Up to 0.15.5 the health or stamina under that maximum stayed behind: a locked level the
+  game took and the lock put back left it 10 lower each time (#617). Fixed in 0.15.6, but a save that already lost some isn't
+  repaired by itself. Locks belong to Jason and Lucia, not to a save: a locked level is put back
   in any save you load until you switch the lock off (or use Turn Everything Off).
 - Lock Cash keeps your story character's wallet, not an NPC's you play as. Lock BuckMe only tops the balance back up, paying
   in what was spent through the game's transaction (0.12.0), up to the account's limit, and only while you're Jason or Lucia. 6 stars needs Never Wanted off. Clear Wanted Level (0.12.1, #85) holds the stars at
@@ -827,7 +926,7 @@ marked **N/A**, and say what to use instead.
   Russian has no vehicle names, so Russian shows them in English, as the game does.
 - Translations (0.14.2): every language has every menu text. What the contributors hadn't translated was translated by
   Claude (AI) and is marked so in each file: corrections welcome (docs/TRANSLATING.md). Polish (#141) hasn't been read
-  in game yet. A text added since shows in English until it's translated: in 0.15.0 that's 82 in Chinese and about 1,000 in the others.
+  in game yet. A text added since shows in English until it's translated: in 0.15.5 that's about 200 in Chinese, Korean and Turkish and about 1,250 in the others.
 - Search All (0.13.0) searches every row and page of the menu, and vehicles, peds, weapons, places and animations by
   name. A page behind a link that sets something up first (a vehicle category, a wardrobe category, a saved outfit or
   vehicle) isn't opened to search it: its link is found, and the things in it are found through their own kind (a

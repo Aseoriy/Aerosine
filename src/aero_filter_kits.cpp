@@ -28,6 +28,10 @@
 //   Its hook is a `jmp rel32` over the first 5 bytes, the rest of the lookup stays as it was. The covers go in front of it:
 //   the page's second part jumps to that mod's hook instead of doing the lookup's own work, the hook here passes every
 //   lookup on to it (with the replacement's hash), and the jump is turned to the page in one aligned 8-byte store.
+//   Kerosene 0.15.5's own hook for Passers-by's Clothes (npcclothes/kit_hook.cpp) is made with SafetyHook, which also fills
+//   the rest of the instruction it cut in two with nops (bytes 5 and 6). It only goes over the untouched lookup, and owned
+//   passers-by's clothes are gone from the next save without it: the covers wait until it is in (tick), and come out
+//   before it does (here_shop.cpp, instance.cpp, main.cpp).
 // Taking it out (reset(), and DllMain on unload / hot reload)
 //   The slot goes back to the rewritten code, the bytes changed go back (only while they are still the ones written
 //   here: a mod that hooked the lookup later keeps its jump, and the page stays valid behind it), then reset waits (up to 250 ms) until no thread is
@@ -239,11 +243,14 @@ bool checkBuild() {
 }
 
 // The kit lookup at c: its 22 bytes as outfits.rs checks them; *base / *target: where it reads and jumps. *next: 0, or
-// where another mod's `jmp rel32` over its first 5 bytes leads (the 17 after them are the lookup's own then).
+// where another mod's `jmp rel32` over its first 5 bytes leads (the 17 after them are the lookup's own then, or 15 after
+// two nops).
 bool isLookup(uintptr_t c, uintptr_t* base, uintptr_t* target, uintptr_t* next) {
     uint8_t b[kLen];
     *next = 0;
-    if (!inImage(c) || !peek(c, b, kLen) || memcmp(b + 5, kHead + 5, sizeof kHead - 5) != 0 || b[17] != 0xE9) return false;
+    if (!inImage(c) || !peek(c, b, kLen) || b[17] != 0xE9) return false;
+    const size_t cut = b[0] == 0xE9 && b[5] == 0x90 && b[6] == 0x90 ? 7 : 5;
+    if (memcmp(b + cut, kHead + cut, sizeof kHead - cut) != 0) return false;
     if (b[0] == 0xE9) *next = static_cast<uintptr_t>(static_cast<intptr_t>(c + 5) + rel32(b + 1));
     else if (memcmp(b, kHead, 5) != 0) return false;
     *base = static_cast<uintptr_t>(static_cast<intptr_t>(c + 17) + rel32(b + 13));
@@ -600,8 +607,10 @@ void addRows(ui::Menu& page) {
 }
 
 void tick(double now) {
+    static const bool passersBy = clothingRoom::passersBy();  // as this copy started with it: the row is for the next start
     if (g_state == 0 && !checkBuild()) return;
     if (g_state < 0) return;
+    if (!g_patched && passersBy && !npcClothes::ready() && !npcClothes::failed()) return;  // its hook goes in first
     if (g_tableState != 1 && now >= g_nextLoad) {
         g_nextLoad = now + 10.0;  // a table put in place while the game runs is picked up
         loadTable();

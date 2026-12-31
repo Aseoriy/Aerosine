@@ -2080,6 +2080,8 @@ bool decode(uint64_t key, Picture* out, int downscale, std::string* why) {
     return true;
 }
 
+bool inflate(const uint8_t* from, size_t n, uint8_t* to, size_t size) { return !size || inflateZlib(from, n, to, size, nullptr); }
+
 bool repaint(uint64_t key, int width, int height, int levels, const uint64_t* blocks, std::vector<Piece>* out, std::string* why) {
     constexpr unsigned kBc1 = 8;
     out->clear();

@@ -10,6 +10,7 @@
 // worldsmith by worldsmithh, research only). research/training/NOTES.md, release/THIRD-PARTY.txt.
 #include "kerosene.h"
 #include "training_data.h"
+#include "training_rewards.h"
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
@@ -151,6 +152,7 @@ void syncStat(int who, Skill skill, int level) {
 // unnamed natives sit beside GET_ATTRIBUTE_RANK / SET_ATTRIBUTE_BASE_RANK in the 1.0.2.1 executable and take the same
 // attribute numbers, for a character rather than a ped, so they work for the lead you aren't playing too.
 constexpr uint64_t kCharId = 0x0cde8acb5d22736dull, kAttrGet = 0x5bea2e0b99571f5aull, kAttrSet = 0xc9441974e6fa0bd7ull;
+constexpr int kAttrHealth = 0, kAttrStamina = 1;  // the ranks under the two maximums
 constexpr int kAttrWeight = 14, kAttrMuscle = 29, kAttrMaxHealth = 30, kAttrMaxStamina = 31;
 constexpr int kAttrMax = 1000;  // a rank above this is not a rank: nothing is written from it
 int characterId(int who) {
@@ -187,8 +189,9 @@ void syncAppearance(int who, int level) {
     setAttribute(who, id, kAttrMuscle, target);
 }
 // A level set here skips the game's settlement, and with it the reward item it would hand out (or take back): +10 to
-// max health per regular strength level, +10 to max stamina per cardio level. Applied as the difference, so a level
-// the game itself moved and a lock put back nets out the same as in play. Lucia's special strength index adds nothing.
+// max health per regular strength level, +10 to max stamina per cardio level. Lucia's special strength index adds nothing.
+// The game's own reward (3DCECF) moves the health or stamina rank under the maximum too, so what was missing stays
+// missing. The same here: with the maximum alone, each level a lock put back left that rank 10 lower for good (#617).
 void syncRewards(int who, Skill skill, int from, int to) {
     if (skill == Focus)
         return;
@@ -197,13 +200,32 @@ void syncRewards(int who, Skill skill, int from, int to) {
     if (id < 0)
         return;
     const int which = skill == Strength ? kAttrMaxHealth : kAttrMaxStamina;
+    const int under = skill == Strength ? kAttrHealth : kAttrStamina;
     const int old = attribute(id, which);
     if (old < 1 || !sane(old))
         return;
     const int target = std::min(kAttrMax, std::max(1, old + steps * kRewardPerLevel));
+    // Everything is read before anything is written. The ped you play has numbers of its own: its rank under the maximum
+    // can be how it is right now, so it moves by its own and is never copied from the character.
+    const int oldBase = attribute(id, under);
+    const auto ped = playing(who) ? PLAYER::PLAYER_PED_ID() : Ped{};
+    const int pedMax = ped.valid() ? ATTRIBUTE::GET_ATTRIBUTE_RANK(ped, which) : -1;
+    const int pedBase = ped.valid() ? ATTRIBUTE::GET_ATTRIBUTE_RANK(ped, under) : -1;
     setAttribute(who, id, which, target);
-    util::log("training: %s %s reward %d -> %d (%+d levels)", who ? "Lucia" : "Jason",
-              skill == Strength ? "max health" : "max stamina", old, target, steps);
+    // -1: a number that can't be used, and the rank stays as it is.
+    auto moved = [](int max, int base, int newMax) {
+        return sane(max) && sane(base) && sane(newMax) ? movedBase(max, base, newMax) : -1;
+    };
+    const int base = moved(old, oldBase, attribute(id, which));
+    if (base >= 0 && base != oldBase)
+        vh::invoke<void>(kAttrSet, id, under, base);
+    if (ped.valid()) {
+        const int own = moved(pedMax, pedBase, ATTRIBUTE::GET_ATTRIBUTE_RANK(ped, which));
+        if (own >= 0 && own != pedBase)
+            ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(ped, under, own);
+    }
+    util::log("training: %s %s reward %d -> %d (%+d levels), base %d -> %d", who ? "Lucia" : "Jason",
+              skill == Strength ? "max health" : "max stamina", old, target, steps, oldBase, base >= 0 ? base : oldBase);
 }
 bool replaceBytes(uintptr_t field, const void *before, const void *after, size_t size) {
 #if defined(_WIN32)

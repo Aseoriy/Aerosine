@@ -13,11 +13,15 @@
 // (the mod shop's fit, the game's add for a part the kit doesn't list, each checked: vshop::fit), the loose parts with
 // the game's add, the dirt. The notification says how many parts took. "Put On This Vehicle" does the same to the car
 // you're in when it's the same model.
+// 0.15.5 (maqrashi's #490): and looked at again until it's as it was saved. A part can bring others along (a bumper its bracket):
+// the game puts them on with it and takes them off with it, at its next update. Asked for in one go, a slot that was right at
+// that moment could lose its part with one that came off, and nobody asked for it again.
 // Slots: 10 to start, Add More Slots gives 10 more, up to 200 (as Saved NPCs).
 #include "kerosene.h"
 
 #include <algorithm>
 #include <cstdlib>
+#include <set>
 
 namespace vsaved {
 namespace {
@@ -176,6 +180,62 @@ void saveInto(int slot, bool askName) {
     });
 }
 
+constexpr uint32_t kPlateStyle = 0x5F2AC772u, kPlateText = 0xA622A940u, kTracker = 0x8C570222u;
+
+// A slot holds what was saved (0: nothing in it). Rims and Wheels are never emptied, the car would stay without wheels (the Mod
+// Shop's rule, #395): one that was saved without them keeps the ones it has.
+bool holds(const Vehicle& v, const std::pair<uint32_t, uint32_t>& saved) {
+    const int64_t now = vshop::readSlot(v, saved.first);
+    const bool wheels = saved.first == 0x5FBD8E4Du || saved.first == 0x975AC445u;  // joaat("rims"), joaat("wheels")
+    return saved.second ? now == int64_t(saved.second) : now <= 0 || wheels;
+}
+std::vector<uint32_t> wrongSlots(const Vehicle& v, const Saved& s) {
+    std::vector<uint32_t> out;
+    vshop::forgetCar();  // read now, not as it was a moment ago
+    for (const auto& kv : s.slots)
+        if (!holds(v, kv)) out.push_back(kv.first);
+    return out;
+}
+// Checked like every part, without a word: restore() says it for all of them.
+void fitQuietly(const Vehicle& v, const std::pair<uint32_t, uint32_t>& kv) {
+    vshop::beginBatch("");
+    vshop::fit(v, kv.first, kv.second, false);
+    vshop::endBatch();
+}
+
+// Every slot as it was saved. Returns how many aren't; *changed gets the ones that had to change. Worker fiber.
+size_t fitSlots(const Vehicle& v, const Saved& s, std::set<uint32_t>* changed) {
+    std::vector<uint32_t> wrong = wrongSlots(v, s);
+    changed->insert(wrong.begin(), wrong.end());
+    // The Mod Shop's own way, with the car's two queues in view: it also finds a second part in a slot.
+    int asked = -1;
+    for (int i = 0; i < 180 && game::exists(v) && (asked = vshop::putBack(v, s.slots, s.name)) < 0; ++i) WAIT(0);
+    if (asked > 0) {
+        for (const double until = util::now() + 8.0; game::exists(v) && vshop::changing(v) && util::now() < until;) WAIT(0);
+        if (!game::exists(v)) return wrong.size();
+        wrong = wrongSlots(v, s);
+        changed->insert(wrong.begin(), wrong.end());
+    }
+    // Where those can't be read, and for a part that didn't go on by itself (#490's way): each part gets the game's next update
+    // before the next one, and there's another look until nothing is wrong (four at most, or until one changes nothing).
+    for (int look = 0; look < 4 && !wrong.empty() && game::exists(v); ++look) {
+        for (const auto& kv : s.slots) {
+            if (!game::exists(v)) break;
+            if (holds(v, kv)) continue;
+            fitQuietly(v, kv);
+            for (int i = 0; i < 5 && game::exists(v) && !holds(v, kv); ++i) WAIT(0);
+        }
+        // The shop's check comes 0.4 s after a fit: a part the fit native didn't take goes on with the game's add then.
+        for (const double until = util::now() + 0.6; util::now() < until;) WAIT(0);
+        if (!game::exists(v)) break;
+        std::vector<uint32_t> now = wrongSlots(v, s);
+        changed->insert(now.begin(), now.end());
+        now.swap(wrong);
+        if (now == wrong) break;
+    }
+    return wrong.size();
+}
+
 // Puts a saved vehicle's version and parts on a car of its model. Worker fiber: waits frames between the steps.
 void restore(const Vehicle& v, const Saved& s) {
     if (!game::exists(v)) return;
@@ -193,11 +253,12 @@ void restore(const Vehicle& v, const Saved& s) {
         vshop::forgetCar();
     }
     if (!game::exists(v)) return;
-    // 2. Every slot as it was (the checks count them: vshop::tick).
-    vshop::beginBatch(s.name);
+    // 2. Every slot as it was. The plate right away: the game draws it within the car's first second and never again.
+    std::set<uint32_t> changed;
     for (const auto& kv : s.slots)
-        if (vshop::readSlot(v, kv.first) != int64_t(kv.second)) vshop::fit(v, kv.first, kv.second, false);
-    vshop::endBatch();
+        if ((kv.first == kPlateStyle || kv.first == kPlateText) && !holds(v, kv)) changed.insert(kv.first), fitQuietly(v, kv);
+    size_t wrong = fitSlots(v, s, &changed);
+    if (!game::exists(v)) return;
     // 3. Parts outside the slots (a police light bar): the game's add.
     std::vector<vmods::Part> now;
     int loose = 0;
@@ -215,9 +276,17 @@ void restore(const Vehicle& v, const Saved& s) {
             for (uint64_t d : defs) loose += d && vmods::addPart(in, d) ? 1 : 0;
         }
     }
+    if (loose) {  // they can bring others along too
+        for (int i = 0; i < 5 && game::exists(v); ++i) WAIT(0);
+        if (!game::exists(v)) return;
+        wrong = fitSlots(v, s, &changed);
+        if (!game::exists(v)) return;
+    }
+    if (!changed.empty())
+        util::notify(i18n::tr("%s: %d of %d parts on").c_str(), s.name.c_str(), int(changed.size() - std::min(wrong, changed.size())), int(changed.size()));
     if (s.dirt >= 0.f) VEHICLE::SET_VEHICLE_DIRT_LEVEL(v, s.dirt);
-    util::log("saved vehicles: %s back: preset %08X (kit was %08X, saved %08X), %zu slots, %d loose parts added", s.name.c_str(),
-              preset, kitNow, s.kit, s.slots.size(), loose);
+    util::log("saved vehicles: %s back: preset %08X (kit was %08X, saved %08X), %zu slots, %zu had to change, %zu aren't as saved, %d loose parts added",
+              s.name.c_str(), preset, kitNow, s.kit, s.slots.size(), changed.size(), wrong, loose);
 }
 
 void spawnSlot(int slot) {
@@ -228,6 +297,12 @@ void spawnSlot(int slot) {
                         [s](const Vehicle& v) {
                             Saved c = s;
                             c.preset = 0;  // the Spawner put it on already
+                            if (vtrackers::enabled())  // No Trackers: one that was saved with it isn't put on first
+                                for (auto& kv : c.slots) {
+                                    if (kv.first != kTracker || !kv.second) continue;
+                                    c.parts.erase(std::remove(c.parts.begin(), c.parts.end(), kv.second), c.parts.end());
+                                    kv.second = 0;
+                                }
                             restore(v, c);
                         });
 }

@@ -226,6 +226,7 @@ inline void* GetCurrentProcess(){ return (void*)-1; }
 inline BOOL GetProcessTimes(void*, FILETIME* a, FILETIME*, FILETIME*, FILETIME*){ a->dwLowDateTime = 1; return TRUE; }
 inline LONG CompareFileTime(const FILETIME* a, const FILETIME* b) { return a->dwLowDateTime == b->dwLowDateTime && a->dwHighDateTime == b->dwHighDateTime ? 0 : 1; }
 typedef void* HANDLE;
+BOOL ReadProcessMemory(HANDLE, const void*, void*, size_t, size_t*);  // the simulated GPS route (sim.cpp)
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
 struct WIN32_FIND_DATAW { DWORD dwFileAttributes; wchar_t cFileName[260]; };
 // 0.13.5: a real search ("dir\\*.ini", "dir\\*"), so theme files (Kerosene\\themes, an addon's, the Workshop's) are found.

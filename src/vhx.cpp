@@ -39,6 +39,7 @@ State g_state[kFeatures] = {};
 bool g_sure[kFeatures] = {};
 decltype(&::getHookFeature) g_ask = nullptr;  // since ViceHook 0.12.0
 bool g_dll = false;  // ViceHook.dll was found
+bool g_vise = false;
 uint32_t g_version = 0;
 
 template <class F>
@@ -131,6 +132,7 @@ void start() {
     g_dll = vh != nullptr;
     g_version = getHookVersion();
     g_ask = lookUp<decltype(g_ask)>(vh, "getHookFeature");
+    g_vise = lookUp<void (*)()>(vh, "vise_compat_vicehook_init") != nullptr;  // only VISE's has it. vise_core.dll can be there beside the real one
     int i = 0;
 #define VHX_FEATURE(id, name) ++i;
 #define VHX_CALL(name, a, b, c) \
@@ -144,6 +146,7 @@ void start() {
 }
 
 const Calls& calls() { return g_calls; }
+bool viseBridge() { return g_vise; }
 State state(Feature f) { return g_state[int(f)]; }
 bool sure(Feature f) { return g_sure[int(f)]; }
 

@@ -90,6 +90,9 @@ struct ShapeResult {
 // probe; climb probes start at a guard, so they pass that guard.
 bool losProbe(Vec3 from, Vec3 to, ShapeResult* out, Handle ignore = {});
 bool waypoint(Vec3* out);                           // false: no waypoint set (z may be 0: not loaded yet)
+// The GPS route to this waypoint, from the car to the waypoint (0.15.5, chendaleiQ's #181). Only read, never written; empty
+// while the game works it out, when there is none, and on a build whose layout isn't known.
+std::vector<Vec3> waypointRoute(Vec3 pin);
 void clock(int* hours, int* minutes);               // the game's time of day
 bool playerAiming();                                // free aiming with a weapon (corroborated, not verified)
 Handle storyCharacter();                            // Jason or Lucia, even while you're another ped (then hidden nearby)

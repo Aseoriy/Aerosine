@@ -88,7 +88,9 @@ void standInBodies(vhx::Calls& c) {
     c.pedBody = fBody, c.pedBodySet = fBodySet;
     c.pedBoneRotationSet = fBoneTurn, c.pedBoneRotationClear = fBoneTurnClear, c.pedBoneTransformSet = fBoneMove, c.pedBoneTransformClear = fBoneMoveClear;
 }
-namespace wearlook { char bodyOf(uint64_t) { return g_bodyGame.child ? 'k' : 'm'; } }
+namespace wearlook { char bodyOf(uint64_t) { return g_bodyGame.child ? 'k' : 'm'; } bool leftAlone(const Ped&) { return false; } }
+namespace metaped { bool handsOff(const Ped&, std::string*) { return g_bodyGame.child; } }
+namespace models { const BuiltInPed* builtInPed(uint64_t) { static const BuiltInPed one{"cs_somebody", false}; return &one; } }
 namespace bodyshape {
 bool holdsControl(Ped ped, uint32_t id) {
     const Control* c = controlOf(id);

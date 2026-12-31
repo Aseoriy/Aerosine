@@ -102,6 +102,7 @@ struct Game {
     std::map<int, std::vector<float>> turned, moved;  // by bone
     std::map<uint32_t, float> vars, varsShown;        // a value set is read back a frame later
     std::map<uint32_t, RadioStation> stations;
+    bool vise = false;  // VISE's ViceHook.dll takes no icon
     // The car's radio plays the first wish of its list. ViceHook writes its station into that one, and puts the old one back only
     // in the same list: the game makes a new one when you get out and in, with the wish as it is then.
     uint32_t wish = kOwnStation, was = 0, tuned = 0;  // tuned: what ViceHook wrote there, 0: nothing
@@ -408,7 +409,7 @@ BOOL fStationRemove(uint32_t hash) {
     if (g.tuned == hash) untune();
     return TRUE;
 }
-BOOL fStationIcon(uint32_t hash, uint64_t icon) { return g.stations.count(hash) && icon != 13 ? (g.stations[hash].icon = icon, TRUE) : FALSE; }
+BOOL fStationIcon(uint32_t hash, uint64_t icon) { return g.stations.count(hash) && icon != 13 && !g.vise ? (g.stations[hash].icon = icon, TRUE) : FALSE; }
 BOOL fTune(uint32_t hash) {
     mayFault();
     if (!g.fiber) return FALSE;
@@ -690,6 +691,7 @@ const Calls& calls() {
     if (old(Feature::Alerts)) now.alertOpen = nullptr, now.alertPoll = nullptr, now.alertState = nullptr, now.alertClose = nullptr;
     return now;
 }
+bool viseBridge() { return g.vise; }
 State state(Feature f) { return g_say.count(f) ? g_say[f] : g_oldViceHook || (f == Feature::SpawnCounts && !g.counts) ? State::OldViceHook : State::Ready; }
 bool sure(Feature f) { return f != Feature::Alerts && !g_unsure.count(f); }  // as on 0.31.0
 std::string why(Feature f) { return g_say.count(f) ? (g_say[f] == State::NotThisGame ? "not this game " : "old ViceHook ") + std::to_string(int(f)) : g_oldViceHook ? "Needs a newer ViceHook" : ""; }
@@ -902,7 +904,8 @@ int capturedMods() { return 0; }
 bool reservedKey(int, std::string*) { return false; }
 bool capturingKey() { return false; }
 void captureAnyKey(std::function<void(int)>) {}
-bool captureLonePad() { return false; }
+std::string captureText() { return {}; }
+bool askLoneButton(int) { return false; }
 bool pickingRow() { return false; }
 bool textInputActive() { return g_ph.typing; }
 void collectTyped(bool) {}
@@ -1046,7 +1049,7 @@ std::string g_start;
 void fresh(const char* name) {
     g_case = name;
     using namespace undo;
-    g_list.clear(), g_todo.clear(), g_kept.clear(), g_stations.clear(), g_grips.clear(), g_sirens.clear(), g_radio = Radio{}, g_sirenNext = 0, g_closed.clear(), std::fill(std::begin(g_look), std::end(g_look), 0.0), g_slot = Slot{}, g_untune = 0, g_down = g_busy = false, g_next = 0;
+    g_list.clear(), g_todo.clear(), g_kept.clear(), g_stations.clear(), g_places.clear(), g_noIcon.clear(), g_grips.clear(), g_sirens.clear(), g_radio = Radio{}, g_sirenNext = 0, g_closed.clear(), std::fill(std::begin(g_look), std::end(g_look), 0.0), g_slot = Slot{}, g_untune = 0, g_down = g_busy = false, g_next = 0;
     undo::g_parts.clear(), undo::g_boneWaits.clear(), undo::g_noBody.clear(), g_bodyGame = BodyGame{};
     undo::g_line = undo::Line{}, g_live.clear(), g_liveAt = 0, g_values = GameValues{}, g_buttons.clear(), std::fill(std::begin(g_saidKind), std::end(g_saidKind), false), ui::g_open = true, addons::g_menuSeen = -1e9;
     for (auto& a : addons::g_addons) hud::removeAll(a.get()), input::removeAll(a.get());
@@ -1947,6 +1950,11 @@ void testStationCalls() {
     g.inCar = true;
     check(b->radio_station_remove(b->context, s) == KEROSENE_BAD_HANDLE && a->radio_station_remove(c, 0) == KEROSENE_BAD_HANDLE && a->radio_station_remove(c, kOwnStation) == KEROSENE_BAD_HANDLE, "only its own go");
     check(a->radio_station_remove(c, s) == KEROSENE_OK && !g.stations.count(s) && a->radio_station_remove(c, s) == KEROSENE_BAD_HANDLE, "removed");
+    check(a->radio_station_add(c, "fm", "Test FM", "radio", 13, &s) == KEROSENE_ERROR && !s && g.stations.size() == 1, "an icon that's refused: KEROSENE_ERROR, and no station");
+    g.vise = true;
+    check(a->radio_station_add(c, "fm", "Test FM", "radio", 7, &s) == KEROSENE_OK && g.stations.count(s) && !g.stations[s].icon, "with VISE, which takes none: KEROSENE_OK, and the station is there");
+    check(a->radio_station_remove(c, s) == KEROSENE_OK && a->radio_station_remove(c, s) == KEROSENE_BAD_HANDLE, "and removed");
+    g.vise = false;
     later(100), g_logs.clear();
     int made = 0;
     for (const char* id : {"a", "b", "c", "d", "e"}) made += a->radio_station_add(c, id, "x", "radio", 0, nullptr) == KEROSENE_OK;

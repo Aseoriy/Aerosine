@@ -474,6 +474,7 @@ bool giveItemRaw(const Ped& p, uint32_t item, uint64_t c3, uint64_t c4, uint64_t
 bool giveItemRawTo(const Ped& p, const uint64_t parent[2], uint32_t item, uint64_t c3, uint64_t c4, uint64_t c5, std::string* why) {
     std::string w;
     if (!why) why = &w;
+    if (failsafe::inventoryGone() && game::leadOf(p) >= 0) return !failsafe::inventoryGone(why);  // 0.15.5 (#454): never into an inventory that lost everything
     if (!ready(why)) return false;
     uint64_t prog = currentProgram();
     if (!prog) { *why = "no script program found on any TLS slot"; return false; }

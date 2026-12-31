@@ -237,9 +237,10 @@ bool restore(const Ped& p) {
     return true;
 }
 #else
+std::function<int(uint32_t)> simClass;
 bool supported(std::string* why) { if (why) *why = "Windows build only"; return false; }
 bool read(const Ped&, Limits*) { return false; }
-int weaponClass(uint32_t) { return -1; }
+int weaponClass(uint32_t w) { return simClass ? simClass(w) : -1; }
 bool raise(const Ped&, int) { return false; }
 bool restore(const Ped&) { return false; }
 #endif

@@ -57,13 +57,32 @@
 //    made for the look taken out of what it holds, put back once it's written: the save loads them as themselves, and
 //    the look goes back on after the load. The pause menu's own save isn't held (ViceHook can't): a save made there is
 //    put right by the repair at the next start.
+//
+// 0.15.5 (#454, xiaochen2025y-cyber): Jason and Lucia without guns, items, cash and BuckMe after a checkpoint retry.
+// holdGameSaves holds three things: the autosave, and the game scripts' _QUEUE_SAVEGAME_OPERATION 0 and 1. Those two write
+// no file: they're the snapshot in memory a checkpoint goes back to (read in game_scarlett_master.exe 1.0.2.1, see
+// research/wardrobe/NOTES.md). A held one is answered "done" and isn't made, and the last one stays marked good. With a
+// look on, all three waited for the whole mission (the log in #454: "a save of the game's waits (..., 0x3)" and nothing
+// after it), so a retry went back to a snapshot from before the mission, or to none. Going back empties every inventory
+// first and fills it from the snapshot. So during a mission or activity the saves only wait while you're a model, as
+// before; a snapshot asked for just before one started is let go the moment it starts. The autosave alone still waits
+// there for a lead without a head or body, or an inventory that reads empty.
+// And should the inventory ever read empty for a lead who had things (inventoryTick), Kerosene gives, pays and fills
+// nothing into it, says so, and has the autosave wait a while, so the last good one isn't written over.
 #include "kerosene.h"
+#include "look_guard.h"
+#include "tattoos.h"
 #include "undo.h"
+#include "fulltest.h"
 
 #include <algorithm>
 #include <ctime>
+#include <set>
 
 namespace failsafe {
+#if !(defined(_WIN32) && defined(_MSC_VER))
+std::function<int64_t()> simMoney;  // the simulator: cash and BuckMe together
+#endif
 namespace {
 constexpr uint32_t kJason = 0x072B3FF4u, kLucia = 0xD058819Fu;  // joaat("player_jason"), joaat("player_lucia")
 constexpr double kEvery = 3.0;          // seconds between looks at the lead until their point is taken
@@ -128,7 +147,25 @@ bool g_holdSaid = false;  // the hold was logged (a short one while the lead is 
 int g_saveStep = 0;                          // 1: a save let go with the held outfits taken out: waiting for it to be written
 uint32_t g_heldWas[2] = {0, 0};
 double g_saveLetGoAt = 0, g_waitSince = -1;
-enum : int { kNoReason, kLookOn, kBroken, kModel, kUnchecked, kKeeping };
+enum : int { kNoReason, kLookOn, kBroken, kModel, kUnchecked, kKeeping, kEmptied, kShop, kTest };
+// 0.15.5 (#454): a mission or activity (see the file's notes)
+using DropFn = void (*)(uint32_t);
+DropFn g_dropFn = nullptr;                   // dropHeldSaves: a waiting autosave dropped (the game asks again within 5 minutes)
+constexpr uint32_t kAutosaveBit = 4;         // holdGameSaves' bits: 1 and 2 the snapshots in memory, 4 the autosave
+constexpr double kAfterMission = 5.0;        // seconds without a mission before the look's held outfits go back
+bool g_mission = false, g_heldForMission = false;
+double g_missionSeen = -1e9, g_heldLookAt = 0;
+uint32_t g_heldFree[2] = {0, 0};             // what the game held for a lead in a look when last seen in free roam
+// 0.15.5 (#454): the inventory read empty (inventoryTick)
+constexpr double kInvEvery = 5.0, kInvAgain = 1.0;  // seconds between reads; while one read empty
+constexpr int kInvReads = 3;                 // empty this many reads in a row: it is
+constexpr int kInvHad = 3;                   // a lead had things: this many at least
+constexpr double kEmptiedHold = 600.0;       // the autosave waits at most this long for it, once no mission is on
+struct InvSeen { int had = 0; bool money = false; };
+std::map<int, InvSeen> g_invSeen;            // by inventory id: the most things read in it, and whether there was money
+double g_invNext = 0, g_invPedSince = 0, g_goneSince = -1, g_goneHold = 0;  // g_goneHold: what the autosave's wait counts from
+int g_invEmpty = 0;
+Ped g_invPed;
 
 const char* whoName(int w) { return w == 1 ? "Jason" : "Lucia"; }
 std::wstring path() { return util::dataDir() + L"restore_point.ini"; }
@@ -200,25 +237,14 @@ std::string encode(const Snap& s) {
     out += "|";
     // the Wardrobe's 1:1 tokens (outfits.ini: =item:category[:key lo:key hi:gender])
     for (size_t i = 0; i < s.pieces.size(); ++i) {
-        const metaped::Worn& x = s.pieces[i];
-        out += util::fmt("%s=%08X:%08X", i ? "," : "", x.item, x.cat) +
-               (x.keyAt >= 0 ? util::fmt(":%016llX:%08X:%d", (unsigned long long)x.key.lo, x.key.hi, x.key.gender) : std::string());
+        out += (i ? ",=" : "=") + metaped::wornToken(s.pieces[i]);
     }
     return out;
 }
 bool token(const std::string& e, std::vector<metaped::Worn>* out) {
     if (e.empty() || e[0] != '=') return false;
-    const std::vector<std::string> f = util::split(e.substr(1), ':');
-    if (f.size() < 2) return false;
     metaped::Worn x;
-    x.item = uint32_t(strtoul(f[0].c_str(), nullptr, 16));
-    x.cat = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
-    if (f.size() >= 5) {
-        x.key.lo = strtoull(f[2].c_str(), nullptr, 16);
-        x.key.hi = uint32_t(strtoul(f[3].c_str(), nullptr, 16));
-        x.key.gender = atoi(f[4].c_str());
-        x.keyAt = x.key.lo ? 0 : -1;
-    }
+    if (!metaped::wornFrom(e.substr(1), &x) && util::split(e, ':').size() < 2) return false;
     if (x.item && out->size() < kMostPieces) out->push_back(x);
     return true;
 }
@@ -299,6 +325,7 @@ bool eligible(const Ped& me, std::string* why) {
     const char* no = !game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)                             ? "not in control"
                      : CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() ? "a fade or a switch"
                      : game::transformed() || game::restorable()                              ? "not in their own body"
+                     : nativeWardrobe::hereBusy() || wardrobe::shopAway()                     ? "a shop menu is open"
                      : wearlook::active()                                                     ? "wearing a character's look"
                      : wearlook::recordHolds(me)                                              ? "a look still held for them by the game"
                                                                                               : nullptr;
@@ -319,7 +346,7 @@ bool readSnap(int w, const Ped& p, Snap* s, std::string* why) {
 // The rest, once it's kept: keys for the keyless pieces (the Wardrobe's key builder), their wardrobe, when.
 void complete(Snap* s, const Ped& p, const char* why) {
     for (metaped::Worn& x : s->pieces)
-        if (x.keyAt < 0 && !metaped::bodyPart(x.cat) && wardrobe::buildKey(p, x.item, &x.key)) x.keyAt = 0;
+        if (x.keyAt < 0 && !metaped::bodyPart(x.cat) && wardrobe::buildKey(p, x.item, &x.key, x.style)) x.keyAt = 0;
     bool ok = false;
     s->wardrobe = wardrobe::wornItems(&ok);
     if (s->wardrobe.size() > kMostWardrobe) s->wardrobe.resize(kMostWardrobe);
@@ -380,7 +407,10 @@ void wardrobeBack(int w, const Snap& s) {
 // Worker fiber: the head and body back on lead w (p) when they're missing: the point's head and body pieces by their
 // keys first, then the lead's own look 0 (the whole-look dressing of their own model: a full head and body, the price
 // being look 0's hair and clothes, which the 1:1 pass puts right after). Bounded: no build, a few seconds at most.
-bool repairBody(int w, const Ped& p, const Snap* s) {
+// noRoom: whether what they're missing couldn't even be asked for, the game too full (not some other piece meanwhile).
+bool repairBody(int w, const Ped& p, const Snap* s, bool* noRoom = nullptr) {
+    bool full = false;
+    if (noRoom) *noRoom = false;
     Health h;
     healthNow(p, w, &h);
     if (!h.read) return false;
@@ -393,12 +423,13 @@ bool repairBody(int w, const Ped& p, const Snap* s) {
         for (const metaped::Worn& x : s->pieces) {
             if (!metaped::bodyPart(x.cat) || std::any_of(raw.begin(), raw.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) continue;
             metaped::PieceKey k = x.key;
-            if (x.keyAt < 0 && !metaped::pieceKey(p, x.item, &k)) continue;
+            if (x.keyAt < 0 && !(x.style && metaped::pieceKey(p, x.item, &k, nullptr, x.style)) && !metaped::pieceKey(p, x.item, &k)) continue;
             for (int i = 0; i < 40 && metaped::pieceLoaded(k) == 0; ++i) {
-                if (i % 10 == 0) metaped::requestPiece(k, nullptr);
+                const double asked = util::now();
+                if (i % 10 == 0 && !metaped::requestPiece(k, nullptr) && metaped::buildPart(x.cat) && metaped::noRoomAt() >= asked) full = true;
                 WAIT(50);
             }
-            put += metaped::wearPiece(p, k) ? 1 : 0;
+            put += metaped::waitRoom(p, x.item) && metaped::wearPiece(p, k) ? 1 : 0;
         }
         WAIT(300);
         healthNow(p, w, &h);
@@ -407,24 +438,187 @@ bool repairBody(int w, const Ped& p, const Snap* s) {
     }
     const uint64_t own = s && s->model ? s->model : game::modelOf(p);
     std::string why;
+    const double asked = util::now();
     const looks::Result r = looks::wearFrom(p, own, 0, &why);
+    if (r != looks::Result::Done && metaped::noRoomAt() >= asked) full = true;
     WAIT(500);
     healthNow(p, w, &h);
     util::log("failsafe: %s in their own model's look 0: %s%s%s; %s", whoName(w), looks::text(r), why.empty() ? "" : ", ", why.c_str(),
               missingText(h, w, false).c_str());
+    if (noRoom) *noRoom = full && !whole(h, w);
     return whole(h, w);
+}
+// ---- 0.15.5: the game's shop menus where you stand (#446) -----------------------------------------------------------
+// How you look is kept as such a menu opens, and again whenever it changes and is whole. Without a head or a body, or with most of what
+// isn't clothing gone (look_guard.h), for half a second, in the menu or up to 20 s after it, what fell off goes back on: on you, and on
+// the copy of you the menu shows. Until you're whole again and the outfits the game keeps for you are written anew, its saves wait.
+struct Shop {
+    int w = -1;                      // whose look it is (-1: none kept)
+    Snap good;                       // the last whole look
+    int own = 0;                     // its pieces that aren't clothes
+    bool look = false;               // taken in a look of Wear Their Look: not the lead's own
+    bool open = false, mended = false;
+    double until = 0, next = 0, triedAt[2] = {-1e9, -1e9}, wholeSince = -1;  // until: watched this long after the menu; [0] you, [1] the copy
+    lookguard::Since since[2];
+    int tries[2] = {0, 0};
+    std::vector<metaped::Component> seen;
+} g_shop;
+constexpr double kShopAfter = 20.0, kShopBroken = 0.5;
+constexpr int kShopTries[2] = {12, 60};  // in one menu: you; the copy, which the menu builds again for every piece looked at
+// In a look of Wear Their Look now: one that's off for a mission doesn't count (they're themselves, with the look still chosen).
+bool lookWorn() { return wearlook::active(); }
+int ownPieces(const std::vector<metaped::Worn>& v) {
+    return int(std::count_if(v.begin(), v.end(), [](const metaped::Worn& x) { return !metaped::covers(x.cat); }));
+}
+lookguard::Is judge(const std::vector<metaped::Worn>& raw, int w) {
+    const Health h = measure(raw);
+    return lookguard::judge({h.read, h.head, bodyOk(h, w, false), ownPieces(raw)}, g_shop.w == w && g_shop.look == lookWorn() ? g_shop.own : 0);
+}
+lookguard::Is shopLooks(const Ped& p, int w) {
+    std::vector<metaped::Worn> raw;
+    return readRaw(p, &raw) ? judge(raw, w) : lookguard::Is::Unknown;
+}
+bool shopKeep(const Ped& p, int w) {
+    std::vector<metaped::Worn> raw;
+    if (!readRaw(p, &raw) || judge(raw, w) != lookguard::Is::Whole) return false;
+    Snap s;
+    s.pieces = keepable(wardrobe::keyedPieces(p, true));
+    if (s.pieces.empty()) return false;
+    s.model = game::modelOf(p);
+    s.sig = sigOf(s.pieces, s.model);
+    s.at = (long long)time(nullptr);
+    s.why = "a shop menu";
+    g_shop.good = s;
+    g_shop.own = ownPieces(raw);
+    g_shop.look = lookWorn();
+    return true;
+}
+// 0.15.5 (#446): the tattoos, piercings and grillz the player took off (tattoos.cpp). They're missing by choice.
+std::set<uint32_t> g_artOff[2];
+std::set<uint32_t> g_artOn[2];  // and the ones they put on: no restore point has them yet
+bool artIsOff(int w, uint32_t item) { return w >= 0 && w < 2 && (g_artOff[w].count(item) || tattoos::isOff(w, item)); }
+const Snap* shopLook(int w) {  // the menu's own, or, with none (Kerosene was reloaded meanwhile), the restore point
+    return g_shop.w == w && !g_shop.good.empty() && g_shop.look == lookWorn() ? &g_shop.good : reference(w);
+}
+// Worker fiber: what fell off p back on, by its keys; nothing comes off. True: p is whole.
+bool shopPut(int w, const Ped& p, const char* whom) {
+    if (shopLooks(p, w) == lookguard::Is::Whole) return true;
+    const Snap* const look = shopLook(w);
+    std::vector<metaped::Worn> now;
+    if (!look || !readRaw(p, &now)) return false;
+    const std::vector<metaped::Worn> want = look->pieces;
+    const auto has = [](const std::vector<metaped::Worn>& v, uint32_t item) {
+        return std::any_of(v.begin(), v.end(), [item](const metaped::Worn& x) { return x.item == item; });
+    };
+    std::vector<std::pair<uint32_t, metaped::PieceKey>> keys;
+    std::string names;
+    int none = 0;
+    for (const bool body : {true, false})  // the head and the body itself first
+        for (const metaped::Worn& x : want) {
+            if (metaped::bodyPart(x.cat) != body || artIsOff(w, x.item)) continue;
+            const bool one = metaped::listable(x.cat) || metaped::hair(x.cat) || metaped::bodyPart(x.cat);
+            const bool fresh = std::any_of(now.begin(), now.end(), [&](const metaped::Worn& y) { return y.cat == x.cat && y.item && !has(want, y.item); });
+            if (!lookguard::comesBack(metaped::covers(x.cat), one, has(now, x.item), fresh)) continue;
+            metaped::PieceKey k = x.key;
+            if (x.keyAt < 0 && !(x.style && metaped::pieceKey(p, x.item, &k, nullptr, x.style)) && !metaped::pieceKey(p, x.item, &k)) { ++none; continue; }
+            keys.push_back({x.item, k});
+            names += " " + metaped::name(x.cat);
+        }
+    for (int i = 0; i < 40 && std::any_of(keys.begin(), keys.end(), [](const auto& k) { return metaped::pieceLoaded(k.second) == 0; }); ++i) {
+        if (i % 10 == 0) for (const auto& k : keys) metaped::requestPiece(k.second, nullptr);
+        WAIT(50);
+        if (!game::exists(p)) return false;
+    }
+    int put = 0;
+    for (const auto& k : keys) put += metaped::waitRoom(p, k.first) && metaped::wearPiece(p, k.second) ? 1 : 0;
+    lookguard::Is is = lookguard::Is::Unknown;
+    for (int i = 0; i < 10 && is != lookguard::Is::Whole; ++i) {
+        WAIT(50);
+        is = shopLooks(p, w);
+    }
+    util::log("failsafe: shop menu: %s had %zu pieces left: %d of %zu put back (%d without a key): %s;%s", whom, now.size(), put, keys.size(), none,
+              is == lookguard::Is::Whole ? "whole again" : "still broken", names.substr(0, 400).c_str());
+    return is == lookguard::Is::Whole;
+}
+// Worker fiber: you, whole again: by the keys, and where that doesn't do it (hard) the lead's own look 0 and everything you had on over it.
+bool shopMendMe(bool hard) {
+    const int w = game::lead();
+    const Ped me = game::me();
+    if (w < 0 || !game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)) return true;  // nobody of ours to mend
+    const lookguard::Is is = shopLooks(me, w);
+    if (is == lookguard::Is::Whole) return true;
+    if (is == lookguard::Is::Broken) g_shop.w = w, g_shop.mended = true;  // the game may keep the broken look: written anew once you're whole
+    if (shopPut(w, me, "you")) return true;
+    const Snap* const look = shopLook(w);
+    if (!hard || !look || lookWorn()) return false;
+    std::vector<metaped::Worn> want = look->pieces, now;
+    readRaw(me, &now);
+    for (const metaped::Worn& x : now) {  // what the shop gave you since; a new hairstyle in the old one's place
+        if (!x.item || metaped::covers(x.cat) || std::any_of(want.begin(), want.end(), [&x](const metaped::Worn& y) { return y.item == x.item; })) continue;
+        if (metaped::hair(x.cat)) want.erase(std::remove_if(want.begin(), want.end(), [&x](const metaped::Worn& y) { return y.cat == x.cat; }), want.end());
+        want.push_back(x);
+    }
+    want.erase(std::remove_if(want.begin(), want.end(), [w](const metaped::Worn& x) { return artIsOff(w, x.item); }), want.end());
+    const Snap s = *look;
+    if (!repairBody(w, me, &s)) return false;
+    std::vector<metaped::Worn> left;
+    wardrobe::wearExactly(me, want, i18n::tr(whoName(w)), &left);
+    return shopLooks(me, w) == lookguard::Is::Whole;
 }
 const Snap* pick(int w, bool golden) {
     const Snap& a = golden ? g_golden[w] : g_latest[w];
     const Snap& b = golden ? g_latest[w] : g_golden[w];
     return !a.empty() ? &a : !b.empty() ? &b : nullptr;
 }
+// A repair nobody asked for puts back what fell off, not a tattoo the player took off since the point: one taken off this session, or one the
+// wardrobe had as worn then and hasn't now. (Restore Character does bring it back: it's how you looked.)
+void leaveOff(int w, Snap* s) {
+    bool ok = false;
+    const std::vector<uint32_t> now = wardrobe::wornItems(&ok);
+    ok = ok && !now.empty() && game::lead() == w;  // nothing worn at all is a wardrobe that fell apart too, not a choice
+    const auto in = [](const std::vector<uint32_t>& v, uint32_t i) { return std::find(v.begin(), v.end(), i) != v.end(); };
+    std::string names;
+    const auto gone = [&](uint32_t item, uint32_t cat) {
+        if (ok && in(now, item)) return false;  // worn again since: an outfit, the game's own parlour, another save
+        if (!tattoos::is(cat) && !wardrobe::tattooItem(item)) return artIsOff(w, item);
+        return artIsOff(w, item) || (ok && in(s->wardrobe, item));
+    };
+    s->pieces.erase(std::remove_if(s->pieces.begin(), s->pieces.end(), [&](const metaped::Worn& x) {
+        if (metaped::bodyPart(x.cat) || !gone(x.item, x.cat)) return false;
+        names += util::fmt(" %08X", x.item);
+        return true;
+    }), s->pieces.end());
+    std::vector<uint32_t> worn;
+    for (const uint32_t i : s->wardrobe) if (!gone(i, 0)) worn.push_back(i);
+    s->wardrobe = worn;
+    // and what they got since stays theirs: put on here, or still on them now, and marked worn
+    std::vector<metaped::Worn> body;
+    if (ok && !game::transformed()) readRaw(game::me(), &body);
+    std::string got;
+    if (ok && !s->pieces.empty())
+        for (const uint32_t i : now) {
+            const auto on = std::find_if(body.begin(), body.end(), [i](const metaped::Worn& x) { return x.item == i; });
+            if (on == body.end() && !g_artOn[w].count(i)) continue;
+            metaped::Worn x;
+            if (on != body.end()) x = *on;
+            else x.item = i, x.cat = tattoos::slotOf(i), x.keyAt = -1;
+            if (!tattoos::bodyArt(x.cat) && !wardrobe::tattooItem(i)) continue;
+            if (!s->wardrobe.empty() && !in(s->wardrobe, i)) s->wardrobe.push_back(i);
+            if (std::any_of(s->pieces.begin(), s->pieces.end(), [i](const metaped::Worn& y) { return y.item == i; })) continue;
+            s->pieces.push_back(x);
+            got += util::fmt(" %08X", i);
+        }
+    if (!got.empty()) util::log("failsafe: %s: put on since the restore point, so kept on:%s", whoName(w), got.c_str());
+    if (!names.empty()) util::log("failsafe: %s: taken off since the restore point, so left off:%s", whoName(w), names.c_str());
+}
 // Worker fiber: lead w back to their restore point (see the file's notes). quiet: no "already" notices (Restore Both).
 bool restoreHere(int w, bool golden, bool automatic = false) {
     load();
     struct Busy { bool was = g_restoring; Busy() { g_restoring = true; } ~Busy() { g_restoring = was; } } busy;  // no capture meanwhile
     const Snap* sp = pick(w, golden);
-    const Snap s = sp ? *sp : Snap{};
+    Snap s = sp ? *sp : Snap{};
+    if (automatic) leaveOff(w, &s);
+    else g_artOff[w].clear(), g_artOn[w].clear();
     for (int i = 0; i < 100 && (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()); ++i) WAIT(100);
     if (game::exists(game::me()) && ENTITY::IS_ENTITY_DEAD(game::me())) {
         util::notify("%s", i18n::tr("Restore Character: not while you're down. Try again once you're back on your feet").c_str());
@@ -453,8 +647,10 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     util::log("failsafe: %s built afresh from their story record: %s", whoName(w), built ? "ok" : "FAILED");
     WAIT(300);
     Ped me = game::me();
+    bool noRoom = false;
+    wearlook::ownLookFirst(me);  // 0.15.5 (#494): else a child's look the build brought back would be kept as theirs
     // 3. the head and body, if the record didn't bring them (a save that baked the damage in)
-    repairBody(w, me, s.empty() ? nullptr : &s);
+    repairBody(w, me, s.empty() ? nullptr : &s, &noRoom);
     // 4. every saved piece, 1:1 (body parts are never taken off; hair only once the saved hair is on)
     std::vector<metaped::Worn> left;
     me = game::me();
@@ -463,11 +659,16 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
     Health h;
     healthNow(me, w, &h);
     if (!whole(h, w)) {
-        repairBody(w, me, s.empty() ? nullptr : &s);
+        repairBody(w, me, s.empty() ? nullptr : &s, &noRoom);
         healthNow(me, w, &h);
     }
-    const bool ok = whole(h, w);
     if (game::exists(me) && !player::state().invisible) ENTITY::SET_ENTITY_VISIBLE(me, TRUE);
+    if (metaped::handsOff(me)) {  // 0.15.5 (#494): still in that look: whole, but not them, and never kept or written as theirs
+        util::log("failsafe: %s is still in a look that's never changed piece by piece: not restored", whoName(w));
+        util::notify(i18n::tr("Restore Character: couldn't get back to %s: %s").c_str(), i18n::tr(whoName(w)).c_str(), i18n::tr("try again on foot, outside a mission").c_str());
+        return false;
+    }
+    const bool ok = whole(h, w);
     std::vector<metaped::Worn> raw;
     readRaw(me, &raw);
     if (ok) wearlook::adopt(w, keepable(raw));
@@ -487,6 +688,11 @@ bool restoreHere(int w, bool golden, bool automatic = false) {
             util::notify(i18n::tr("%s had no head or body (a save made in another look): Aerosine put them back as at %s.%s").c_str(), i18n::tr(whoName(w)).c_str(),
                          dateOf(s).c_str(), (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
         return true;
+    }
+    if (!ok && noRoom) {  // not the save's fault: what they need couldn't be asked for
+        util::notify(i18n::tr("Restore Character: %s still has %s. The game has no room to load more clothes right now: try again in a minute, or restart the game").c_str(),
+                     i18n::tr(whoName(w)).c_str(), i18n::tr(missingText(h, w, false)).c_str());
+        return false;
     }
     if (!ok) {
         util::notify(i18n::tr("Restore Character: %s still has %s. The save's record of them is damaged: load an earlier save (ViceHook.log, \"failsafe\")").c_str(),
@@ -577,6 +783,7 @@ void autoTick(double now) {
         }
     }
     if (g_brokenSince[w] < 0 || !g_auto || now - g_brokenSince[w] < kAutoAfter) return;
+    if (nativeWardrobe::hereBusy()) return;  // a shop menu is mended as it runs (shopTick): the look of the session's start isn't it
     if (weatherfix::missionNow() == 1) return;  // a mission's or activity's outfit isn't ours to undo: in free roam
     if (now - g_autoWin[w] > kAutoWindow) g_autoWin[w] = now, g_autoDone[w] = 0;
     if (g_autoDone[w] >= kAutoMost) {
@@ -601,6 +808,69 @@ void autoTick(double now) {
     });
 }
 
+// UI fiber, every frame: you and the menu's copy of you in a shop menu, and you for a while after it (see Shop).
+void shopTick(double now) {
+    Shop& s = g_shop;
+    const bool busy = nativeWardrobe::hereBusy();
+    if (busy) {
+        if (!s.open) s.open = true, s.tries[0] = s.tries[1] = 0, s.since[0] = s.since[1] = {}, s.wholeSince = -1, s.next = 0, s.seen.clear();
+        // the mod shop, or a menu from before a reload: nobody said that it opens (whole looks are kept from here on)
+        if (const int lead = game::lead(); lead >= 0 && s.w != lead) s.w = lead, s.good = Snap{}, s.own = 0, s.look = s.mended = false, s.seen.clear();
+        s.until = now + kShopAfter;
+    } else s.open = false;
+    if (wardrobe::shopAway() && s.w == game::lead()) s.until = (std::max)(s.until, now + 5.0);
+    if (now >= s.until) {
+        s.mended = false;
+        s.since[0] = s.since[1] = {};
+        return;
+    }
+    if (now < s.next) return;
+    s.next = now + 0.2;
+    const Ped me = game::me();
+    const int w = game::lead();
+    if (g_restoring || jobs::busy()) return;  // (a job of ours may be dressing you)
+    if (w < 0 || w != s.w || !game::exists(me) || ENTITY::IS_ENTITY_DEAD(me) || CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() ||
+        game::transformed() || game::restorable()) {
+        s.since[0] = s.since[1] = {};
+        s.wholeSince = -1;
+        return;
+    }
+    const auto due = [&](int i, lookguard::Is is) {  // broken for long enough, and not tried a moment ago
+        return s.since[i](is, now, kShopBroken) && now - s.triedAt[i] >= 1.0 && s.tries[i] < kShopTries[i];
+    };
+    std::vector<metaped::Component> look;
+    if (!metaped::look(me, &look, nullptr)) return;
+    if (s.seen.empty() || s.since[0].at >= 0 || metaped::differs(s.seen, look)) {
+        const lookguard::Is is = shopLooks(me, w);
+        if (is == lookguard::Is::Unknown) return;
+        s.seen = look;
+        if (is == lookguard::Is::Whole) shopKeep(me, w);
+        else if (s.since[0].at < 0) util::log("failsafe: shop menu: you fell apart: %zu pieces left of %zu", look.size(), s.good.pieces.size());
+        if (due(0, is)) {
+            s.triedAt[0] = now;
+            const bool hard = ++s.tries[0] > 2;
+            jobs::post("Repairing your character", [hard] { shopMendMe(hard); g_shop.seen.clear(); });
+            return;
+        }
+    }
+    if (s.since[0].at >= 0) { s.wholeSince = -1; return; }
+    if (s.wholeSince < 0) s.wholeSince = now;
+    if (const Ped copy = nativeWardrobe::menuCopy(); !(copy == Ped{})) {
+        if (due(1, shopLooks(copy, w))) {
+            s.triedAt[1] = now;
+            ++s.tries[1];
+            jobs::post("Repairing your character", [w, copy] { if (nativeWardrobe::menuCopy() == copy) shopPut(w, copy, "the menu's copy of you"); });
+            return;
+        }
+    } else s.since[1] = {};
+    if (busy || wardrobe::shopAway() || !s.mended || now - s.wholeSince < 1.0) return;
+    if (jobs::post("Repairing your character", [w] {  // the game may keep the broken look for its next save
+            std::string why;
+            if (game::lead() == w && shopLooks(game::me(), w) == lookguard::Is::Whole && !lookWorn() && !wardrobe::keepInSave(game::me(), w ? kJason : kLucia, &why))
+                util::log("failsafe: shop menu: %s's look not written as the outfit the game keeps: %s", whoName(w), why.c_str());
+        })) s.mended = false;
+}
+
 // ---- 0.13.1: the game's saves wait while the lead you play isn't themselves ------------------------------------
 bool saveApi(double now) {
     if (g_holdFn) return true;
@@ -610,6 +880,7 @@ bool saveApi(double now) {
     if (!vh) return false;
     g_holdFn = reinterpret_cast<HoldFn>(reinterpret_cast<void*>(GetProcAddress(vh, "holdGameSaves")));
     g_runningFn = reinterpret_cast<RunningFn>(reinterpret_cast<void*>(GetProcAddress(vh, "autosaveRunning")));
+    g_dropFn = reinterpret_cast<DropFn>(reinterpret_cast<void*>(GetProcAddress(vh, "dropHeldSaves")));
     if (!g_holdFn && !g_saveNoApiSaid) {
         g_saveNoApiSaid = true;
         util::log("failsafe: this ViceHook can't hold the game's saves (0.9.1 and newer can): saves aren't held");
@@ -617,12 +888,17 @@ bool saveApi(double now) {
     return g_holdFn != nullptr;
 }
 int saveReason() {
-    if (game::transformed()) return g_holdModel ? kModel : kNoReason;  // a model: the lead's look isn't what's saved
+    const bool emptied = g_goneSince >= 0 && util::now() - g_goneHold < kEmptiedHold;
+    if (fulltest::holds()) return kTest;  // lab builds: the 64-piece test's pieces are on the lead you play
+    if (game::transformed()) return g_holdModel ? kModel : emptied ? kEmptied : kNoReason;  // a model: the lead's look isn't what's saved
     const int w = game::lead();
     if (g_restoring || (w >= 0 && g_brokenSince[w] >= 0)) return kBroken;  // and while a restore runs: never a save of half a repair
+    // 0.15.5: undressed for a shop menu, broken in one, or mended there and not written as the outfit the game keeps yet
+    if (w >= 0 && (wardrobe::shopAway() || (w == g_shop.w && (g_shop.since[0].at >= 0 || g_shop.mended)))) return kShop;
     // Not read since a new ped or a job of Kerosene's (a look changed): a save waits for that read (bounded: a look
     // Kerosene can't read never keeps the saves waiting)
     if (w >= 0 && g_uncheckedSince >= 0 && util::now() - g_uncheckedSince < kUncheckedHold) return kUnchecked;
+    if (emptied) return kEmptied;  // 0.15.5 (#454): never over a good save
     if (wearlook::onMask()) return kLookOn;
     // 0.14.2 (#364): a change of Kerosene's to their clothes not written for the save yet (Keep Changes in Save): the
     // save waits for it (bounded: the wardrobe lets a write go after 90 s, and drops it in a mission)
@@ -630,9 +906,14 @@ int saveReason() {
     return kNoReason;
 }
 const char* reasonText(int r) {
+#ifdef KEROSENE_FULLTEST
+    if (r == kTest) return "the 64-piece test runs";
+#endif
     return r == kModel ? "you're not Jason or Lucia" : r == kBroken ? "the lead you play has no head or body"
+         : r == kShop ? "a shop menu has the lead you play undressed, or they're put right after one"
          : r == kUnchecked ? "the lead you play is checked after a change"
-         : r == kKeeping ? "a change to the lead's clothes is written for the save" : "a look of Wear Their Look is on";
+         : r == kKeeping ? "a change to the lead's clothes is written for the save"
+         : r == kEmptied ? "the inventory reads empty" : "a look of Wear Their Look is on";
 }
 // 0.14.2 (#364): when the game is seen saving, into Kerosene\keep_changes.log with Keep Changes in Save's steps, so a
 // report shows whether a save went by while a change waited (ViceHook.log starts afresh at each start).
@@ -652,23 +933,94 @@ void saveSeenTick(double now) {
     if (running != 1 && was == 1) wardrobe::keepLog("the game's save is done");
     was = running;
 }
+// The held outfits taken out go back, unless the look they were made for is off or the game holds another one by now.
+void heldBack(const char* when) {
+    const int on = wearlook::onMask();
+    for (int i = 0; i < 2; ++i) {
+        if (!g_heldWas[i]) continue;
+        const uint32_t ch = i ? kJason : kLucia;
+        if (!(on & (1 << i))) {  // Revert, Restore or an outfit meanwhile: made for a look they don't wear any more
+            util::log("failsafe: %s: %s's look came off: held outfit %08X, made for it, not put back", when, whoName(i), g_heldWas[i]);
+            g_heldWas[i] = 0;
+            continue;
+        }
+        const bool back = wardrobe::heldOutfitOf(ch) == 0;  // the game didn't hold another one meanwhile
+        if (back) wardrobe::setHeldOutfitOf(ch, g_heldWas[i]);
+        util::log("failsafe: %s: %s's held outfit %08X %s", when, whoName(i), g_heldWas[i], back ? "back" : "left (the game holds another one now)");
+        g_heldWas[i] = 0;
+    }
+}
+// 0.15.5 (#454): during a mission or activity no save waits for a look, so the outfits the game made for the look come out
+// of what it holds when one starts, and go back after it. Only the ones it already held in free roam: one that's new may be
+// the mission's own, and stays.
+void missionTick(double now) {
+    g_mission = weatherfix::missionNow() == 1;
+    if (!g_mission) {
+        if (g_heldForMission) {
+            if (g_saveStep || now - g_missionSeen < kAfterMission) return;
+            g_heldForMission = false;
+            heldBack("after the mission");
+        }
+        if (now < g_heldLookAt) return;
+        g_heldLookAt = now + 1.0;
+        const int on = wearlook::onMask();
+        for (int i = 0; i < 2; ++i) g_heldFree[i] = on & (1 << i) ? wardrobe::heldOutfitOf(i ? kJason : kLucia) : 0;
+        return;
+    }
+    const bool started = now - g_missionSeen >= kAfterMission;
+    g_missionSeen = now;
+    if (!started) return;
+    const int on = wearlook::onMask();
+    for (int i = 0; i < 2; ++i) {
+        if (!(on & (1 << i))) continue;
+        g_heldForMission = true;
+        const uint32_t ch = i ? kJason : kLucia;
+        const uint32_t held = wardrobe::heldOutfitOf(ch);
+        if (g_heldWas[i] || !held || held != g_heldFree[i]) continue;
+        g_heldWas[i] = held;
+        wardrobe::setHeldOutfitOf(ch, 0);
+        util::log("failsafe: a mission or activity started: %s's held outfit %08X (made for their look) out until it's over", whoName(i), held);
+    }
+}
 void saveGuardTick(double now) {
+    missionTick(now);
     if (g_cantHold) return;
     if (g_saveStep == 1) {  // a save let go with the held outfits taken out: once it's written, they go back
         const int running = g_runningFn ? g_runningFn() : -1;
         if ((now - g_saveLetGoAt < 3.0 || running == 1) && now - g_saveLetGoAt < 20.0) return;
-        for (int i = 0; i < 2; ++i) {
-            if (!g_heldWas[i]) continue;
-            const uint32_t ch = i ? kJason : kLucia;
-            const bool back = wardrobe::heldOutfitOf(ch) == 0;  // the game didn't hold another one meanwhile
-            if (back) wardrobe::setHeldOutfitOf(ch, g_heldWas[i]);
-            util::log("failsafe: the save is written: %s's held outfit %08X %s", whoName(i), g_heldWas[i], back ? "back" : "left (the game holds another one now)");
-            g_heldWas[i] = 0;
-        }
         g_saveStep = 0;
+        if (g_mission) g_heldForMission = true;  // 0.15.5: after the mission
+        else heldBack("the save is written");
         return;
     }
-    const int why = saveReason();
+    if (g_mission && g_goneSince >= 0) g_goneHold = now;  // the 10 minutes count from the mission's end
+    int why = saveReason();
+    // (kUnchecked too: a retry makes a new ped, and what it wears and carries isn't known until it's been read)
+    if (g_mission && (why == kEmptied || why == kBroken || why == kShop || why == kUnchecked || why == kTest) && saveApi(now) && g_dropFn) {
+        // Only the autosave waits: a snapshot the mission asks for is let go in the same tick, without the autosave.
+        const uint32_t waiting = g_holdFn(kHoldMs);
+        if (waiting != 0xFFFFFFFFu) {
+            if (!g_holdSaid && why != kUnchecked) {
+                g_holdSaid = true;
+                util::log("failsafe: the game's autosave waits while %s (a mission or activity is on: its own snapshots don't)", reasonText(why));
+            }
+            g_holding = true;
+            if (waiting & ~kAutosaveBit) {
+                if (waiting & kAutosaveBit) g_dropFn(kAutosaveBit);  // the game asks for it again
+                g_holdFn(0);
+            }
+            return;
+        }
+    }
+    if (g_mission && why != kNoReason && why != kModel) {  // 0.15.5 (#454): a mission's snapshots never wait (see the file's notes)
+        if (g_holding) {
+            const uint32_t waiting = g_holdFn(kHoldMs);
+            // the autosave was held for a reason: the game asks for it again
+            if (waiting != 0xFFFFFFFFu && (waiting & kAutosaveBit) && why != kLookOn && g_dropFn) g_dropFn(kAutosaveBit);
+            util::log("failsafe: a mission or activity is on: the game's saves don't wait during it (%s; waiting 0x%X)", reasonText(why), waiting);
+        }
+        why = kNoReason;
+    }
     if (why == kNoReason) {
         if (g_holding) {
             g_holdFn(0);
@@ -679,7 +1031,7 @@ void saveGuardTick(double now) {
         return;
     }
     if (!saveApi(now)) return;
-    const uint32_t waiting = g_holdFn(kHoldMs);
+    const uint32_t waiting = g_holdFn(why == kTest ? 10000 : kHoldMs);  // the test's outlasts a reload of Kerosene
     if (waiting == 0xFFFFFFFFu) {
         g_cantHold = true;
         g_holding = false;
@@ -696,11 +1048,12 @@ void saveGuardTick(double now) {
         g_waitSince = now;
         util::log("failsafe: a save of the game's waits (%s, 0x%X)", reasonText(why), waiting);
     }
+    if (why == kTest) g_waitSince = now;  // the minute that a wait is said after counts from its end
     if (why == kKeeping) {  // 0.14.2 (#364): the noted change written first; the save goes ahead once it's done
         wardrobe::writeForSave();
         return;
     }
-    if (why == kLookOn && !jobs::busy() && !g_restoring && weatherfix::missionNow() != 1) {
+    if (why == kLookOn && !jobs::busy() && !g_restoring) {
         // The look stays on you; the outfits the game made for it come out of what the save holds while it's written.
         for (int i = 0; i < 2; ++i) {
             if (!(wearlook::onMask() & (1 << i))) continue;
@@ -719,13 +1072,93 @@ void saveGuardTick(double now) {
         util::log("failsafe: the save goes ahead, with Jason and Lucia as themselves in it");
         return;
     }
-    if (!g_saidWait && now - g_waitSince > 60.0 && why != kKeeping) {
+    if (!g_saidWait && now - g_waitSince > 60.0 && why != kKeeping && why != kShop && why != kEmptied && why != kTest) {  // kEmptied said it itself
         g_saidWait = true;
         util::notify("%s", i18n::tr(why == kModel ? "The game's autosave waits until you're Jason or Lucia again (a save made as someone else loads "
                                                     "wrong). To save anyway: Restore Character (Failsafe) > Hold Saves While a Model"
                                                   : "The game's autosave waits until your character has a head and body again (Model Changer > Restore Character)")
                                .c_str());
     }
+}
+// ---- 0.15.5 (#454): the inventory read empty -------------------------------------------------------------------
+// Everything Jason and Lucia carry is in one inventory: a root with a character node each (inventory.cpp's notes). What's
+// counted: the pieces in their containers (guns, tools, ammo) and in their pockets, both leads together. Gone means:
+//   - the wardrobe, which no story part takes, isn't in an inventory it was in before (-1), or
+//   - neither lead has a thing left, and cash and BuckMe are at $0 too, where there was both (a part of the story that
+//     takes a lead's guns leaves the other's, and the bank).
+// Every 5 s in control: the two balances, and whether the wardrobe is there (one native). The things are only counted (a
+// few dozen calls) until it's known that there are some, and again when both balances read $0. An inventory not seen
+// filled first (a mission's own) never counts, nor one whose balances can't be read (another game build).
+constexpr uint64_t kGuidOf = 0xE7A37576779202C1ull;  // INVENTORY_GET_GUID_FROM_ITEMID, as in inventory.cpp
+constexpr uint32_t kWardrobeItem = 0x350BCC77u, kWardrobeSlot = 0x3DABBFA7u, kCharacterNode = 0x4F31C2D3u, kPockets = 0xDFB35A06u;
+int thingsIn(int inv, bool count) {
+    alignas(16) uint64_t zero[4] = {}, g[4] = {};
+    if (!vh::invoke<BOOL>(kGuidOf, inv, zero, kWardrobeItem, kWardrobeSlot, g)) return -1;
+    if (!count) return 0;
+    inv::PartRec r;
+    for (int up = 0; up < 16 && inv::recOf(inv, g, &r); ++up) {
+        if (!(r.u32(0x14) | r.u32(0x18) | r.u32(0x1C) | r.u32(0x20))) break;
+        memcpy(g, r.b + 0x14, 16);
+    }
+    if (!inv::recOf(inv, g, &r)) return -2;
+    int n = 0, nodes = 0;
+    for (uint32_t i = 0; i < std::min<uint32_t>(r.kids(), 256) && nodes < 2; ++i) {
+        inv::PartRec c;
+        if (!inv::childOf(inv, g, i, &c) || c.item() != kCharacterNode) continue;
+        ++nodes;
+        uint64_t node[2];
+        memcpy(node, c.b, 16);
+        for (uint32_t k = 0; k < std::min<uint32_t>(c.kids(), 256); ++k) {
+            inv::PartRec x;
+            if (!inv::childOf(inv, node, k, &x) || x.item() == kWardrobeItem) continue;
+            n += x.slot() == kPockets ? 1 : int(x.kids());
+        }
+    }
+    return nodes ? n : -2;  // -2: not to be read now
+}
+bool moneyNow(int64_t* total) {
+#if !(defined(_WIN32) && defined(_MSC_VER))
+    if (simMoney) { *total = simMoney(); return true; }
+#endif
+    int64_t all[4] = {};
+    if (wallet::balances(all) != wallet::Result::Ok) return false;
+    *total = std::max<int64_t>(0, all[0]) + std::max<int64_t>(0, all[1]);
+    return true;
+}
+void inventoryTick(double now) {
+    if (now < g_invNext) return;
+    g_invNext = now + (g_invEmpty ? kInvAgain : kInvEvery);
+    const Ped me = game::me();
+    if (me != g_invPed) { g_invPed = me; g_invPedSince = now; g_invEmpty = 0; }
+    if (game::lead() < 0 || game::transformed() || !game::exists(me) || ENTITY::IS_ENTITY_DEAD(me) || now - g_invPedSince < kAfterControl ||
+        CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() || !game::nativeOk(kGuidOf))
+        return;
+    const int inv = wardrobe::inventoryOf(me);
+    if (inv == 0 || inv == -1) return;  // none now: nothing to say about it
+    int64_t money = 0;
+    const bool read = moneyNow(&money);
+    if (!read && g_goneSince < 0) return;
+    InvSeen& seen = g_invSeen[inv];
+    const bool count = seen.had < kInvHad || !seen.money || money == 0 || g_goneSince >= 0;
+    const int n = thingsIn(inv, count);
+    const bool gone = seen.had >= kInvHad && (n == -1 || (count && n == 0 && read && money == 0 && seen.money));
+    if (!gone) {
+        g_invEmpty = 0;
+        if (n > seen.had) seen.had = n;
+        if (n > 0 && read && money > 0) seen.money = true;
+        if (n > 0 && g_goneSince >= 0) {
+            g_goneSince = -1;
+            util::log("failsafe: the inventory holds things again (%d): Aerosine writes to it as usual", n);
+        }
+        return;
+    }
+    if (g_goneSince >= 0 || ++g_invEmpty < kInvReads) return;
+    g_goneSince = g_goneHold = now;
+    g_invEmpty = 0;
+    util::log("failsafe: the inventory (%d) reads empty (%s), and held %d things before: Aerosine gives, pays and fills nothing until it holds "
+              "something again, and the autosave waits up to %.0f minutes", inv, n == -1 ? "no wardrobe in it" : "no things, no money", seen.had, kEmptiedHold / 60.0);
+    util::notify("%s", i18n::tr("Your guns, items and cash read as gone. Don't save the game: load your last save. If they're still gone, restart the "
+                                "game. Aerosine gives nothing until they're back").c_str());
 }
 }  // namespace
 
@@ -743,9 +1176,57 @@ bool broken() {
     return w >= 0 && health(game::me(), w) == 0;
 }
 
+bool inventoryGone(std::string* why) {
+    if (g_goneSince < 0) return false;
+    if (why) *why = "your inventory reads empty: load your last save";
+    return true;
+}
+
+void shopOpens() {
+    load();
+    const int w = game::lead();
+    if (w < 0) return;
+    if (g_shop.w != w) g_shop.good = Snap{}, g_shop.own = 0, g_shop.look = g_shop.mended = false;
+    g_shop.w = w;
+    g_shop.own = 0;  // what's on now is judged by itself: it may have changed a lot since the last menu
+    g_shop.seen.clear();
+    for (int i : {0, 1}) g_shop.tries[i] = 0, g_shop.since[i] = {};
+    if (!shopKeep(game::me(), w)) {
+        util::log("failsafe: shop menu: %s isn't whole as it opens", whoName(w));
+        if (!shopMendMe(true) || !shopKeep(game::me(), w)) return;
+    }
+    // one taken off once and worn again since (an outfit, the game's own parlour) is theirs again: the net puts it back like the rest
+    std::vector<uint32_t> again, marked;
+    for (const metaped::Worn& x : g_shop.good.pieces) if (tattoos::bodyArt(x.cat) && artIsOff(w, x.item)) again.push_back(x.item);
+    if (!again.empty()) marked = wardrobe::wornItems();
+    for (const uint32_t i : again) if (std::find(marked.begin(), marked.end(), i) != marked.end()) tattoos::putOnNow(w, i);
+}
+void artOff(int w, uint32_t item) {
+    if (w < 0 || w > 1 || !item) return;
+    g_artOff[w].insert(item);
+    g_artOn[w].erase(item);
+    if (g_shop.w != w) return;
+    auto& v = g_shop.good.pieces;
+    const size_t had = v.size();
+    v.erase(std::remove_if(v.begin(), v.end(), [item](const metaped::Worn& x) { return x.item == item; }), v.end());
+    if (v.size() == had) return;
+    g_shop.good.sig = sigOf(v, g_shop.good.model);
+    g_shop.own = (std::max)(0, g_shop.own - int(had - v.size()));  // else twenty of them off would read as a look that fell apart
+}
+void artOn(int w, uint32_t item) {
+    if (w < 0 || w > 1 || !item) return;
+    g_artOff[w].erase(item);
+    g_artOn[w].insert(item);
+    if (g_shop.w == w) g_shop.seen.clear();  // the whole look is kept again with it
+}
+bool shopMend() { load(); return shopMendMe(true); }
+bool shopWhole() { const int w = game::lead(); return w >= 0 && shopLooks(game::me(), w) == lookguard::Is::Whole; }
+
 void tick(double now) {
     load();
+    shopTick(now);       // 0.15.5: the shop menus where you stand
     autoTick(now);       // 0.13.1: Repair Automatically
+    inventoryTick(now);  // 0.15.5 (#454): the inventory read empty
     saveGuardTick(now);  // 0.13.1: the game's saves wait while the lead you play isn't themselves
     saveSeenTick(now);   // 0.14.2 (#364)
     if ((g_taken[0] || g_changed[0]) && (g_taken[1] || g_changed[1])) return;  // both kept: nothing more this session
@@ -792,6 +1273,9 @@ void beforeChange(const char* what) {
 
 bool* repairAuto() { load(); return &g_auto; }
 bool restoring() { return g_restoring; }
+#ifdef KEROSENE_FULLTEST
+bool saveRuns() { return g_runningFn && g_runningFn() == 1; }
+#endif
 bool savesHeld() { return g_holding || g_saveStep == 1; }
 void testHoldModel(bool on) { load(); g_holdModel = on; }
 void testAuto(bool on) { load(); g_auto = on; g_autoNext = 0; g_autoDone[0] = g_autoDone[1] = 0; g_autoSaid[0] = g_autoSaid[1] = false; }
@@ -917,10 +1401,21 @@ void testReset() {
     g_cantHold = g_holding = g_saidWait = g_holdSaid = false;
     g_saveStep = 0;
     g_waitSince = -1;
+    g_dropFn = nullptr;
+    g_mission = g_heldForMission = false;
+    g_missionSeen = -1e9;
+    g_heldLookAt = 0;
+    g_heldFree[0] = g_heldFree[1] = 0;
+    g_invSeen.clear();
+    g_invNext = g_invPedSince = 0;
+    g_goneSince = -1;
+    g_invEmpty = 0;
+    g_invPed = Ped{};
     g_loaded = false;
     g_written.clear();
     g_next = g_since = 0;
     g_lastMe = Ped{};
     g_restoring = false;
+    g_shop = Shop{};
 }
 }  // namespace failsafe

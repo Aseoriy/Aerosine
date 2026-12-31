@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cstring>
 #include <safetyhook.hpp>
+#include <vector>
 namespace drive {
 namespace {
 using Addr = uintptr_t;
@@ -294,6 +295,17 @@ bool layoutOk() {
     }
 }
 
+// 0.15.5 (#486): the hooks leave the game's code first; their memory is freed a moment later, when the threads inside are through.
+// reset() does both at once, but the game's own instructions run from that memory (at the mixer a call, which returns into
+// it), so a game thread caught inside crashed. The hooks come out each time you leave the car, switch Drivetrain & Sound
+// off or reload. Worker thread only: the wait holds up no frame.
+void takeOut(const std::vector<SafetyHookMid*>& hooks) {
+    for (auto* h : hooks)
+        if (*h) (void)h->disable();
+    Sleep(250);
+    for (auto* h : hooks)
+        h->reset();
+}
 // Keep this plugin alive only while the event listener exists. Never call
 // ViceHook natives, wait for a worker or install/remove a listener in DllMain.
 // On Insert the old owner stops receiving frames and the new one takes over.
@@ -314,9 +326,12 @@ void lifetime() {
                 break;
             }
         }
-        if (!ok)
+        if (!ok) {
+            std::vector<SafetyHookMid*> in;
             for (auto& f : fx)
-                f.reset();
+                in.push_back(&f);
+            takeOut(in);
+        }
         hasEffects = ok;
     }
     SafetyHookMid turbo;
@@ -348,21 +363,17 @@ void lifetime() {
     instrumentReady = false;
     wheelReady = false;
     wheelbrake::channel.cancel();
-    brake.reset();
     wheelFeed.wanted = 0;
-    wheels.reset();
-    dash.reset();
     turboReady = false;
     turboEngine = 0;
-    turbo.reset();
-    rpm.reset();
     while (users.load() != 0)
         Sleep(1);
     wanted = 0;
     hasEffects = false;
+    std::vector<SafetyHookMid*> all{&brake, &wheels, &dash, &turbo, &rpm, &listener};
     for (auto& f : fx)
-        f.reset();
-    listener.reset();
+        all.push_back(&f);
+    takeOut(all);
 }
 DWORD WINAPI soundWorker(void* module) {
     try {

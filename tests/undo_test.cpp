@@ -131,6 +131,9 @@ struct Game {
     struct { bool on; int list; uint32_t was, to; } hold = {};
     bool radio = true;    // you're in a car with one
     bool footShows = false;  // on foot the station from before still reads
+    bool vise = false;       // VISE's ViceHook.dll: a station that's removed keeps its place on the wheel, and no icon is taken
+    std::vector<std::string> places;  // there: each station that was added, by name
+    bool noIcons = false;    // ViceHook refuses them
     std::vector<uint32_t> tunes;  // what ViceHook was asked for
     std::map<int, int> markers;  // id -> how many times the game keeps it
     std::map<int, Follow> follow;  // of each marker ever made
@@ -388,6 +391,7 @@ static uint32_t fStationAdd(const char* id, const char* name, const wchar_t* fol
     const uint32_t hash = hashOf(id);
     if (stationAt(hash) || (g.unlucky && !strcmp(name, "Unlucky"))) return f(0u);
     g.stations.push_back({hash, 2, name, folder, 5});  // 5: Symphony FM's icon
+    if (g.vise) g.places.push_back(name);
     return f(hash);
 }
 static BOOL fStationRemove(uint32_t hash) {
@@ -405,6 +409,7 @@ static BOOL fStationIcon(uint32_t hash, uint64_t icon) {
     if (!icon) ++g.bad;
     RadioStation* s = stationAt(hash);
     if (!g.fiber || !s || s->whose != 2) return f(FALSE);
+    if (g.vise || g.noIcons) return f(FALSE);
     s->icon = icon;
     return f(TRUE);
 }
@@ -705,6 +710,8 @@ bool poseHookFirst() { return g.poseAsked = !g.poseWay; }
 bool holdsControl(Ped p, uint32_t id) { return g.holds.count({p.a, id}) != 0; }
 bool holdsBone(Ped p, int tag) { return g.holds.count({p.a, uint32_t(tag)}) != 0; }
 }
+static std::set<uint64_t> g_leftAlone;  // peds in the look of someone who is never changed (0.15.5, #494)
+namespace wearlook { bool leftAlone(const Ped& p) { return g_leftAlone.count(p.a) != 0; } }
 void* getGameBase() { return nullptr; }
 namespace vhx {
 const Calls& calls() {
@@ -736,6 +743,7 @@ const Calls& calls() {
     static const Calls none;
     return g_noCalls ? none : all;
 }
+bool viseBridge() { return g.vise; }
 State state(Feature f) { return g_noCalls || g_off.count(int(f)) ? State::OldViceHook : State::Ready; }
 }  // namespace vhx
 
@@ -762,6 +770,7 @@ static void newKerosene() {  // a fresh undo.cpp, as after an Insert reload; the
     g_list.clear(), g_todo.clear(), g_kept.clear(), g_stations.clear(), g_closed.clear(), g_known.clear(), g_grips.clear(), g_sirens.clear();
     g_parts.clear(), g_boneWaits.clear(), g_noBody.clear();
     g_tags.clear(), g_missing.clear(), g_following = false, g_loud = 1;
+    g_places.clear(), g_noIcon.clear();
     g_radio = Radio{}, g_sirenNext = 0, g_line = undo::Line{}, g_buttons.clear();
     for (bool& said : g_saidKind) said = false;
     g_pageTried = false, g_pageOpen = nullptr, g_opensPage = 0, g_pageDetour = nullptr;  // ViceHook takes the hook away
@@ -2020,6 +2029,128 @@ static void testSongs() {
     songs::g_looked = false, g_radioFound = false, songs::g_players = nullptr;
     check(undo::set(A, undo::station("my_fm"), fm("my_fm", "Mine", dir.c_str())) && stationAt(hash)->path == dir.wstring() && !songs::any(), "a game build where the radio isn't found: ViceHook plays them");
     fresh();
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+// With VISE's ViceHook.dll a station that's removed keeps its place on the wheel, one of the game's own (#614)
+static void testVise() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("kero_undo_vise_" + std::to_string(GetCurrentProcessId()));
+    const std::wstring one = (dir / "one").wstring(), two = (dir / "two").wstring();
+    fs::create_directories(one), fs::create_directories(two);
+    std::ofstream(fs::path(one) / "a.mp3") << "x", std::ofstream(fs::path(two) / "b.mp3") << "x", std::ofstream(fs::path(two) / "c.mp3") << "x";
+    const uint32_t on = 1;
+    memcpy(g_radioIs + 0x200, &on, 4), g_radioIs[0x3D7] = 1;
+    const auto begin = [](bool vise, bool plays = true) {
+        fresh();
+        g.vise = vise, g_radioFound = plays, songs::g_looked = false, songs::g_players = nullptr;
+        songs::g_stations.clear(), songs::g_hearing = 0, songs::g_sound = 0;
+    };
+    const auto is = [](size_t places) { return g.places.size() == places; };
+
+    // KERO Radio's and an addon's
+    for (const Owner o : {K, A}) {
+        const std::string whose = o == K ? "KERO Radio: " : "an addon's: ", id = o == K ? "radio_kerosene" : "radio_x.fm";
+        const Key key = undo::station(id.c_str());
+        const uint32_t hash = hashOf(id.c_str());
+        const auto value = [&](const char* name, const std::wstring& path, uint64_t icon) { return fm(id.c_str(), name, path.c_str(), icon); };
+        begin(true);
+        check(undo::set(o, key, value("One", one, 77)) && stationAt(hash) && songs::count(hash) == 1 && is(1), whose + "the icon is refused, the station stays");
+        check(!fs::exists(stationAt(hash)->path), whose + "VISE gets a folder that isn't there");
+        bool ok = true;
+        for (int i = 0; i < 10; ++i) {
+            const int calls = g.radioCalls;
+            undo::unset(o, key);
+            ok = ok && stationAt(hash) && !songs::any() && undo::g_stations.empty() && !undo::onTop(o, key);
+            ok = ok && undo::set(o, key, value("One", one, 77)) && songs::count(hash) == 1 && g.radioCalls == calls;
+        }
+        check(ok && is(1), whose + "10 times off and on: one place", std::to_string(g.places.size()));
+        check(logged("took no icon") == 1 && logged("takes the place of one of the game's") == 1 && logged("is used again") == 10 && !logged("didn't remove"), whose + "the log says so, the icon once");
+
+        playerPicks(hash), frames(20);
+        check(g.sounds.size() == 1, whose + "picked on the wheel: its song plays");
+        int calls = g.radioCalls;
+        check(undo::set(o, key, value("One", one, 78)) && g.radioCalls == calls + 1 && undo::set(o, key, value("One", one, 0)) && g.radioCalls == calls + 1 && is(1) && g.sounds.size() == 1, whose + "another icon, then none: it's asked for, no more, and the song goes on");
+        check(undo::set(o, key, value("One", two, 0)) && g.radioCalls == calls + 1 && is(1) && songs::count(hash) == 2 && g.sounds.empty(), whose + "another folder: its songs, the same place");
+        frames(2);
+        check(g.sounds.size() == 1 && undo::set(o, key, value("One", two, 0)) && g.sounds.size() == 1, whose + "they play, and the same again does nothing");
+        check(undo::set(o, key, value("Two", two, 0)) && is(2) && g.places.back() == "Two" && stationAt(hash)->name == "Two" && songs::count(hash) == 2, whose + "another name: made anew");
+        undo::unset(o, key);
+        check(undo::set(o, key, value("Two", one, 5)) && is(2) && songs::count(hash) == 1, whose + "off, and on with another folder: the same place");
+        undo::unset(o, key);
+        check(undo::set(o, key, value("Three", one, 0)) && is(3) && stationAt(hash)->name == "Three" && undo::g_places.size() == 1, whose + "off, and on under another name: a new one");
+        undo::unset(o, key);
+        check(undo::set(o, key, value("Three", one, 0)) && is(3), whose + "which is kept as well");
+
+        // An Insert reload: VISE drops the stations of a plugin that goes
+        g.fiber = false, undo::unload(), g.stations.pop_back(), g.fiber = true;
+        const std::vector<std::string> was = g.places;
+        newKerosene();
+        check(undo::set(o, key, value("Three", one, 77)) && g.places.size() == was.size() + 1, whose + "a reload: one more place");
+        undo::unset(o, key), undo::set(o, key, value("Three", one, 77));
+        check(g.places.size() == was.size() + 1, whose + "and only one");
+    }
+
+    // The player listens to it: off puts the radio back, on again leaves a player who's still on it there
+    const Key key = undo::station("my_fm");
+    const uint32_t hash = hashOf("my_fm");
+    const Value value = fm("my_fm", "Mine", one.c_str(), 77);
+    begin(true);
+    undo::set(A, key, value), frames(20), playerPicks(hash), frames(20), undo::clear(A), frames(1);
+    check(g.sounds.empty() && stationAt(hash), "the addon stops: silent at once");
+    frames(5, 1.1);
+    check(g.plays == kOwnFm, "and the radio is on the station from before");
+    undo::set(A, key, value), playerPicks(hash), frames(20), undo::unset(A, key), undo::set(A, key, value), frames(5, 1.1);
+    check(g.plays == hash && g.sounds.size() == 1 && is(1), "off and on at once: it plays on");
+    undo::set(A, kTune, tuneTo("my_fm")), undo::unset(A, key);
+    check(!undo::count(A, Kind::RadioTune) && !onAir() && !undo::set(A, kTune, tuneTo("my_fm")) && !onAir(), "a tune to it goes with it, and there's none to one that's off");
+
+    // Two on one station
+    begin(true);
+    undo::set(B, key, value), undo::set(A, key, fm("my_fm", "Mine", two.c_str(), 0)), undo::stop(A, "a");
+    check(is(1) && songs::count(hash) == 1 && undo::onTop(B, key), "two on one station, one stops: the other's songs, in the same place");
+    undo::stop(B, "b");
+    check(is(1) && !songs::any() && undo::g_stations.empty(), "both stop");
+
+    // A fault in each call: at the most the add's own place is lost
+    for (int in = 1; in <= 2; ++in) for (const bool after : {false, true}) {
+        begin(true);
+        g.faultIn = in, g.faultAfter = after;
+        survives([&] { undo::set(A, key, value); });
+        g.faultIn = 0;
+        undo::unset(A, key);
+        for (int i = 0; i < 5; ++i) undo::set(A, key, value), undo::unset(A, key);
+        check(g.places.size() <= (in == 1 && after ? 2u : 1u) && undo::set(A, key, value) && songs::count(hash) == 1, "a fault in call " + std::to_string(in) + ": one place all the same", std::to_string(g.places.size()));
+    }
+
+    // ViceHook would play the songs: only taking it off makes it silent
+    begin(true, false);
+    check(undo::set(A, key, value) && stationAt(hash)->path == one && is(1), "VISE plays the folder: the icon doesn't matter there either");
+    const int calls = g.radioCalls;
+    check(undo::set(A, key, fm("my_fm", "Mine", one.c_str(), 78)) && undo::set(A, key, fm("my_fm", "Mine", one.c_str(), 0)) && g.radioCalls == calls + 1 && is(1), "nor another one, or none");
+    undo::unset(A, key);
+    check(!stationAt(hash) && undo::g_places.empty(), "off: it's removed");
+
+    // The real ViceHook, with VISE's vise_core.dll beside it
+    wchar_t system[MAX_PATH];
+    GetSystemDirectoryW(system, MAX_PATH);
+    fs::copy_file(fs::path(system) / "version.dll", dir / "vise_core.dll");
+    const HMODULE core = LoadLibraryW((dir / "vise_core.dll").c_str());
+    check(core && GetModuleHandleW(L"vise_core.dll") == core, "a vise_core.dll is loaded");
+    begin(false);
+    for (const Owner o : {K, A}) {
+        check(undo::set(o, key, value) && stationAt(hash)->icon == 77 && songs::any(), "the real ViceHook: added with its icon");
+        undo::unset(o, key);
+        check(!stationAt(hash) && !songs::any() && undo::g_places.empty(), "off: it's removed");
+        g.noIcons = true;
+        check(!undo::set(o, key, value) && !stationAt(hash) && !songs::any() && undo::g_stations.empty(), "its icon is refused: taken back");
+        g.noIcons = false;
+    }
+    check(!logged("VISE"), "and no word of VISE");
+    if (core) FreeLibrary(core);
+
+    fresh();
+    songs::g_looked = false, g_radioFound = false, songs::g_players = nullptr;
     std::error_code ec;
     fs::remove_all(dir, ec);
 }
@@ -3869,6 +4000,18 @@ static void testBodies() {
     undo::set(C, fat, part(0.8f, 2)), undo::set(C, undo::boneMove(ped(0), 7), moveBy(0.5f)), undo::stop(C, "c");
     check(bodyNow(0, 1) == 1.2f && undo::g_parts.empty() && undo::g_boneWaits.empty() && !g.bad, "only ever waited: nothing was touched");
 
+    // The ped is in the look of a child: nothing of an addon's is on it, until that look is off (#494)
+    fresh();
+    undo::set(A, fat, part(0.8f, 2)), undo::set(A, undo::boneTurn(ped(0), 7), num(5));
+    g_leftAlone = {ped(0).a}, frame(1.1);
+    check(bodyNow(0, 1) == stockBody(0, 1) && bodyNow(0, 2) == stockBody(0, 2) && !g.bone[0].on, "left alone: its own body and bones are back");
+    undo::set(B, size, part(0.8f)), undo::set(B, undo::boneMove(ped(0), 7), moveBy(0.5f)), frame(1.1);
+    check(bodyNow(0, 5) == stockBody(0, 5) && !g.bone[0].on, "and nothing new goes on");
+    g_leftAlone.clear(), frame(1.1);
+    check(bodyNow(0, 1) == 0.8f && bodyNow(0, 5) == 0.8f && g.bone[0].turn && g.bone[0].move, "that look is off: they're on again");
+    undo::stop(A, "a"), undo::stop(B, "b");
+    check(gameNow().find("body") == std::string::npos && !g.bone[0].on && !g.bad, "stopped: as it was");
+
     // Peds, and how many
     fresh();
     undo::Limit hit = undo::Limit::None;
@@ -4142,6 +4285,7 @@ int main() {
     testInPlace();
     testRadio();
     testSongs();
+    testVise();
     testRadioBack();
     testPreset();
     testUnload();

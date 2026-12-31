@@ -4,9 +4,10 @@ Everyone who sent Kerosene code, research, translations and reports. The third-p
 their licences, are in the [README](../README.md#credits) and `release\THIRD-PARTY.txt`. The changelog says which release
 each one is in.
 
-- Code and pull requests: [D-E-N-U](https://github.com/D-E-N-U) (#446, the game's own shop menus where you stand, planned for after 0.15.0; #159, Wardrobe: Preview and Keep In Save: the game's
+- Code and pull requests: [D-E-N-U](https://github.com/D-E-N-U) (#229 in 0.15.5, what the driver's settings do in Auto Drive; #446 in 0.15.5, the game's own shop menus where you stand: Barber, Nails, Tattoo, Clothes and Mod Shop Anywhere, the room for 30,000
+  pieces of clothing and the passers-by's clothes; #159, Wardrobe: Preview and Keep In Save: the game's
   outfit calls that keep a look for the save, and the copy of everything a ped wears that Wear Their Look's clothes use;
-  #229, Auto Drive along the GPS route: the driving flag the game's own auto drive uses; #350, Lucia's chapter 2 hair
+  #229, Auto Drive along the GPS route: the driving flag the game's own auto drive uses, and the flags tried in game that 0.15.5's Fast and Aggressive rest on; #350, Lucia's chapter 2 hair
   in Hairstyles, booked through the purchase transaction so it stays after a load; #262 in 0.14.5, Mod Shop > Vehicle
   Armour: the game's armour slots and parts read from vehicle_metadata.rpf, and the Mod Shop's "Engine Tune" parts
   named by their slots),
@@ -16,11 +17,31 @@ each one is in.
   the shared tools folder, an addon's addon.json in the Workshop, and Export Diagnostic Log),
   [Bungeetaco](https://github.com/Bungeetaco) (#394 in 0.15.0, the police heat through ViceHook's own fields, with the memory
   search only as a backup, and the simulator run that checks both),
-  [chendaleiQ](https://github.com/chendaleiQ) (#181, Auto Drive along the GPS route: the recovery when the route doesn't
+  [maqrashi](https://github.com/maqrashi) (#488 in 0.15.5, how the game takes a set of tires or a race prep apart, and putting each
+  on, switching it and taking it off whole; #486 and #492 in 0.15.5, the sound hooks' memory freed only once the game's threads are
+  out of it, and no part calls on a vehicle that can't hold parts, both found by reading the code and measured or simulated;
+  in 0.15.5 also #490, saved vehicles back with every part, #494, children always keep their clothes, #495, Add All for one kind of clothing,
+  #523, Match PC Clock, Faster Clock and Random Weather, and #536, Pause Mission Timers;
+  #476, the simulator's repairs those checks were run with),
+  [A6uh](https://github.com/A6uh) (#533 and #548 in 0.15.5: the B that closes the menu, and pad combos kept from the game on native layers; #591, the Linux build that didn't link),
+  [molotovah](https://github.com/molotovah) (#625 in 0.15.5, Suspect Classic's own F11 and End, and hotkeys on Spooner Mode's keys, played on Suspect),
+  [DineshSolanki](https://github.com/DineshSolanki) (#575 in 0.15.5, Customize Weapons finding the gun you hold),
+  [timorjay](https://github.com/timorjay) (#577 in 0.15.5, hiding the startup notification, in Chinese too),
+  [sadlynotbased](https://github.com/sadlynotbased) (#444 in 0.15.5, the saved character looks read from memory that was already freed),
+  [Infiexe](https://github.com/Infiexe) (#551 in 0.15.5: the crash after about a thousand pieces of clothing, with where the game keeps them and how to let them go, the crash on
+  a 65th piece on one person, found in game, and Put Clothes Back leaving some off),
+  [UnexpectedRobot](https://github.com/UnexpectedRobot) (#558 in 0.15.5: the menu's key presses kept from the game's window in native builds, the cause and the
+  way to do it; written anew, for the keyboard only), with [DarthPotato](https://github.com/DarthPotato)'s finding on Anachronic that VISE needs those presses,
+  [vulcan-raven](https://github.com/vulcan-raven) (#646 in 0.15.6, Mod Shop Anywhere on Tequila 1.0: where the game keeps its short-lived script objects, with the test, played on Tequila),
+  [Ruslik31](https://github.com/Ruslik31) (#614 and #616 in 0.15.6, the crash with KERO Radio on VISE: the station added again and again, with the logs, the fix and its test),
+  [3150214587](https://github.com/3150214587) (#610 in 0.15.6, Search All and the Turkish İ, I, ı and i, with the test),
+  [chendaleiQ](https://github.com/chendaleiQ) (#181, Auto Drive along the GPS route: reading the route, which 0.15.5 slows down for bends with; the recovery when the route doesn't
   take the car closer, and the drive loop's checks after backing out and on a style change),
   [xuanwoa](https://github.com/xuanwoa) (#15, the translation system and Chinese),
   [ReSerendipity](https://github.com/ReSerendipity) (#189, the Chinese for everything 0.12.0 added; #223, the game's
-  purchase transaction for adding items, which the Item Spawner gives through, and Add All to Wardrobe in 0.14.2),
+  purchase transaction for adding items, which the Item Spawner gives through, and Add All to Wardrobe in 0.14.2; #561 in 0.15.5,
+  the last 125 Chinese texts), [juzi730](https://github.com/juzi730) (#602 in 0.15.5, the Chinese names of 3,637 people and places),
+  [reikys](https://github.com/reikys) (#540 in 0.15.5, 1,051 Korean texts),
   [badswine](https://github.com/badswine) (#131, the game's transaction takes any item), [Maxello1](https://github.com/Maxello1)
   (#122, the add request that fits a part into a slot that holds one already),
   [kipavy](https://github.com/kipavy) (#221, the picture card beside the menu: where it sits and its frame),
@@ -49,7 +70,7 @@ each one is in.
   [Paladin173](https://github.com/Paladin173) (#334, notifications sized correctly on ultrawide screens),
   [Holacarlely](https://github.com/Holacarlely) (#336, Freeze Time In Menu, and the Wear Their Clothes texts in English and Chinese;
   #337, 96 missing texts in English and Chinese), [MarcoDo](https://github.com/MarcoDo) (#204, Italian),
-  [bscyn](https://github.com/bscyn) (#360, Korean), [bugycugy](https://github.com/bugycugy) (#352, the rest of Turkish), [fraustiz](https://github.com/fraustiz) (#370, the 1,755 French texts that had none),
+  [bscyn](https://github.com/bscyn) (#360, Korean), [bugycugy](https://github.com/bugycugy) (#352, the rest of Turkish; #541 in 0.15.5, 1,023 texts more), [fraustiz](https://github.com/fraustiz) (#370, the 1,755 French texts that had none),
   [LexingtonCV2-hub](https://github.com/LexingtonCV2-hub) (#309, the 0.13.x Chinese report),
   [Solilord](https://github.com/Solilord) (#206, Wardrobe Anywhere: the game's own wardrobe through the story script's controller;
   made to work away from safehouses after D-E-N-U's report),
@@ -75,7 +96,7 @@ each one is in.
   the game's map data),
   [codeApe-7](https://github.com/codeApe-7) (#259 in 0.14.2, Chinese for 0.13.0; #160, max health and stamina and the reward per training level; #227, Super Punch on contact,
   grapples left to the game and vehicle hits from any side; #355, Super Punch only on a real melee hit),
-  [fraustiz](https://github.com/fraustiz) (#128, Full Upgrade and the part lists' method),
+  [fraustiz](https://github.com/fraustiz) (#128, Full Upgrade and the part lists' method; #419 in 0.15.5, Make It My Personal Vehicle, and in 0.15.6 the car that disappeared, with the call behind it),
   [PhialsBasement](https://github.com/PhialsBasement) (#348, Lock Wanted Level holding the chase: the police pursuit's
   evasion and the pursuit id, read from the game's executable),
   [SixEyedVixen](https://github.com/SixEyedVixen) (#68, health regeneration and armour; in 0.15.0 #399, Clean Up, #401,
@@ -93,7 +114,8 @@ each one is in.
   [DeVerino-DVR](https://github.com/DeVerino-DVR) (#47: why the menu blacked out the game, and the fix),
   [akarakalp](https://github.com/akarakalp) (#199 and #164 in 0.14.2: Turkish for 0.12.0 and its wording review;
   #94, #92, #51, #111, #112: Auto Drive, hotkeys, Turkish, Density None,
-  deleting a vehicle; in 0.15.0 #165, the body presets, #171, the noclip speed keys, and #166, the idea behind KERO Radio), [urattems](https://github.com/urattems)
+  deleting a vehicle; in 0.15.0 #165, the body presets, #171, the noclip speed keys, and #166, the idea behind KERO Radio; in 0.15.5 #420,
+  Aggressive no longer waiting behind stopped cars, and #421, Body Shape's values written again after a load), [urattems](https://github.com/urattems)
   (#80, French), Guilherme (#73, Brazilian Portuguese), [lixiangwuxian](https://github.com/lixiangwuxian) (#35,
   Criminal Profile), [Kyuhl](https://github.com/Kyuhl) (#48, Reveal Map; #106, the Spooner and the object create behind it and Spawn by Hash; #102, spawning for addons), [Marek-Codex](https://github.com/Marek-Codex)
   (#49, #23: larp keys, Vehicle Mods), [lemonteaau](https://github.com/lemonteaau) (#16, No Ragdoll; #103, Favorites' All Switches On / Off),
@@ -113,10 +135,13 @@ each one is in.
   [weishen1121](https://github.com/weishen1121) (#266): Auto Repair making everyone in the car twitch (and Turn Everything
   Off leaving it on), [manyuedefuyun](https://github.com/manyuedefuyun) (#275, a car still indestructible after it was switched off),
   [GuitarFreak027](https://github.com/GuitarFreak027) (#272, Force Field leaving the car you just got out of alone),
-  [Paradox101](https://github.com/Paradox101) (#338, ghost records in Lucia's weapon locker, and removing them by GUID),
+  [Paradox101](https://github.com/Paradox101) (#338, ghost records in Lucia's weapon locker, and removing them by GUID; #579 in 0.15.5,
+  why Cash & Bank locked next to WardrobeStudio),
   [XIYBHK](https://github.com/XIYBHK) (#332, keyboard and pad kept from the game after typing: the simulator test and a diagnostic build
   that found it),
-  [Kaidan-29](https://github.com/Kaidan-29) (#317, saved outfits' Extra Pieces after a restart, with logs),
+  [esurfing-BYG](https://github.com/esurfing-BYG) (#432, how a given gun stays in the weapon locker, tried in game),
+  [xiaochen2025y-cyber](https://github.com/xiaochen2025y-cyber) (#454 in 0.15.5, the emptied inventory after a checkpoint retry, with the log that led to it, and that it also happens without a retry),
+  [Kaidan-29](https://github.com/Kaidan-29) (#317, saved outfits' Extra Pieces after a restart, with logs; #546, outfits that forgot tucked in and rolled up),
   [gabbeaudin017](https://github.com/gabbeaudin017) (#215, Infinite Consumables), [Runixzan](https://github.com/Runixzan)
   (#359, Kerosene not loading under the Americas Launcher), [tanzilrafin6-crypto](https://github.com/tanzilrafin6-crypto)
   (#286, the same on Vodka, no ViceHook.log), [ChanLizzz](https://github.com/ChanLizzz) and
@@ -133,7 +158,7 @@ each one is in.
   they add and videos of armoured cars under fire, which #262 grew from),
   [Vektor010](https://github.com/Vektor010) (#368, Clear Wanted Level's heat search freezing the menu, with the log
   that timed it, then that the faster search found nothing, fixed in 0.15.0; #363, the Mod Shop's Random Look taking wheels off and Back to Stock not putting them back, with two
-  logs and pictures), [zw19881023-ops](https://github.com/zw19881023-ops) (#345, a loadout freezing the game for 2 s,
+  logs and pictures, taken further in 0.15.5), [zw19881023-ops](https://github.com/zw19881023-ops) (#345, a loadout freezing the game for 2 s,
   timed with perf_log; #308, the vehicle pictures read from a pack's patch layer),
   [TheCuteMargaret](https://github.com/TheCuteMargaret) (#327, Lucia's chapter 2 hair),
   [CashKhonshu](https://github.com/CashKhonshu) and [ai-joe-git](https://github.com/ai-joe-git) (#22, the menu on
@@ -147,8 +172,25 @@ each one is in.
   [York2016](https://github.com/York2016) ([ViceHook issue 102](https://github.com/0x000NULL/vicehook/issues/102), the parts that said "needs game build 1.0.2.1" on a native launcher, with the log), [KlTlK](https://github.com/KlTlK) (#538, the same for NPC clothes),
   [3DCreeper](https://github.com/3DCreeper) (#274, hunger that stays satisfied),
   [kongshan1109](https://github.com/kongshan1109) (#413, saved weapons losing their attachments, and #412, the saved police car's
-  paint, both with logs), [esurfing-BYG](https://github.com/esurfing-BYG) (#432, Lucia's guns read from the wrong locker),
-  [H8DCarnifeX](https://github.com/H8DCarnifeX) (#411, stuck on the Hotkeys page, with the picture that showed why),
+  paint, both with logs), [esurfing-BYG](https://github.com/esurfing-BYG) (#432, Lucia's guns read from the wrong locker, and in 0.15.5 the way a gun goes into the locker so a save keeps it, tried in game),
+  [H8DCarnifeX](https://github.com/H8DCarnifeX) (#411, stuck on the Hotkeys page, with the picture that showed why; #570 in 0.15.5, that LARP More Better 0.9 moved larp.exe out of bin),
+  [w3239258069](https://github.com/w3239258069) (#570, LARP More Better 0.9 not installing) and [Lydrel](https://github.com/Lydrel) (#594, it stopping at
+  the start, with both logs' lines and the address), in 0.15.5,
+  [funnotbun](https://github.com/funnotbun) (#564 in 0.15.5, the freeze with VI Emotes, traced to how the two mods' input hooks call each other),
+  [Sakurayyyooo](https://github.com/Sakurayyyooo) (#574) and [Zhaniiik](https://github.com/Zhaniiik) (#576, both the arrow keys in Tequila's native version, 0.15.5),
+  [Dantasstic](https://github.com/Dantasstic) (#549), [kleokaye-del](https://github.com/kleokaye-del) (#585) and [uxot66](https://github.com/uxot66) (#438), the stutters, in 0.15.5,
+  [EgoHeroic](https://github.com/EgoHeroic) (#415) and [frenchysealy-wq](https://github.com/frenchysealy-wq) (#452): body changes and straight legs on a taller body gone after a load, in 0.15.5,
+  [Eldrax2](https://github.com/Eldrax2) (#279), [raja685](https://github.com/raja685) (#582) and [Haurukyun](https://github.com/Haurukyun) (#450): a car of your own as the personal vehicle, in 0.15.5,
+  [Eldrax2](https://github.com/Eldrax2) (#351, Auto Drive waiting behind cars; #466, pausing mission timers, which [Al-Rashed](https://github.com/Al-Rashed) asked for in #387 too),
+  [Runixzan](https://github.com/Runixzan) (#572, Auto Drive driving into the car in front) and [ezioeen1900](https://github.com/ezioeen1900) (what the log of #351 shows), in 0.15.5,
+  [willbasic](https://github.com/willbasic) (#250, adding clothes by kind), [t0et0e](https://github.com/t0et0e) (#569, the game's time following the PC's),
+  [Screamir](https://github.com/Screamir) (#573, hiding the ready message) and [RoseYerka](https://github.com/RoseYerka) (#566, the drivetrain's shift buttons on darner), in 0.15.5,
+  [IAmZT90](https://github.com/IAmZT90) (#475, Coroq), [Randomx6hype](https://github.com/Randomx6hype) (#568) and [SHambles1](https://github.com/SHambles1) (#588): clancy-larp, in 0.15.5,
+  [abdelrahmanfv-dotcom](https://github.com/abdelrahmanfv-dotcom) (#471, tattoos all marked as worn) and [yk730166-create](https://github.com/yk730166-create) (#624, the arrow keys in Vodka Continued 1.1.4), in 0.15.5,
+  [IAmZT90](https://github.com/IAmZT90) (#644, the weather that changed back, with a log and a video), [jonaaa20](https://github.com/jonaaa20) (#638, Mod Shop Anywhere on Tequila 1.0, with a log) and
+  [tw1st31337](https://github.com/tw1st31337) (#637, the same on Coroq, whose log showed two copies of Kerosene), [RadicalInquisitor](https://github.com/RadicalInquisitor) (#617, health and stamina worn out by the training locks, with the cause
+  and what 39 saves show) and [bugycugy](https://github.com/bugycugy) (#542, Turkish letters in Search All), in 0.15.6,
+  [mokkamokacaffe](https://github.com/mokkamokacaffe) and BIGWORM (testing #548 on Tequila's native version with a DualSense),
   [p0nx77](https://github.com/p0nx77) (#409, Everyone Ignores You when you shoot),
   [Dedwait](https://github.com/Dedwait) (#408, the installer calling the Vodka zip darner's),
   [TheShadowAge](https://github.com/TheShadowAge) (#406, Andy's Jacket the wardrobe wouldn't take), [LynxFTG](https://github.com/LynxFTG) (#407, hair colours

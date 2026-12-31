@@ -125,7 +125,7 @@ bool larpHasMouse(HWND h) {
     RECT r;
     if (!GetClipCursor(&r)) return true;
     if (r.right - r.left <= 4 && r.bottom - r.top <= 4) return true;
-    if (ui::layer() != ui::Layer::Vodka) return false;
+    if (ui::layer() != ui::Layer::Vodka && !ui::underShadderNative()) return false;  // SHADDER Native: Tequila's engine (0.15.5)
     RECT client;
     if (!GetClientRect(h, &client)) return false;
     POINT tl{client.left, client.top}, br{client.right, client.bottom};
@@ -2974,6 +2974,8 @@ void tick(double now, float dt) {
 
 bool browserShown() { return g_on && g_br.open && !ui::isOpen(); }
 bool hudHidden() { return g_on && g_hudOff; }
+// Spooner Mode's Delete deletes, and no hotkey on the same key runs with it (0.15.5; the idea: molotovah's #625).
+bool ownsKey(int vk) { return vk && g_on && !ui::isOpen() && (vk == vkOf(aDelete) || (g_br.open && vk == VK_DELETE)); }
 bool mouseTurn(bool on, bool sticksKept, float gameTurned, float fov, float* yaw, float* pitch) {
     if (on) return turnByMouse(true, sticksKept, gameTurned, fov, yaw, pitch);
     return mouse::turn(nullptr, false, false, 0.f, yaw, pitch);

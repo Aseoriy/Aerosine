@@ -6,7 +6,8 @@
 // component" rather than "the game blocks plugins". letilav0/VISE (MIT, plugins/vise-menu/src/scarlett_runtime.cpp)
 // shows the game's own functions that resolve the car, find its mod component and read a slot. Calling those
 // (read only) says which case it is. Same build only (PE timestamp 1794606036), every call under SEH, nothing
-// written, and nothing runs unless the lab file asks.
+// written, and nothing runs unless the lab file asks. (0.15.5, #492: only the read does nothing without the component.
+// The fit, the remove and the preset fault: vpresets::unmoddable.)
 #include "kerosene.h"
 
 #include <algorithm>
@@ -144,14 +145,9 @@ bool guardedPartGet(uint32_t ecs, uint32_t slot, uint32_t* out) {
         return false;
     }
 }
-}  // namespace
-
-// Surface Grip needs the current vehicle ID every tick. A full parts inspection
-// also queries the containing memory region and resolves both mod components.
-// Resolve anew, guard the single read and never retain the vehicle pointer.
-uint32_t vehicleEcs(const Entity& veh) {
-    if (!check()) return 0;
-    const uint64_t vehicle = guardedResolve(kVehicleResolveRva, veh.a, veh.b);
+// The vehicle's ID, read directly: the game gave the pointer a moment ago, and a fault gives 0. Never peek here (0.15.5): its
+// VirtualQuery took 3 ms a call in game, every frame in a car with the menu open or Drivetrain & Sound on.
+uint32_t guardedEcs(uint64_t vehicle) {
     if (!pointerLike(vehicle) || (vehicle & 3)) return 0;
     __try {
         uint32_t ecs = 0;
@@ -161,15 +157,20 @@ uint32_t vehicleEcs(const Entity& veh) {
         return 0;
     }
 }
+}  // namespace
+
+// Surface Grip needs the current vehicle ID every tick, and no mod components.
+// Resolve anew and never retain the vehicle pointer.
+uint32_t vehicleEcs(const Entity& veh) {
+    return check() ? guardedEcs(guardedResolve(kVehicleResolveRva, veh.a, veh.b)) : 0;
+}
 
 bool inspect(const Entity& veh, Info* out) {
     *out = Info{};
     if (!check()) return false;
     out->entity = guardedResolve(kEntityResolveRva, veh.a, veh.b);
     out->vehicle = guardedResolve(kVehicleResolveRva, veh.a, veh.b);
-    const uint64_t at = out->vehicle ? out->vehicle : out->entity;
-    uint32_t ecs = 0;
-    if (at && peek(at + 0x9C, &ecs, 4)) out->ecs = ecs;
+    out->ecs = guardedEcs(out->vehicle ? out->vehicle : out->entity);
     if (out->ecs) {
         out->comp = guardedComp(kModCompRva, out->ecs);
         out->compC1E = guardedComp(kModCompC1ERva, out->ecs);
@@ -266,7 +267,8 @@ bool findItems(const uint32_t* hashes, int n, uint64_t* out) {
     return check() && guardedFindItems(hashes, n, out);
 }
 
-bool addPart(const Info& info, uint64_t def) {
+// takeApart 1: a setup's parts, and what a part brings along (vehshop_setups.h); 0: that part alone.
+static bool gameAddPart(const Info& info, uint64_t def, uint8_t takeApart) {
     static int s_sig = 0;  // 0 unchecked, 1 matches, -1 doesn't
     if (!check() || !info.compC1E || !def) return false;
     if (!s_sig) {
@@ -276,13 +278,104 @@ bool addPart(const Info& info, uint64_t def) {
     }
     if (s_sig < 0) return false;
     __try {
-        reinterpret_cast<AddPartFn>(g_base + kAddPartRva)(info.compC1E, def, 0, 1);
+        reinterpret_cast<AddPartFn>(g_base + kAddPartRva)(info.compC1E, def, 0, takeApart);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         s_sig = -1;  // never again this session
         util::log("vmods: the game's add-part routine faulted: switched off for this session");
         return false;
     }
+}
+bool addPart(const Info& info, uint64_t def) { return gameAddPart(info, def, 1); }
+bool addAlone(const Info& info, uint64_t def) { return gameAddPart(info, def, 0); }
+
+// 0.15.5: the two queues beside the fitted list: +0x288 the parts to go on, +0x290 the ones to come off (each null, or +0x0C a
+// count of at most 256 and the item definitions from +0x10 on).
+namespace {
+constexpr int kQueueCap = 256;
+bool guardedQueue(uint64_t comp, uint32_t at, uint64_t* defs, int* n) {
+    *n = 0;
+    __try {
+        const uint64_t q = *reinterpret_cast<const uint64_t*>(comp + at);
+        if (!q) return true;
+        if (!pointerLike(q)) return false;
+        const uint32_t count = *reinterpret_cast<const uint32_t*>(q + 0x0C);
+        if (count > uint32_t(kQueueCap)) return false;
+        for (uint32_t i = 0; i < count; ++i) defs[i] = reinterpret_cast<const uint64_t*>(q + 0x10)[i];
+        *n = int(count);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    return true;
+}
+
+// An item's parts and relations are among its traits: +0x2C how many, the first +0x70 of them passed over; their kinds are u32
+// from +0x50 (+0x71 on), their holders pointers from +0x30, a holder's record at its +0x10. A setup's record has its parts
+// (+0x14 count, +0x18 item hashes), a relation's its kind (+0x10) and the item or slot (+0x14).
+constexpr uint32_t kTraitSetup = 0x1Bu, kTraitRelation = 0x3Au;
+struct ItemRead {
+    int parts, related;
+    uint32_t part[512], kind[256], to[256];
+};
+bool guardedItem(uint64_t def, uint32_t hash, ItemRead* out) {
+    out->parts = out->related = 0;
+    __try {
+        const auto* e = reinterpret_cast<const uint8_t*>(def);
+        if (e[0x19] != 1 || *reinterpret_cast<const uint32_t*>(e + 0x20) != hash) return false;
+        const uint32_t all = *reinterpret_cast<const uint32_t*>(e + 0x2C), skip = e[0x70];
+        if (all <= skip) return true;  // no traits
+        const uint64_t holders = *reinterpret_cast<const uint64_t*>(e + 0x30), kinds = *reinterpret_cast<const uint64_t*>(e + 0x50);
+        if (all - skip > 256 || !pointerLike(holders) || !pointerLike(kinds)) return false;
+        const uint32_t* kind = reinterpret_cast<const uint32_t*>(kinds) + e[0x71];
+        const uint64_t* holder = reinterpret_cast<const uint64_t*>(holders) + skip;
+        for (uint32_t i = 0; i < all - skip; ++i) {
+            if (kind[i] != kTraitSetup && kind[i] != kTraitRelation) continue;
+            if (!pointerLike(holder[i])) return false;
+            const uint64_t r = *reinterpret_cast<const uint64_t*>(holder[i] + 0x10);
+            if (!pointerLike(r)) return false;
+            if (kind[i] == kTraitSetup) {
+                const uint32_t n = *reinterpret_cast<const uint32_t*>(r + 0x14);
+                const uint64_t list = *reinterpret_cast<const uint64_t*>(r + 0x18);
+                if (n && !pointerLike(list)) return false;
+                const uint32_t* part = reinterpret_cast<const uint32_t*>(list);
+                for (uint32_t j = 0; j < n && out->parts < 512; ++j) out->part[out->parts++] = part[j];
+            } else if (out->related < 256) {
+                out->kind[out->related] = *reinterpret_cast<const uint32_t*>(r + 0x10);
+                out->to[out->related++] = *reinterpret_cast<const uint32_t*>(r + 0x14);
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    return true;
+}
+}  // namespace
+
+bool fitting(const Info& info, Fitting* out) {
+    *out = Fitting{};
+    if (!check() || !info.compC1E) return false;
+    constexpr int kCap = 1024;
+    std::vector<uint64_t> defs(kCap);
+    std::vector<uint32_t> hashes(kCap);
+    int n = guardedParts(info.compC1E, defs.data(), hashes.data(), kCap);
+    if (n < 0) return false;
+    out->fitted.assign(defs.begin(), defs.begin() + n);
+    if (!guardedQueue(info.compC1E, 0x288, defs.data(), &n)) return false;
+    out->adding.assign(defs.begin(), defs.begin() + n);
+    if (!guardedQueue(info.compC1E, 0x290, defs.data(), &n)) return false;
+    out->leaving.assign(defs.begin(), defs.begin() + n);
+    return true;
+}
+
+bool itemData(uint64_t def, uint32_t hash, std::vector<uint32_t>* parts, Related* related) {
+    parts->clear();
+    related->clear();
+    if (!check() || !pointerLike(def)) return false;
+    static ItemRead r;  // the script thread's
+    if (!guardedItem(def, hash, &r)) return false;
+    parts->assign(r.part, r.part + r.parts);
+    for (int i = 0; i < r.related; ++i) related->push_back({r.kind[i], r.to[i]});
+    return true;
 }
 
 // The parts a car accepts (issue #128 by fraustiz; where the method came from: release/THIRD-PARTY.txt):
@@ -374,6 +467,7 @@ int guardedCatalog(CatalogItem* out, int cap, uint32_t* total) {
             out[n].hash = hash;
             out[n].def = db + off;
             out[n].slot = pointerLike(meta) ? *reinterpret_cast<const uint32_t*>(meta + 0x0C) : 0;
+            out[n].setup = ((*reinterpret_cast<const uint32_t*>(e + 0x58) >> kTraitSetup) & 1u) != 0;  // a bit per kind of trait
             ++n;
         }
         return n;
@@ -382,6 +476,22 @@ int guardedCatalog(CatalogItem* out, int cap, uint32_t* total) {
     }
 }
 }  // namespace
+
+uint64_t catalogAt() {
+    if (!check()) return 0;
+    uint64_t at = 0;
+    __try {
+        const uint64_t cat = *reinterpret_cast<const uint64_t*>(g_base + kModItemCatalogRva);
+        const uint64_t db = *reinterpret_cast<const uint64_t*>(g_base + kItemDatabaseBaseRva);
+        if (pointerLike(cat) && pointerLike(db)) {
+            const uint32_t count = *reinterpret_cast<const uint32_t*>(cat + 0x14);
+            at = db ^ (cat << 1) ^ (uint64_t(count) << 40);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        at = 0;
+    }
+    return at;
+}
 
 bool catalog(std::vector<CatalogItem>* out) {
     out->clear();
@@ -525,6 +635,10 @@ struct SimMods {
     std::map<uint32_t, std::vector<uint32_t>> slots;
     void (*add)(uint64_t car, uint32_t item) = nullptr;
     std::vector<uint32_t> (*fitted)(uint64_t car) = nullptr;
+    void (*addAlone)(uint64_t car, uint32_t item) = nullptr;  // 0.15.5: setups
+    void (*queues)(uint64_t car, std::vector<uint32_t>* adding, std::vector<uint32_t>* leaving) = nullptr;
+    struct Data { std::vector<uint32_t> parts; Related related; };
+    std::map<uint32_t, Data> data;
     std::vector<CatalogItem> catalog;
 };
 SimMods& sim() {
@@ -542,12 +656,21 @@ bool simListed(uint32_t item) {
         if (std::find(kv.second.begin(), kv.second.end(), item) != kv.second.end()) return true;
     return false;
 }
-void simCatalogItem(uint32_t hash, uint32_t slot) { sim().catalog.push_back({hash, slot, hash}); }
+void simCatalogItem(uint32_t hash, uint32_t slot) { sim().catalog.push_back({hash, slot, hash, false}); }
 void simHooks(void (*add)(uint64_t, uint32_t), std::vector<uint32_t> (*fitted)(uint64_t)) {
     sim().add = add;
     sim().fitted = fitted;
 }
 uint32_t vehicleEcs(const Entity&) { return 0; }  // no live vehicle in the simulator
+void simItemData(uint32_t hash, bool setup, const std::vector<uint32_t>& parts, const Related& related) {
+    for (CatalogItem& c : sim().catalog)
+        if (c.hash == hash) c.setup = setup;
+    sim().data[hash] = {parts, related};
+}
+void simQueues(void (*addAlone)(uint64_t, uint32_t), void (*queues)(uint64_t, std::vector<uint32_t>*, std::vector<uint32_t>*)) {
+    sim().addAlone = addAlone;
+    sim().queues = queues;
+}
 bool inspect(const Entity& e, Info* out) {
     *out = Info{};
     if (!sim().on) return false;
@@ -573,6 +696,29 @@ bool addPart(const Info& info, uint64_t def) {
     sim().add(info.compC1E, uint32_t(def));
     return true;
 }
+bool addAlone(const Info& info, uint64_t def) {
+    if (!sim().on || !sim().addAlone || !def) return addPart(info, def);
+    sim().addAlone(info.compC1E, uint32_t(def));
+    return true;
+}
+bool fitting(const Info& info, Fitting* out) {  // without simQueues a part goes on and comes off at once
+    *out = Fitting{};
+    std::vector<Part> on;
+    if (!parts(info, &on)) return false;
+    for (const Part& p : on) out->fitted.push_back(p.def);
+    std::vector<uint32_t> adding, leaving;
+    if (sim().queues) sim().queues(info.compC1E, &adding, &leaving);
+    out->adding.assign(adding.begin(), adding.end());
+    out->leaving.assign(leaving.begin(), leaving.end());
+    return true;
+}
+bool itemData(uint64_t, uint32_t hash, std::vector<uint32_t>* parts, Related* related) {
+    const auto it = sim().data.find(hash);
+    *parts = it == sim().data.end() ? std::vector<uint32_t>{} : it->second.parts;
+    *related = it == sim().data.end() ? Related{} : it->second.related;
+    return sim().on;
+}
+uint64_t catalogAt() { return sim().on ? 1 : 0; }
 bool slotList(const Info&, std::vector<uint32_t>* out) {
     out->clear();
     if (!sim().on) return false;

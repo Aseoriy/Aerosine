@@ -10,6 +10,7 @@
 // Translations (0.10.0): animation and group names in the selected language, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
 #include "kerosene.h"
+#include "search_text.h"
 
 namespace anims {
 namespace {
@@ -72,13 +73,13 @@ void stop() {
 // and the rest the names are translated, and a search in that language found nothing).
 bool matches(const AnimEntry& a, const std::string& f) {
     if (f.empty()) return true;
-    auto has = [&f](const std::string& s) { return util::lower(s).find(f) != std::string::npos; };
+    auto has = [&f](const std::string& s) { return searchtext::fold(s).find(f) != std::string::npos; };
     const char* g = kGroups[a.group];
     return has(a.name) || has(g) || has(i18n::nameHash("animation", a.hash, a.name)) || has(i18n::name("category", g, g));
 }
 
 void addItems(ui::Menu& m, int group, const std::string& filter) {
-    const std::string f = util::lower(filter);
+    const std::string f = searchtext::fold(filter);
     for (int i = 0; i < kCount; ++i) {
         const AnimEntry& a = kAnims[i];
         if (group >= 0 && a.group != group) continue;
@@ -102,7 +103,7 @@ void search(int menuId) {
 
 // Simulator only: how many animations a search finds.
 int testSearchCount(const char* q) {
-    const std::string f = util::lower(q);
+    const std::string f = searchtext::fold(q);
     int n = 0;
     for (int i = 0; i < kCount; ++i) n += matches(kAnims[i], f) ? 1 : 0;
     return n;

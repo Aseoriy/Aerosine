@@ -4,6 +4,7 @@
 *.sh text eol=lf
 Makefile text eol=lf
 *.mk text eol=lf
+*.bin binary
 *.png binary
 *.jpg binary
 *.mp4 binary

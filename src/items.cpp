@@ -17,6 +17,7 @@
 // marked found, once (never counted up twice). Missing Only hides what you have and what the registry has as found.
 // UI fiber (menu callbacks, the counts: natives without waits); gives on the worker fiber.
 #include "kerosene.h"
+#include "search_text.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -167,6 +168,7 @@ int anywhere(int invId, const uint64_t root[2], uint32_t h, inv::Found* where = 
     return n;
 }
 std::string giveNow(uint32_t h, int amount, bool mark) {
+    if (std::string gone; failsafe::inventoryGone(&gone)) return i18n::tr(gone);  // 0.15.5 (#454)
     const Ped p = game::me();
     // -1 is "no inventory"; a story character's id can be any other value, negative ones too (Jason's is 0xC0000003).
     const int invId = wardrobe::inventoryOf(p);
@@ -314,8 +316,8 @@ void buildGroup(ui::Menu& m) {
     if (m.items.empty()) m.info("Nothing Missing", "You have every one of these (Missing Only is on).");
 }
 
-// Every word in the item's name (in your language or English) or its group's. The names, lowercased, are kept per
-// language (built on the first search, again after a language change), so typing doesn't redo 1,627 of them a key.
+// Every word in the item's name (in your language or English) or its group's. The names, folded (search_text.h), are
+// kept per language (built on the first search, again after a language change), so typing doesn't redo 1,627 of them a key.
 std::vector<std::string> g_haystack;
 std::string g_haystackLang;
 bool matches(const CatItem& it, const std::vector<std::string>& words) {
@@ -325,8 +327,8 @@ bool matches(const CatItem& it, const std::vector<std::string>& words) {
         g_haystack.clear();
         g_haystack.reserve(kItemCount);
         for (const CatItem& x : kItems) {
-            std::string h = util::lower(shownName(x)) + "\n" + util::lower(x.name);
-            if (x.group) h += "\n" + util::lower(groupName(x.group)) + "\n" + util::lower(kItemGroups[x.group]);
+            std::string h = searchtext::fold(shownName(x)) + "\n" + searchtext::fold(x.name);
+            if (x.group) h += "\n" + searchtext::fold(groupName(x.group)) + "\n" + searchtext::fold(kItemGroups[x.group]);
             g_haystack.push_back(std::move(h));
         }
     }
@@ -336,10 +338,7 @@ bool matches(const CatItem& it, const std::vector<std::string>& words) {
     return true;
 }
 std::vector<std::string> wordsOf(const std::string& text) {
-    std::vector<std::string> w;
-    for (const std::string& t : util::split(util::lower(util::trim(text)), ' '))
-        if (!t.empty()) w.push_back(t);
-    return w;
+    return searchtext::terms(searchtext::fold(util::trim(text)));
 }
 void runSearch() {
     g_results.clear();

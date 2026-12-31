@@ -391,6 +391,44 @@ missing "$V/bin" "L7 no bin folder made"
 has "$DATA/installs.txt" "Vodka|larp|$V" "L7 remembered as Vodka"
 has "$DATA/installer-vodka-folder.txt" "$V" "L7 Vodka folder remembered"
 
+# Vodka's forks (0.15.5): their own program names, and Vodka Continued unpacked over a Vodka folder.
+for f in "Vodka Continued|vodka-continued" "Tequila|tequila"; do
+  n="${f%%|*}"; x="${f##*|}"
+  reset; zip_larp "$Z"; V="$GAMES/$x"; mkdir -p "$V"; printf 'MZ' > "$V/$x.exe"; printf 'MZ' > "$V/$x-launcher.exe"
+  [ "$x" = "vodka-continued" ] && printf 'MZ' > "$V/vodka.exe"
+  run "$Z" -y
+  rc 0 "L7b $n: found by itself, succeeds"
+  same "$Z/mods/Kerosene.asi" "$V/mods/Kerosene.asi" "L7b $n: installed into its mods"
+  same "$Z/bin/xinput1_4.dll" "$V/xinput1_4.dll" "L7b $n: loader beside $x.exe"
+  says "beside $x.exe" "L7b $n: names its program"
+  missing "$V/bin" "L7b $n: no bin folder made"
+  has "$DATA/installs.txt" "$n|larp|$V" "L7b $n: remembered by name"
+  has "$DATA/installer-$x-folder.txt" "$V" "L7b $n: its folder remembered"
+  run "$Z" --list
+  says "KEROSENE-INSTALL|$n|larp|$V|$V/mods|" "L7b $n: listed once it's in"
+  run "$Z" --which "$V/$x.exe"
+  says "KEROSENE-INSTALL|$n|larp|$V|$V/mods|" "L7b $n: its program names it"
+  run "$Z" --which "$V/$x-launcher.exe"
+  says "KEROSENE-INSTALL|$n|larp|$V|$V/mods|" "L7b $n: its launcher names it too"
+done
+
+# Tequila's native version has a tequila.exe of its own in native; the mods are the ones above it (0.15.5).
+for a in "/native/tequila.exe" "/native"; do
+  reset; zip_larp "$Z"; V="$GAMES/teq"; mkdir -p "$V/native"; printf 'MZ' > "$V/tequila.exe"; printf 'MZ' > "$V/native/tequila.exe"
+  run "$Z" "$V$a" -y
+  rc 0 "L7c Tequila $a: succeeds"
+  same "$Z/mods/Kerosene.asi" "$V/mods/Kerosene.asi" "L7c Tequila $a: installed beside the main program"
+  same "$Z/bin/xinput1_4.dll" "$V/xinput1_4.dll" "L7c Tequila $a: its loader too"
+  missing "$V/native/mods" "L7c Tequila $a: nothing in native"
+done
+reset; zip_larp "$Z"; V="$GAMES/teq"; mkdir -p "$V/native/mods/Kerosene"; printf 'MZ' > "$V/tequila.exe"; printf 'MZ' > "$V/native/tequila.exe"
+printf 'old' > "$V/native/mods/Kerosene.asi"; printf 'old' > "$V/native/mods/ViceHook.dll"; printf 'x' > "$V/native/mods/ViceHookLoader.log"; printf 'old' > "$V/native/xinput1_4.dll"; printf 'mine' > "$V/native/mods/Kerosene/settings.ini"
+run "$Z" "$V" -y
+rc 0 "L7d Tequila with Kerosene in native: succeeds"
+has "$V/mods/Kerosene/settings.ini" "mine" "L7d its settings come along"
+missing "$V/native/mods/Kerosene.asi" "L7d the copy in native is out"
+missing "$V/native/xinput1_4.dll" "L7d and its loader"
+
 reset; zip_larp "$Z"; V="$GAMES/vodka-old"; mkdir -p "$V"; printf 'MZ' > "$V/larp.exe"; printf 'MZ' > "$V/vodka-launcher.exe"
 run "$Z" "$V" -y
 rc 0 "L8 an older Vodka (larp.exe beside vodka-launcher.exe): succeeds"
@@ -484,6 +522,38 @@ reset; zip_larp "$Z"; R="$GAMES/larp"; larp_dir "$R"
 run "$Z" "$R/bin/larp.exe" -y
 rc 0 "L19 larp.exe itself named: succeeds"
 exists "$R/mods/Kerosene.asi" "L19 installed"
+
+# larp-more-better loads mods itself: no loader. 0.9 has larp.exe beside larp-launcher.exe, made by its Native Setup.
+lmb9_dir() { mkdir -p "$1/bin/fsr"; for f in larp-launcher.exe larp_runtime.dll release-manifest.json bin/fsr/a.dll; do printf 'x' > "$1/$f"; done; }
+reset; zip_larp "$Z"; R="$GAMES/LarpMoreBetter-0.9.1"; lmb9_dir "$R"
+run "$Z" -y
+rc 0 "M1 larp-more-better 0.9 found before its setup: succeeds"
+same "$Z/mods/Kerosene.asi" "$R/mods/Kerosene.asi" "M1 Kerosene.asi in mods"
+missing "$R/bin/xinput1_4.dll" "M1 no loader in bin"
+missing "$R/xinput1_4.dll" "M1 no loader beside larp.exe"
+has "$DATA/installs.txt" "larp-more-better|larp|$R|$R/mods" "M1 noted as larp-more-better"
+printf 'MZ' > "$R/larp.exe"; cp "$Z/bin/xinput1_4.dll" "$R/xinput1_4.dll"; printf 'V\0i\0c\0e\0H\0o\0o\0k\0' > "$R/bin/xinput1_4.dll"; printf 'older' > "$R/bin/ViceHook.dll"; printf 'mine' > "$R/mods/Kerosene/settings.ini"
+run "$Z" "$R/larp-launcher.exe" -y
+rc 0 "M2 its launcher named, with older loaders: succeeds"
+missing "$R/xinput1_4.dll" "M2 the loader beside larp.exe is out"
+missing "$R/bin/xinput1_4.dll" "M2 the one in bin too"
+missing "$R/bin/ViceHook.dll" "M2 and the older ViceHook"
+backup_has "$R" "ViceHook.dll" "M2 they're saved"
+has "$R/mods/Kerosene/settings.ini" "mine" "M2 settings stay"
+run "$Z" --which "$R"
+says "KEROSENE-INSTALL|larp-more-better|larp|$R|$R/mods|" "M3 --which knows it"
+printf 'another mod' > "$R/xinput1_4.dll"; printf 'MZ' > "$R/bin/larp.exe"
+run "$Z" "$R/bin" -y
+rc 0 "M4 larp.exe copied into bin: succeeds"
+has "$R/xinput1_4.dll" "another mod" "M4 another mod's file stays"
+says "another mod's xinput1_4.dll" "M4 and is named"
+missing "$R/bin/xinput1_4.dll" "M4 no loader in bin"
+
+reset; zip_larp "$Z"; R="$GAMES/lmb"; larp_dir "$R"; printf 'LarpMoreBetter 0.8.1 for Windows x64\r\n' > "$R/bin/BUILD.txt"; cp "$Z/bin/xinput1_4.dll" "$R/bin/xinput1_4.dll"
+run "$Z" -y
+rc 0 "M5 larp-more-better 0.8.1: succeeds"
+same "$Z/mods/Kerosene.asi" "$R/mods/Kerosene.asi" "M5 Kerosene.asi in mods"
+missing "$R/bin/xinput1_4.dll" "M5 the loader is out"
 
 # =============================== --list and --which (for update.sh) ===============================
 Z="$ROOT/zips/vd"
@@ -607,6 +677,31 @@ setup_installed; make_release 0.12.2; rm -rf "$R"
 run_file "$UPDATER" -y
 rc 0 "U11 a remembered copy that's gone: skipped, the rest updated"
 same "$FEED/src-vd/mods/Kerosene.asi" "$LOCAL/victory/mods/Kerosene.asi" "U11 VIctory updated"
+
+# The installer beside update.sh is older than the emulator's new layout: the newest release's looks too (issue #570).
+blind_lmb9() {
+  reset; zip_larp "$ROOT/zips/larp"; make_release 0.12.2; R="$GAMES/LarpMoreBetter-0.9.1"; lmb9_dir "$R"; printf 'MZ' > "$R/larp.exe"
+  mkdir -p "$R/mods"; cp -r "$ROOT/zips/larp/mods/." "$R/mods/"; printf 'mine' > "$R/mods/Kerosene/settings.ini"
+  sed 's/^is_lmb9() {/is_lmb9() { return 1/' "$ROOT/zips/larp/install.sh" > "$R/mods/Kerosene/updater/install.sh"
+}
+blind_lmb9
+run_file "$R/mods/Kerosene/update.sh" --check
+rc 1 "U12 --check with an older installer: not found"
+saysnt "Downloading" "U12 and nothing is downloaded"
+run_file "$R/mods/Kerosene/update.sh" -y
+rc 0 "U13 the newest installer finds it: succeeds"
+same "$FEED/src-larp/mods/Kerosene.asi" "$R/mods/Kerosene.asi" "U13 updated"
+has "$R/mods/Kerosene/settings.ini" "mine" "U13 settings kept"
+missing "$R/bin/xinput1_4.dll" "U13 no loader"
+
+# Vodka Continued with an older Kerosene: its own update.sh.
+reset; zip_larp "$ROOT/zips/larp"; make_release 0.12.2; V="$GAMES/Vodka-Continued-1.1.3"; mkdir -p "$V"; printf 'MZ' > "$V/vodka-continued.exe"
+run "$ROOT/zips/larp" "$V" -y; printf 'mine' > "$V/mods/Kerosene/settings.ini"
+run_file "$V/mods/Kerosene/update.sh" -y
+rc 0 "U14 Vodka Continued: succeeds"
+same "$FEED/src-larp/mods/Kerosene.asi" "$V/mods/Kerosene.asi" "U14 updated"
+same "$FEED/src-larp/bin/xinput1_4.dll" "$V/xinput1_4.dll" "U14 its loader updated"
+has "$V/mods/Kerosene/settings.ini" "mine" "U14 settings kept"
 
 # =============================== The scripts themselves ===============================
 for f in "$INSTALLER" "$UPDATER"; do

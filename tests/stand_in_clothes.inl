@@ -22,9 +22,10 @@ struct World {
     std::map<uint32_t, double> asked;  // since when it loads
     std::set<uint32_t> never;          // these stop loading
     std::set<std::pair<uint64_t, uint64_t>> leads;
-    bool can = true, transformed = false, look = false, applying = false, restoring = false, bare = false, writes = false, busy = false, job = false, replaces = false, unread = false;
+    bool can = true, transformed = false, look = false, applying = false, restoring = false, bare = false, writes = false, busy = false, job = false, replaces = false, unread = false, dressing = false;
     double load = 0.5, shows = 0.03;
     int reads = 0, puts = 0, takes = 0, bad = 0;
+    size_t most = 1000;                // how many pieces fit on one ped (64 in the game)
     int faultIn = 0;  // that many calls from now
     int lead = 0, writesFor = 0;       // the lead that's played, and the one whose save waits
     bool open = false;                 // the game's own wardrobe
@@ -105,6 +106,7 @@ int fWornKeys(Ped p, VhWornKey* out, int cap) {
 void standInClothes(vhx::Calls& c) { c.pedWorn = closet::fWorn, c.pedWornKeys = closet::fWornKeys; }
 
 namespace metaped {
+bool fullForNow(const Ped&, uint32_t) { return closet::w.dressing; }
 bool canWear(std::string* why) { if (!closet::w.can && why) *why = "needs game build 1.0.2.1"; return closet::w.can; }
 std::string name(uint32_t c) {
     if (const closet::Slot* s = closet::slotOf(c)) return s->name;
@@ -132,6 +134,8 @@ bool wearPiece(const Ped& p, const PieceKey& k) {
     ++closet::w.puts;
     if (!game::exists(p)) return ++closet::w.bad, false;
     if (pieceLoaded(k) != 1) ++closet::w.bad;
+    closet::settle();
+    if (closet::on(p).size() >= closet::w.most) return false;
     if (uint32_t(k.lo) != closet::kNeverShows) closet::w.soon.push_back({util::now() + closet::w.shows, p.a, p.b, uint32_t(k.lo), true});
     return true;
 }
@@ -144,7 +148,7 @@ bool removeItem(const Ped& p, uint32_t item, std::string*) {
 }
 }  // namespace metaped
 namespace wardrobe {
-bool buildKey(const Ped& p, uint32_t item, metaped::PieceKey* k) { return metaped::pieceKey(p, item, k, nullptr, 0); }
+bool buildKey(const Ped& p, uint32_t item, metaped::PieceKey* k, uint32_t style) { return metaped::pieceKey(p, item, k, nullptr, style); }
 bool isStoryCharacter(const Ped& p) { return closet::w.leads.count({p.a, p.b}) != 0; }
 bool keepsOff() { return closet::w.bare; }
 bool saveWritePending(int who) { return who == closet::w.writesFor && closet::w.writes; }

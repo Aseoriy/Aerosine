@@ -9,7 +9,9 @@ SHADDER? Download Aerosine-{VERSION}-larp.zip instead: it is laid out for larp a
 section for each).
 Playing under MiniXS (a fork of larp)? This zip works: run  install.bat minixs  (it installs into
 %LOCALAPPDATA%\larp\mods), or copy the "mods" folder's contents there by hand. In game the menu is on F4 (F5 is MiniXS's own force on-foot).
-Playing under DarlingLucia or VIctory Bogdy? This zip works: see DARLINGLUCIA AND BOGDY below.
+Playing under Coroq, Suspect, Leila, DarlingLucia, VIctory Bogdy, clancy-larp, Mandy, vcrr, Kestrel Next or ReVIve?
+This zip works: see COROQ, SUSPECT, LEILA,
+DARLINGLUCIA AND BOGDY below.
 On Linux (Wine, Proton, Steam Deck)? This zip is for you too: run  bash install.sh  (see LINUX below).
 
 
@@ -62,7 +64,12 @@ INSTALL BY HAND (2 minutes)
 
       VIctory / foxhound / Ocean Drive:   F7
       darner:               F6      (darner uses F7 itself)
+      Coroq:                F7
       DarlingLucia:         F9
+      Suspect:              F6 with Suspect Native, F4 with Suspect Classic
+      Leila:                F3
+      Mandy:                F2
+      clancy-larp, vcrr, Kestrel Next, ReVIve:   F4   (clancy-larp's native version: F6)
       Controller:           RB + d-pad left   (PlayStation: R1 + left)
 
    You can change the keys in Settings > Hotkeys. darner's own keys (F1-F4, F7, F9, F10, F12) can't be
@@ -203,12 +210,35 @@ Addons add their own pages to Aerosine's menu, under Addons on the main menu.
 - Using and making addons: https://kerosene.gg/addons/ (Kerosene's guide: Aerosine runs Kerosene's addons)
 
 
-DARLINGLUCIA AND BOGDY
-----------------------
+COROQ, SUSPECT, LEILA, DARLINGLUCIA AND BOGDY
+---------------------------------------------
 
-Either Aerosine zip works for both of these. Close the launcher first, then run install.bat and press 1, or drag
-its .exe onto install.bat. Do it with a launcher that was started at least once: install.bat switches Aerosine
-on in its settings, and says "ONE MORE STEP" if there are no settings yet.
+Either Aerosine zip works for all of these. Close the launcher first, then run install.bat and press 1, or drag
+its .exe onto install.bat. Do it with a launcher that was started at least once: for Coroq and DarlingLucia
+install.bat switches Aerosine on in its settings, and says "ONE MORE STEP" if there are no settings yet.
+
+Coroq (menu F7): it has no mods folder. Aerosine goes into %LOCALAPPDATA%\Coroq\aerosine, and Coroq's settings
+get one line under scriptHooks: ViceHook.dll there. If Coroq already starts a ViceHook.dll of yours, Aerosine goes
+beside that one. By hand: copy everything in this zip's "mods" folder into that folder, then pick its ViceHook.dll with
+Add a mod... on the game's Mods tab in Coroq.
+"Play once without mods" in Coroq starts the game without Aerosine, once.
+
+Suspect (menu F6 with Suspect Native, F4 with Suspect Classic): Aerosine goes into the
+mods folder of Suspect's data folder, %LOCALAPPDATA%\Suspect\mods unless you moved it. Both engines load it from there.
+By hand: Mods in Suspect opens that folder; copy everything in this zip's "mods" folder there.
+
+Leila (menu F3): Aerosine goes into %LOCALAPPDATA%\Leila\mods, which Leila reads wherever
+it is installed. By hand: copy everything in this zip's "mods" folder there. Leila's own mod menu is on F4.
+
+clancy-larp, Mandy, vcrr, Kestrel Next and ReVIve (not played with Aerosine from this zip yet): each reads a mods folder of
+its own, wherever it is installed. install.bat finds them, or give it their name:
+   install.bat clancy     %LOCALAPPDATA%\clancy\mods         menu F4 (F6 in its native version)
+   install.bat mandy      %LOCALAPPDATA%\leonida\mods        menu F2 (its own trainer is on F4)
+   install.bat vcrr       %LOCALAPPDATA%\vcrr\mods           menu F4
+   install.bat kestrel    %LOCALAPPDATA%\kestrel-next\mods   menu F4
+   install.bat revive     %LOCALAPPDATA%\VictoryX\mods       menu F4
+By hand: copy everything in this zip's "mods" folder there. Have Aerosine in a mods folder beside the launcher already?
+Give install.bat the launcher's folder, and that copy is updated too: the launcher loads that one first.
 
 DarlingLucia (menu F9): Aerosine goes into Data\Mods beside "DarlingLucia Launcher.exe" (the portable zip), or
 %LOCALAPPDATA%\DarlingLucia\Mods (installed). By hand: copy everything in this zip's "mods" folder there and
@@ -219,7 +249,8 @@ victory-amd.exe. Bogdy has a menu of its own: set it to Off in Bogdy's launcher,
 
 ViceHook makes no copies of your saves under the portable DarlingLucia. Back them up yourself.
 
-To uninstall: delete Aerosine.asi, ViceHook.dll and the Aerosine folder from the folder above.
+To uninstall: delete Aerosine.asi, ViceHook.dll and the Aerosine folder from the folder above (Coroq: the whole
+aerosine folder, and take its line out of Coroq's script hooks).
 
 
 IF THE MENU DOESN'T OPEN

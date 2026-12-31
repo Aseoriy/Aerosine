@@ -14,6 +14,10 @@ inline BuildData b1794606036() {
     d.build = 1794606036u;
     d.name = "Xbox Series 1.0.2.1";
 
+    // The GPS manager and its first slot, the waypoint's (chendaleiQ's #181, from moooohung's pqpnavi notes; manager, slot, count
+    // and points found again in this executable's own route code for 0.15.5).
+    d.gps = {0x7BC7E88, 0x30, 0x10, 0xA0, 0x2F990, 0x2F9A0, 0x2FA10, 0x2FA14, 0x9FF};
+
     d[Flag::AlwaysFight] = 7;
     d[Flag::AlwaysFlee] = 8;
     d[Flag::CanBeOverwhelmed] = 15;

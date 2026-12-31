@@ -222,8 +222,30 @@ void trainingTest(int phase, void (*frames)(int)) {
         lucia[10] = 3;
         frames(100);
         assert(lucia[8] == 2 && lucia[9] == 31 && lucia[10] == 1);
+        // The game takes a locked level with its reward, the maximum and the stamina under it: the lock gives back both, and
+        // again and again leaves nothing behind (#617). She isn't played: the ped, which is Jason's, is left alone.
+        simSetCharAttr(ids[1], 31, 95);
+        simSetCharAttr(ids[1], 1, 95);
+        const int pedMax = simPedAttr(31), pedUnder = simPedAttr(1);
+        for (int round = 0; round < 6; ++round) {
+            lucia[8] = 1;
+            lucia[9] = lucia[10] = 0;
+            simSetCharAttr(ids[1], 31, 85);
+            simSetCharAttr(ids[1], 1, 85);
+            frames(100);
+            assert(lucia[8] == 2 && lucia[9] == 31 && attr(1, 31) == 95 && attr(1, 1) == 95);
+        }
+        assert(simPedAttr(31) == pedMax && simPedAttr(1) == pedUnder);
+        // The lock is there before the game's own reward: both land in the end.
+        lucia[8] = 1;
+        frames(100);
+        assert(lucia[8] == 2 && attr(1, 31) == 105 && attr(1, 1) == 105);
+        simSetCharAttr(ids[1], 31, 95);
+        simSetCharAttr(ids[1], 1, 95);
         const int stamina = attr(1, 31), health = attr(1, 30);
+        simSetCharAttr(ids[1], 0, health - 40);
         set("Cardio Level", 2);
+        assert(attr(1, 1) == 85 && attr(1, 0) == health - 40);
         assert(lucia[8] == 1 && lucia[9] == 0 && lucia[10] == 0);
         assert(attr(1, 31) == stamina - 10 && attr(1, 30) == health);  // one cardio level down: its reward goes
         set("Cardio Workouts", 2);
@@ -232,6 +254,7 @@ void trainingTest(int phase, void (*frames)(int)) {
         assert(lucia[5] == 4 && lucia[1] == 16 && lucia[2] == 1 && lucia[6] == 0 && lucia[7] == 0);
         // 2 -> 5: two regular levels (+20); her special fifth adds nothing. Muscle 100 for the special body.
         assert(attr(1, 30) == health + 20 && attr(1, 29) == 100);
+        assert(attr(1, 0) == health - 20);  // 40 were missing, 40 still are
         // Weight Tier: shows the record's tier; a new one keeps her special body type 16 and sets weight 14.
         assert(*item("Weight Tier").i == 2 && item("Weight Tier").imax == 4);
         set("Weight Tier", 3);
@@ -275,11 +298,32 @@ void trainingTest(int phase, void (*frames)(int)) {
         auto j = ui::get(jpage).items[row(jpage, "Strength Level")];
         assert(j.imax == 4);
         const int jHealth = attr(0, 30), jStamina = attr(0, 31);
+        // His character has 30 health missing and his ped, which has numbers of its own, 50; 80 stamina on the ped only.
+        const Ped jPed = game::me();
+        simSetCharAttr(ids[0], 0, jHealth - 30);
+        simSetCharAttr(ids[0], 1, jStamina);
+        ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(jPed, 30, jHealth);
+        ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(jPed, 0, jHealth - 50);
+        ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(jPed, 31, jStamina);
+        ATTRIBUTE::SET_ATTRIBUTE_BASE_RANK(jPed, 1, jStamina - 80);
         *j.i = 3;
         j.fn();
         assert(records[5] == 2 && lucia[5] == 4);
         // Jason is the one being played: his ped gets the same ranks as his character.
         assert(attr(0, 30) == jHealth + 10 && simPedAttr(30) == jHealth + 10 && attr(0, 29) == 80 && simPedAttr(29) == 80);
+        auto jRanks = [&](int max, int under, int pedUnder) {
+            return attr(0, 30) == max && attr(0, 0) == under && simPedAttr(30) == max && simPedAttr(0) == pedUnder;
+        };
+        assert(jRanks(jHealth + 10, jHealth - 20, jHealth - 40));  // each keeps what it was missing
+        *j.i = 2;
+        j.fn();
+        assert(records[5] == 1 && jRanks(jHealth, jHealth - 30, jHealth - 50));  // down again: where it began
+        // A rank the game doesn't give: the maximum still moves, the rank isn't written.
+        simSetCharAttr(ids[0], 0, -1);
+        *j.i = 3;
+        j.fn();
+        assert(records[5] == 2 && jRanks(jHealth + 10, -1, jHealth - 40));
+        simSetCharAttr(ids[0], 0, jHealth - 20);
         // Max Out Training: every skill at level 4, progress at zero, both rewards.
         const int jCardio = int(records[8]);
         auto maxOut = ui::get(jpage).items[row(jpage, "Max Out Training")];
@@ -288,6 +332,8 @@ void trainingTest(int phase, void (*frames)(int)) {
         assert(records[6] == 0 && records[7] == 0 && records[9] == 0 && records[10] == 0 && records[12] == 0);
         assert(records[1] == 12u + records[2]);  // his top body type at his weight
         assert(attr(0, 30) == jHealth + 20 && attr(0, 31) == jStamina + 10 * (3 - jCardio) && attr(0, 29) == 100);
+        assert(jRanks(jHealth + 20, jHealth - 10, jHealth - 30));
+        assert(attr(0, 1) == attr(0, 31) && simPedAttr(31) == attr(0, 31) && simPedAttr(1) == attr(0, 31) - 80);
         const int topHealth = attr(0, 30);
         // Jason's weight: the body type follows his strength (4 x 3 + tier), and his live ped gets weight 14 too.
         auto jw = ui::get(jpage).items[row(jpage, "Weight Tier")];
@@ -296,7 +342,7 @@ void trainingTest(int phase, void (*frames)(int)) {
         assert(records[2] == 3 && records[1] == 15 && records[5] == 3 && attr(0, 14) == 100 && simPedAttr(14) == 100);
         maxOut = ui::get(jpage).items[row(jpage, "Max Out Training")];
         maxOut.fn();  // already at the top: nothing written
-        assert(attr(0, 30) == topHealth && records[5] == 3);
+        assert(attr(0, 30) == topHealth && records[5] == 3 && jRanks(topHealth, jHealth - 10, jHealth - 30));
         // Lucia's special strength stays when she is maxed out.
         ui::pop();
         child(root, "Lucia");

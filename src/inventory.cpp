@@ -63,7 +63,11 @@ struct NodeCache {
 };
 NodeCache g_node;
 }  // namespace
-bool characterNode(const Ped& p, int inv, uint64_t out[2]) {
+// 0.15.5 (#432): which node it is comes from the body in its wardrobe (Male / Female). When neither says it's this lead's,
+// the first one was taken for it: the other lead's weapon locker, if theirs came first. Now the other lead's node is never
+// answered, and *sure says whether it's known: what's written into a locker needs that.
+bool characterNode(const Ped& p, int inv, uint64_t out[2], bool* sure) {
+    if (sure) *sure = false;
     // 0.15.0 (#413): kept per lead. It was kept by a native that answers 0 for either lead in most of the game, so a
     // switch from Jason to Lucia in one inventory kept Jason's node.
     const int who = game::leadOf(p);
@@ -71,6 +75,7 @@ bool characterNode(const Ped& p, int inv, uint64_t out[2]) {
         PartRec r;
         if (recOf(inv, g_node.g, &r) && r.item() == kCharacterItem && r.slot() == g_node.slot) {
             out[0] = g_node.g[0], out[1] = g_node.g[1];
+            if (sure) *sure = true;
             return true;
         }
         g_node.ok = false;
@@ -80,20 +85,45 @@ bool characterNode(const Ped& p, int inv, uint64_t out[2]) {
     wardrobe::Contents c;
     std::string why;
     const bool known = wardrobe::load(p, &c, &why);
-    const uint32_t want = known ? c.characterSlot : 0;
     PartRec r;
     if (!recOf(inv, root, &r)) return false;
-    bool any = false;
+    std::vector<PartRec> nodes;
     for (uint32_t i = 0; i < r.kids(); ++i) {
         PartRec k;
-        if (!childOf(inv, root, i, &k) || k.item() != kCharacterItem) continue;
-        if (!any || k.slot() == want) { memcpy(out, k.b, 16); any = true; }
-        if (known && k.slot() == want) {
-            if (who >= 0) g_node = NodeCache{inv, who, k.slot(), {out[0], out[1]}, true};  // only a sure answer is kept
-            return true;
+        if (childOf(inv, root, i, &k) && k.item() == kCharacterItem) nodes.push_back(k);
+    }
+    const PartRec* pick = nullptr;
+    const auto inSlot = [&](uint32_t slot) -> const PartRec* {
+        for (const PartRec& k : nodes)
+            if (k.slot() == slot) return &k;
+        return nullptr;
+    };
+    bool certain = false;
+    if (who < 0 || (known && c.male == who)) {
+        if (known) pick = inSlot(c.characterSlot);
+        certain = who >= 0 && pick;
+    } else {
+        // Not by their own body: by the other lead's, when there are two.
+        wardrobe::Contents o;
+        const PartRec* other = nullptr;
+        if (known && c.male == 1 - who) other = inSlot(c.characterSlot);
+        else if (known && wardrobe::load(p, &o, &why, 1 - who) && o.male == 1 - who) other = inSlot(o.characterSlot);
+        if (other) {
+            if (nodes.size() == 2) pick = other == &nodes[0] ? &nodes[1] : &nodes[0], certain = true;
+            if (!pick) {
+                util::log("inventory %d: only the other lead's things found, not yours", inv);
+                return false;
+            }
+        } else {
+            certain = nodes.size() == 1;
         }
     }
-    return any;
+    if (!pick && !nodes.empty()) pick = &nodes[0];
+    if (!pick) return false;
+    memcpy(out, pick->b, 16);
+    if (certain) g_node = NodeCache{inv, who, pick->slot(), {out[0], out[1]}, true};  // only a sure answer is kept
+    if (sure) *sure = certain;
+    return true;
 }
 // Depth first under `from` for `item`; `slot` 0 any slot. *count: how many there are.
 bool findUnder(int inv, const uint64_t from[2], uint32_t item, Found* out, uint32_t slot, int* count) {

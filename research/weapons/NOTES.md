@@ -148,3 +148,26 @@ Not fake mouse input: the look input (camera node +0xA70) and the raw stick stay
 
 This section is Gamen0ut's research from pull request #242 (2026-12-16), carried as he wrote it. 0.13.0 also
 scales +0x54 / +0x58 / +0x5C (Gunplay: Bloom While Firing, Bloom per Shot, Bloom Recovery) from the same block.
+
+## The weapon locker, and guns a save keeps (0.15.5, #432), read in 1.0.2.1's code, 2026-12-28
+Not tried in game by us yet. esurfing-BYG found the way (one record in the locker, then that one taken out) and tried it in game.
+- A gun is a record under the locker (item 7A2BBA25) of the lead's own character node. Its slot says what becomes of it:
+  - 7A78C04D: the locker's own slot (list A at RVA 0x2EBD1A0, asked by 0x4E2EE0). The record stays whether the gun is carried or not.
+  - 1D2757A5 and 2AE8F328: on the body only (list B at 0x2EBE080). The record goes when the gun leaves the body. The game's give
+    puts its guns in 1D2757A5, so a save doesn't keep them.
+  - B0D77466: a vehicle's trunk (0x2EE5710).
+  Whether a gun is on the body isn't in the record: IS_PED_CARRYING_WEAPON says it.
+- Taking one out or putting it away: native 0xFC28595CA0088AF6(ped, vehicle, block), handler 0x44C2650, body 0x44EF440 (its only
+  caller). The block: +0x08 how many, +0x10 how far apart, +0x28 pointers to the entries. An entry: +0x08 inventory id, +0x0C the record's GUID
+  (16 bytes as they are in the record), +0x1C way (1 put away, 2 take out), +0x20 by hand (with a vehicle only), +0x24 the entry it's swapped with (-1
+  none). With vehicle 0 it's read during the call and nothing of the block is kept. It doesn't look for room. One that isn't in
+  the locker's own slot is moved to 1D2757A5 first.
+- 0xC498B5E24B6DE1D7(ped, out) is the GUID of the gun in hand, written by the same routine as the records' (0x1079700).
+- _REMOVE_WEAPON_FROM_PED_BY_GUID (0x6E7EEB7AAE3C48EA) deletes any record, one in the locker's own slot with its parts too. 0.14.1 to 0.15.0 called it
+  after a give that didn't work, and took a gun that was put away for a leftover (gun_locker.h: mayDelete).
+- _REMOVE_PED_WEAPONS_OF_TYPE (0xEA2BB98924C11E6C) puts one of theirs back into the locker, and removes one that's on the body only.
+- The third carry class (melee): the room check (0x1614B50) counts only what 0x1138050 accepts (0xD52A40 with r8b 0), but _REMOVE_PED_WEAPONS_OF_TYPE takes
+  the first of that class, whatever it is. So Kerosene never counts a throwable there, and with one carried it removes by the record.
+- Missions have inventories of their own: ids 0xC0000006 to 0xC0000008 (0x13F4AB0). The player's is another one (0xC0000002 seen).
+- Not known: whether the game puts a new record's own parts on it (Kerosene looks, and fits the stock ones when there are none), and
+  whether the request works everywhere (in a vehicle, say).

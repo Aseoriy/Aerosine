@@ -46,6 +46,7 @@
 // The look goes on once. When the game dresses the ped again on its own (a cutscene, a respawn, a model change), it
 // picks a look itself: choose the look again then.
 #include "kerosene.h"
+#include "look_dress.h"
 
 #include <cstring>
 #include <map>
@@ -339,6 +340,10 @@ int gameKey(const Target& t, int index, uint8_t* key16) {
 int gameRequest(Held& h, std::string* why) {
     ++simAsks;
     if (simRefuseAsks > 0) { --simRefuseAsks; if (why) *why = "the game wouldn't load it"; return 0; }
+    metaped::PieceKey k;
+    memcpy(&k.lo, h.key, 8);
+    memcpy(&k.hi, h.key + 8, 4);
+    if (!metaped::requestPiece(k, why)) return 0;
     if (h.readyAt <= 0) h.readyAt = util::now() + simLoadSeconds;  // the first ask the game takes starts the load
     return 1;
 }
@@ -456,6 +461,9 @@ namespace {
 Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std::string* why);
 }
 Result wear(const Ped& p, int index, std::string* why) {
+    return metaped::handsOff(p, why) ? Result::Refused : wearToRead(p, index, why);  // 0.15.5 (#494)
+}
+Result wearToRead(const Ped& p, int index, std::string* why) {
     Target t;
     const Result r = target(p, &t, why);
     if (r != Result::Done) return r;
@@ -465,6 +473,8 @@ Result wear(const Ped& p, int index, std::string* why) {
 Result wearFrom(const Ped& p, uint64_t donor, int index, std::string* why) {
     if (!gameCheck(why)) return g_faulted ? Result::Faulted : Result::Unsupported;
     if (!game::exists(p)) { if (why) *why = "no ped"; return Result::NoPed; }
+    // 0.15.5 (#494): by who they are, not by the look they show: another look has to be able to take that one's place
+    if (!metaped::mayChange(game::modelOf(p))) { if (why) *why = metaped::kHandsOff; return Result::Refused; }
     Target t;
     const Result r = gameTargetFor(p, donor, &t, why);
     if (r != Result::Done) return r;
@@ -542,7 +552,7 @@ Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std:
             refusals = r ? 0 : refusals + 1;
             if (refusals >= kMostRefusals) {
                 util::log("looks: the game turned away the files of look %d (%08X) of model %u %d times: %s", index, id, t.number, refusals, askWhy.c_str());
-                if (why) *why = "the game wouldn't load it";
+                if (why) *why = metaped::noRoomAt() >= t0 ? metaped::kNoRoom : "the game wouldn't load it";
                 return Result::NotLoaded;
             }
         }
@@ -554,6 +564,8 @@ Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std:
                 if (why) *why = game::exists(p) ? "it changed model" : "the ped is gone";
                 return Result::NoPed;
             }
+            std::vector<metaped::Component> was;
+            metaped::look(p, &was, nullptr);
             last = gameDress(ped, h);
             ++calls;
             if (last < 0) {
@@ -562,6 +574,11 @@ Result wearTarget(const Ped& p, const Target& t, uint64_t donor, int index, std:
                 return Result::Faulted;
             }
             if (last == 1) {
+                metaped::PieceKey on;
+                memcpy(&on.lo, h.key, 8);
+                memcpy(&on.hi, h.key + 8, 4);
+                metaped::lookPut(p, on);  // 0.15.5 (#551): held while p wears it
+                metaped::lookComing(p, was);  // and until it shows, no piece goes on with it
                 util::log("looks: ped %llX (model %u) in look %d (%08X) after %.2f s, %d call%s, %d ask%s, files %s", (unsigned long long)ped, t.number,
                           index, id, util::now() - t0, calls, calls == 1 ? "" : "s", asks, asks == 1 ? "" : "s", resident == 1 ? "in" : "not reported in");
                 return Result::Done;

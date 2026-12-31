@@ -35,8 +35,23 @@
 //   - Random Look leaves the wheels slot alone, takes its rims from the rim styles and only parts that fit the model,
 //     and Random Look and Full Upgrade wait while the last one's parts are still being checked;
 //   - part names without the game's text markup ("00~case_lower~s~case_end~ Classic Six Rims" -> "00s Classic Six Rims").
+//
+// 0.15.5 (#363), setups (vehshop_setups.h): much of what the game lists isn't a part but a setup: every set of tires, Race
+// Prep, Pro Builds, Factory Paint. The game takes one apart and fits its parts, each in its own slot, so the setup's own slot
+// stays empty. The check looked for it there ("didn't show in its slot" with every part of it on), no page said which one was
+// on, the next one left the last one's other parts on, Remove found nothing, and Back to Stock put back only the slots
+// Kerosene had asked for. Now its parts are looked for where they go, one that's missing is asked for again by itself, a setup
+// replaces the earlier one of its slot whole, Remove gives the car back what it had under it, Back to Stock sets every slot
+// that changed, Random Look never picks two parts for one slot, and Full Upgrade leaves a setup's stance alone.
+// 0.15.5 (#363), tires (vehshop_tires.h): a set of tires goes on whole. Its loose pieces, the part that hides tires and a wheel's
+// position part ("Wheel 38") have no page any more, and Every Part in the Game leaves out the tires of other kinds of vehicles.
+// Once the parts of a change to the wheels are on, the game's own tire repair runs (repairWheels): a wheel keeps "burst", "tire
+// gone" and "runs on its brake disc" through a change of parts, Back to Stock's too, and went on scraping the road.
 #include "kerosene.h"
+#include "search_text.h"
+#include "vehshop_setups.h"
 #include "vehshop_stock.h"
+#include "vehshop_tires.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -67,6 +82,8 @@ constexpr int kGroupCount = int(sizeof(kGroups) / sizeof(kGroups[0]));
 constexpr int kWheels = 2, kAdvanced = 8;
 constexpr uint32_t kWheelsSlot = 0x975AC445u;  // joaat("wheels"): a wheel's position part ("Wheel 38"), not its rims
 constexpr uint32_t kRimsSlot = 0x5FBD8E4Du;    // joaat("rims"): the rim styles
+constexpr uint32_t kStylingSlot = 0x11AF89BAu;  // Styling: setups that change the whole car (0.15.5)
+constexpr uint32_t kTrackerSlot = 0x8C570222u;  // joaat("tracker"): trackers.cpp takes it off
 constexpr uint32_t kRimStyles[] = {
 #include "rim_styles.inc"
 };
@@ -231,17 +248,28 @@ bool gameAdd(const Vehicle& v, uint32_t item) {
     if (!vmods::findItems(&item, 1, &def) || !def) return false;
     return vmods::addPart(in, def);
 }
+const vmods::CatalogItem* itemInfo(uint32_t item);  // below
+bool gameAddAlone(const Vehicle& v, uint32_t item) {  // 0.15.5: without what the part brings along
+    const vmods::Info* in = infoOf(v);
+    const vmods::CatalogItem* c = itemInfo(item);
+    return in && in->compC1E && c && vmods::addAlone(*in, c->def);
+}
+void takeOff(const Vehicle& v, uint32_t item) {  // ViceHook's call also takes a setup's part off; the native refuses those
+    if (!apiParts() || !api().remove(v, item)) nativeRemove(v, item);
+}
 
 // The parts Kerosene changed on a car, as they were before (Back to Stock). The last six cars.
 // 0.14.2: and the car's whole part list before the first change (parts; ViceHook's getVehicleParts), which Back to
 // Stock puts back as it was.
 // touched: every slot Kerosene changed on it (Back to Stock leaves the others, a paint from another page say, alone).
+// layers: the setups Kerosene put on, with what each changed (0.15.5).
 struct Stock {
     Vehicle v;
     std::map<uint32_t, uint32_t> items;
     std::vector<uint32_t> parts;
     bool snapped = false;
     std::set<uint32_t> touched;
+    setups::Layers layers;
 };
 std::vector<Stock> g_stock;
 Stock* stockOf(const Vehicle& v, bool make) {
@@ -285,6 +313,7 @@ bool busyWith(const Vehicle& v) {
         if (p.v == v && p.batch) return true;
     return false;
 }
+bool stillChanging(const Vehicle& v);  // below: a part or a setup of the car's isn't checked yet
 bool batchNoForce(int id) {
     for (const Batch& b : g_batches)
         if (b.id == id) return b.noForce;
@@ -303,11 +332,72 @@ void finish(int batch, bool took) {
         ++b.done;
         b.took += took ? 1 : 0;
         if (b.done >= b.total) {
-            util::log("mod shop: %s: %d of %d parts in their slots", b.what.c_str(), b.took, b.total);
-            util::notify(i18n::tr("%s: %d of %d parts on").c_str(), b.what.c_str(), b.took, b.total);
+            if (!b.what.empty()) {  // one without a name says nothing (Saved Vehicles counts by itself: maqrashi's #490)
+                util::log("mod shop: %s: %d of %d parts in their slots", b.what.c_str(), b.took, b.total);
+                util::notify(i18n::tr("%s: %d of %d parts on").c_str(), b.what.c_str(), b.took, b.total);
+            }
             g_batches.erase(g_batches.begin() + long(i));
         }
         return;
+    }
+}
+
+// ---- the wheels after a change (0.15.5, #363) -------------------------------------------------------------------------
+// A change of parts leaves a wheel's own state as it was (vehshop_tires.h). Once nothing is going on or coming off any more, the
+// tires are repaired; and once more a moment later, for a tire whose model came in late. all: the wheels changed (new tires are
+// whole); otherwise only a tire that burst with the change, so one that was shot stays shot.
+constexpr uint64_t kTyreFixed = 0xE96DF8FD94B93678ull, kTyreBurst = 0x0522993D57192214ull, kTyreMissing = 0xF6EEA69D3C3FC26Aull;
+struct WheelCheck { Vehicle v; double at = 0; bool all = false; uint32_t burst = 0; int looks = 0; };
+std::vector<WheelCheck> g_wheelChecks;
+bool ofWheel(uint32_t slot) { return tires::wheelPart(slot) || groupOf(slot) == kWheels; }
+uint32_t burstTires(const Vehicle& v) {
+    uint32_t out = 0;
+    if (game::nativeOk(kTyreBurst))
+        for (int t = 0; t < tires::kCount; ++t)
+            if (VEHICLE::IS_VEHICLE_TYRE_BURST(v, t, FALSE)) out |= 1u << t;
+    return out;
+}
+void partsChange(const Vehicle& v, bool wheels) {  // before the change
+    for (WheelCheck& c : g_wheelChecks) {
+        if (c.v != v) continue;
+        c.all = c.all || wheels;
+        c.at = util::now() + 0.6;
+        c.looks = 0;
+        return;
+    }
+    g_wheelChecks.push_back({v, util::now() + 0.6, wheels, burstTires(v), 0});
+}
+std::string wheelText(const Vehicle& v) {
+    return util::fmt("burst %05X, a tire missing: %s", unsigned(burstTires(v)),
+                     !game::nativeOk(kTyreMissing) ? "?" : vh::invoke<BOOL>(kTyreMissing, v) ? "yes" : "no");
+}
+void repairWheels(double now) {
+    for (size_t i = 0; i < g_wheelChecks.size();) {
+        WheelCheck& c = g_wheelChecks[i];
+        if (now < c.at) { ++i; continue; }
+        if (!game::exists(c.v) || !game::nativeOk(kTyreFixed)) {
+            g_wheelChecks.erase(g_wheelChecks.begin() + long(i));
+            continue;
+        }
+        if (stillChanging(c.v)) {
+            c.at = now + 0.1;
+            ++i;
+            continue;
+        }
+        const uint32_t fix = tires::toRepair(c.all, c.burst, burstTires(c.v));
+        if (fix) {
+            const std::string before = wheelText(c.v);
+            for (int t = 0; t < tires::kCount; ++t)
+                if (fix >> t & 1u) VEHICLE::SET_VEHICLE_TYRE_FIXED(c.v, t);
+            util::log("mod shop: wheels: tire %08X, rims %08X: %s | repaired: %s", unsigned(std::max<int64_t>(0, readSlot(c.v, tires::kModel))),
+                      unsigned(std::max<int64_t>(0, readSlot(c.v, kRimsSlot))), before.c_str(), wheelText(c.v).c_str());
+        }
+        if (++c.looks < 2) {
+            c.at = now + 1.5;
+            ++i;
+        } else {
+            g_wheelChecks.erase(g_wheelChecks.begin() + long(i));
+        }
     }
 }
 
@@ -321,7 +411,9 @@ struct Car {
     std::map<uint32_t, std::vector<uint32_t>> parts;
 };
 Car g_car;
+void freshCatalog();  // below
 const Car& car(bool fresh) {
+    freshCatalog();
     const Vehicle v = game::vehicle();
     if (!fresh && v == g_car.v && game::exists(v)) return g_car;
     g_car = Car{};
@@ -392,11 +484,23 @@ std::vector<vmods::CatalogItem> g_catalog;
 std::unordered_map<uint32_t, std::vector<uint32_t>> g_bySlot;
 int g_catalogState = 0;  // 0 not read, 1 reading by native, 2 ready, -1 unreadable
 size_t g_classifyAt = 0;
+// 0.15.5: the catalog's items by their hash and by their definition, what the data says about the ones asked for, and the parts of
+// setups that have the same ones on every car (partsOf). Read again when the game has moved its item data (g_catalogWhere).
+uint64_t g_catalogWhere = 0;
+std::unordered_map<uint32_t, uint32_t> g_itemAt;
+std::unordered_map<uint64_t, uint32_t> g_defAt;
+std::unordered_map<uint32_t, setups::Item> g_itemData;
+std::unordered_map<uint32_t, std::vector<setups::Part>> g_partsOf;
 void readCatalog() {
     if (g_catalogState) return;
+    g_catalogWhere = vmods::catalogAt();
     if (!vmods::catalog(&g_catalog) || g_catalog.empty()) {
         g_catalogState = -1;
         return;
+    }
+    for (size_t i = 0; i < g_catalog.size(); ++i) {
+        g_itemAt.emplace(g_catalog[i].hash, uint32_t(i));
+        g_defAt.emplace(g_catalog[i].def, uint32_t(i));
     }
     int sample = 0, agree = 0;
     if (game::nativeOk(kItemSlot))
@@ -416,6 +520,69 @@ void readCatalog() {
         g_catalogState = 1;
         g_classifyAt = 0;
     }
+}
+void dropCatalog();
+void freshCatalog() {  // when a page is made and before a setup's parts go on
+    if (!g_catalogState || g_catalogWhere == vmods::catalogAt()) return;
+    util::log("mod shop: the game's item data has moved: read again");
+    dropCatalog();
+}
+void dropCatalog() {
+    g_catalogState = 0;
+    g_catalog.clear();
+    g_bySlot.clear();
+    g_itemAt.clear();
+    g_defAt.clear();
+    g_itemData.clear();
+    g_partsOf.clear();
+}
+const vmods::CatalogItem* itemInfo(uint32_t item) {  // null: not in the catalog, or the catalog can't be read (yet)
+    readCatalog();
+    if (g_catalogState != 2) return nullptr;
+    const auto it = g_itemAt.find(item);
+    return it == g_itemAt.end() ? nullptr : &g_catalog[it->second];
+}
+bool isSetup(uint32_t item) {
+    const vmods::CatalogItem* c = itemInfo(item);
+    return c && c->setup;
+}
+// What the game's data says about an item (vehshop_setups.h), read once each. Null: it isn't in the catalog.
+const setups::Item* itemData(uint32_t item) {
+    const auto it = g_itemData.find(item);
+    if (it != g_itemData.end()) return &it->second;
+    const vmods::CatalogItem* c = itemInfo(item);
+    if (!c) return nullptr;
+    setups::Item d;
+    d.slot = c->slot;
+    d.setup = c->setup;
+    if (!vmods::itemData(c->def, item, &d.parts, &d.related))
+        util::log("mod shop: %s (%08X): the game's data on it can't be read", partName(item).c_str(), item);
+    return &(g_itemData[item] = d);
+}
+// A car as the game has it now: its parts by slot (the first of a slot counts, as in the game's own slot read), and what waits
+// to go on and to come off. False: the car or the catalog can't be read, or its parts aren't the catalog's.
+bool readCar(const Vehicle& v, setups::Car* out) {
+    *out = setups::Car{};
+    readCatalog();
+    const vmods::Info* in = g_catalogState == 2 ? infoOf(v) : nullptr;
+    vmods::Fitting f;
+    if (!in || !vmods::fitting(*in, &f)) return false;
+    auto item = [](uint64_t def) -> const vmods::CatalogItem* {
+        const auto it = g_defAt.find(def);
+        return it == g_defAt.end() ? nullptr : &g_catalog[it->second];
+    };
+    size_t known = 0;
+    for (uint64_t d : f.fitted)
+        if (const vmods::CatalogItem* c = item(d)) {
+            ++known;
+            if (c->slot && !out->fitted.emplace(c->slot, c->hash).second) out->behind.push_back({c->slot, c->hash});
+        }
+    if (known * 10 < f.fitted.size() * 9) return false;
+    for (uint64_t d : f.adding)
+        if (const vmods::CatalogItem* c = item(d)) out->adding.push_back({c->slot, c->hash});
+    for (uint64_t d : f.leaving)
+        if (const vmods::CatalogItem* c = item(d)) out->leaving.push_back(c->hash);
+    return true;
 }
 
 // ---- names --------------------------------------------------------------------------------------------------------
@@ -501,15 +668,321 @@ int64_t current(uint32_t slot) {
     return g_cur.item;
 }
 
+// ---- the setups on the car you're in (0.15.5) --------------------------------------------------------------------------
+// Every slot of that car at once, read at most every 0.3 s; stamp: another number once anything on it has changed.
+struct Whole { Vehicle v; double at = 0; bool ok = false; uint32_t stamp = 1; setups::Slots on; };
+Whole g_whole;
+const setups::Slots* wholeCar() {  // null: it can't be read (another game build)
+    const double now = util::now();
+    const Vehicle v = game::vehicle();
+    if (g_whole.v != v || now >= g_whole.at) {
+        setups::Car c;
+        g_whole.ok = game::exists(v) && readCar(v, &c);
+        if (g_whole.v != v || c.fitted != g_whole.on) ++g_whole.stamp;
+        g_whole.v = v;
+        g_whole.at = now + 0.3;
+        g_whole.on.swap(c.fitted);
+    }
+    return g_whole.ok ? &g_whole.on : nullptr;
+}
+void readAgain() {  // something went on or came off: the pages read the car again
+    forgetNowParts();
+    g_cur.at = 0;
+    g_whole.at = 0;
+    ++g_whole.stamp;
+}
+// The parts the game puts on for a setup; one that only comes along if its slot is free: on this car now.
+const setups::Slots kNoSlots;
+std::vector<setups::Part> partsOf(uint32_t item) {
+    const auto it = g_partsOf.find(item);
+    if (it != g_partsOf.end()) return it->second;
+    const setups::Slots* on = wholeCar();
+    bool depends = false;
+    std::vector<setups::Part> parts = setups::apart(item, itemData, on ? *on : kNoSlots, &depends);
+    if (!depends && g_catalogState == 2) g_partsOf[item] = parts;
+    return parts;
+}
+const setups::Layer* layerOn(const Vehicle& v, uint32_t slot) {  // the setup Kerosene put on there, null: none
+    const Stock* s = stockOf(v, false);
+    return s ? setups::layerOf(s->layers, slot) : nullptr;
+}
+bool setupSlot(uint32_t slot) {  // the car's list for it has setups
+    const std::vector<uint32_t>& parts = listed(slot);
+    return std::any_of(parts.begin(), parts.end(), isSetup);
+}
+// The setup that's on in a slot, 0 none: the one Kerosene put on while it's whole, else the largest of the listed ones with
+// every part on (the car came with it, or it's part of a bigger one).
+uint32_t setupOn(uint32_t slot) {
+    const setups::Slots* car = wholeCar();
+    if (!car || g_car.v != g_whole.v) return 0;
+    static std::unordered_map<uint32_t, std::pair<uint32_t, uint32_t>> s_on;  // slot -> the car's stamp, the answer then
+    const auto it = s_on.find(slot);
+    if (it != s_on.end() && it->second.first == g_whole.stamp) return it->second.second;
+    uint32_t on = 0;
+    size_t most = 0;
+    const setups::Layer* l = layerOn(g_whole.v, slot);
+    if (l && setups::allOn(partsOf(l->item), *car)) on = l->item;
+    else
+        for (uint32_t item : listed(slot)) {
+            if (!isSetup(item)) continue;
+            const std::vector<setups::Part> parts = partsOf(item);
+            if (parts.size() > most && setups::allOn(parts, *car)) on = item, most = parts.size();
+        }
+    s_on[slot] = {g_whole.stamp, on};
+    return on;
+}
+// A setup's mark on its row: Fitted, or how many parts of the one Kerosene put on are still there ("12 of 13").
+std::string setupMark(uint32_t slot, uint32_t item) {
+    if (setupOn(slot) == item) return i18n::tr("Fitted");
+    const setups::Layer* l = layerOn(game::vehicle(), slot);
+    const setups::Slots* car = wholeCar();
+    if (!car || !l || l->item != item) return std::string();
+    const std::vector<setups::Part> parts = partsOf(item);
+    const int n = setups::countOn(parts, *car);
+    return n ? util::fmt(i18n::tr("%d of %d").c_str(), n, int(parts.size())) : std::string();
+}
+// What a slot's link shows: the part in it, or the setup that's on.
+std::string slotText(uint32_t slot) {
+    const int64_t cur = readSlot(g_car.v, slot);
+    if (cur > 0) return itemName(uint32_t(cur));
+    if (const uint32_t on = setupOn(slot)) return itemName(on);
+    return cur == 0 && !setupSlot(slot) ? i18n::tr("None") : std::string();
+}
+// A setup holds the part in a slot: one Kerosene put on, or one the car came with.
+bool setupHolds(const Vehicle& v, uint32_t slot) {
+    const setups::Slots* car = wholeCar();
+    if (!car || !setups::at(*car, slot)) return false;
+    if (const Stock* s = stockOf(v, false))
+        for (const setups::Layer& l : s->layers) {
+            const auto it = l.changed.find(slot);
+            if (it != l.changed.end() && it->second.now == setups::at(*car, slot)) return true;
+        }
+    for (uint32_t k : g_car.slots)
+        if (const uint32_t on = setupOn(k))
+            for (const setups::Part& p : partsOf(on))
+                if (p.slot == slot) return true;
+    return false;
+}
+
+// ---- setups going on and coming off (0.15.5) ---------------------------------------------------------------------------
+// From tick(), one at a time a car: what the slot's earlier setup changed goes back, the game takes the new one apart as in a
+// mod shop, and what it leaves out is asked for part by part. 0.4 s later the parts are looked for where they go; what's
+// missing is asked for again (twice at most), and what else changed (a bumper takes its bracket along) is part of it.
+struct Setup {
+    Vehicle v;
+    uint32_t slot = 0, item = 0;  // item 0: the slot's setup comes off
+    setups::Slots to;             // slot 0: every one of these slots as it says, all setups off (Back to Stock)
+    bool saved = false;           // slot 0 for a saved vehicle: nothing is said, and what Remove knows of a setup stays
+    std::string name;
+    bool anyPart = false, started = false;
+    std::vector<uint32_t> later;  // slots a part was picked for by itself since: they're that part's
+    int batch = 0, looks = 0;
+    double at = 0, until = 0;     // when it's next, and how long it waits for the game to go through its queues
+    setups::Plan plan;
+};
+std::vector<Setup> g_setups;
+bool stillChanging(const Vehicle& v) {
+    return std::any_of(g_pending.begin(), g_pending.end(), [&v](const Pending& p) { return p.v == v; }) ||
+           std::any_of(g_setups.begin(), g_setups.end(), [&v](const Setup& j) { return j.v == v; });
+}
+
+bool leaveOut(setups::Plan* p, uint32_t slot) {
+    p->want.erase(slot);
+    p->back.erase(slot);
+    const auto it = std::find_if(p->parts.begin(), p->parts.end(), [slot](const setups::Part& x) { return x.slot == slot; });
+    if (it == p->parts.end()) return false;
+    p->parts.erase(it);
+    return true;
+}
+void dropChecks(const Vehicle& v, uint32_t slot) {  // something else goes in the slot: the check of an earlier part is over
+    for (size_t i = 0; i < g_pending.size();) {
+        if (g_pending[i].v != v || g_pending[i].slot != slot) { ++i; continue; }
+        const int batch = g_pending[i].batch;
+        g_pending.erase(g_pending.begin() + long(i));
+        finish(batch, true);
+    }
+}
+// Every slot an item sets on a car: its own, those of its parts and of what they bring along, and those it leaves empty.
+std::vector<uint32_t> slotsOf(const Vehicle& v, uint32_t slot, uint32_t item) {
+    setups::Walk w;
+    setups::walk(item, itemData, [&v](uint32_t s) { return uint32_t(std::max<int64_t>(0, readSlot(v, s))); }, 0, &w);
+    std::vector<uint32_t> out = w.leftOut;
+    out.push_back(slot);
+    for (const setups::Part& p : w.parts) out.push_back(p.slot);
+    return out;
+}
+// A part goes on, or comes off, by itself: Back to Stock knows what was in every slot it or the part before it sets, and a
+// setup that's still going on leaves them alone.
+void pickedAlone(const Vehicle& v, uint32_t slot, uint32_t item, int64_t cur) {
+    rememberStock(v, slot, cur);
+    std::vector<uint32_t> slots = slotsOf(v, slot, item);
+    if (cur > 0)
+        for (uint32_t s : slotsOf(v, slot, uint32_t(cur))) slots.push_back(s);
+    for (uint32_t s : slots) {
+        if (s != slot) rememberStock(v, s, readSlot(v, s));
+        for (Setup& j : g_setups)
+            if (j.v == v) j.later.push_back(s), leaveOut(&j.plan, s);
+    }
+}
+
+void askSetup(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart, const std::string& name, const setups::Slots& to = {}) {
+    for (size_t i = 0; i < g_setups.size();) {  // one of the same slot that hasn't started yet: the last pick counts
+        const Setup& o = g_setups[i];
+        if (o.v != v || o.started || (slot && o.slot != slot)) { ++i; continue; }
+        const int batch = o.batch;
+        g_setups.erase(g_setups.begin() + long(i));
+        finish(batch, true);
+    }
+    Setup j;
+    j.v = v;
+    j.slot = slot;
+    j.item = item;
+    j.to = to;
+    j.name = name;
+    j.anyPart = anyPart;
+    j.batch = g_openBatch;
+    g_setups.push_back(j);
+    for (Batch& b : g_batches) if (b.id == g_openBatch) ++b.total;
+}
+
+// Asks the game for what's missing, each part alone; what's in a slot that should be empty comes off. What leaves takes along
+// what it brought, so it's looked at again right after, three times at most.
+void askFor(const Vehicle& v, const setups::Slots& want) {
+    for (int round = 0; round < 3; ++round) {
+        setups::Car c;
+        if (want.empty() || !readCar(v, &c)) return;
+        for (uint32_t second : setups::doubles(want, c)) takeOff(v, second);
+        const setups::Slots next = setups::steps(want, c);
+        if (next.empty()) return;
+        for (const auto& s : next) {
+            if (s.second) gameAddAlone(v, s.second);
+            else takeOff(v, setups::at(c.fitted, s.first));
+        }
+    }
+}
+void noteRest(const Setup& j, Stock* s, const setups::Slots& on) {
+    setups::Slots under = j.plan.under;
+    for (uint32_t l : j.later) setups::set(&under, l, setups::at(on, l));
+    for (const auto& w : setups::note(&s->layers, j.slot, under, on)) rememberStock(j.v, w.first, w.second);
+}
+
+bool startSetup(Setup& j, double now) {  // false: it's over
+    setups::Car c;
+    if (!readCar(j.v, &c)) {
+        util::log("mod shop: %s: the car's parts can't be read: not changed", j.name.c_str());
+        finish(j.batch, false);
+        return false;
+    }
+    if (j.until <= 0) j.until = now + 0.6;
+    if (!c.idle() && now < j.until) {  // the game has yet to go through what was asked before
+        j.at = now + 0.03;
+        return true;
+    }
+    const setups::Slots on = c.soon();
+    Stock* s = stockOf(j.v, true);
+    const bool earlier = setups::layerOf(s->layers, j.slot) != nullptr;
+    setups::Plan& p = j.plan;
+    p = j.slot ? setups::plan(s->layers, j.slot, j.item, itemData, on) : setups::restore(j.to, on);
+    if (j.saved && !j.to.count(kTrackerSlot)) p.want.erase(kTrackerSlot);  // No Trackers takes it off meanwhile
+    // 0.15.0's rule (#395): Rims and Wheels are never left empty, the car would stay without wheels. What's on stays.
+    for (uint32_t w : {kRimsSlot, kWheelsSlot})
+        if (p.want.count(w) && !p.want[w] && setups::at(on, w)) p.back.erase(w), p.want[w] = setups::at(on, w);
+    bool all = true;  // no part was picked since for one of its slots
+    for (uint32_t l : j.later) all = !leaveOut(&p, l) && all;
+    const bool same = setups::wrong(p.want, on).empty() && setups::doubles(p.want, c).empty();
+    if ((!same || earlier || !j.slot) && !j.saved) s->layers = p.layers;
+    if (same) {
+        if (!p.off && earlier) noteRest(j, s, on);
+        util::log("mod shop: %s (%08X): nothing to change", j.name.c_str(), j.item);
+        if (j.saved) return false;
+        if (!j.slot && p.parts.empty()) util::notify("Already on its own parts");
+        else if (!j.slot) util::notify(i18n::tr("Back to Stock: %d of %d parts back as they were").c_str(), 0, int(p.parts.size()));
+        finish(j.batch, true);
+        return false;
+    }
+    for (const setups::Part& x : p.parts) rememberStock(j.v, x.slot, setups::at(on, x.slot)), dropChecks(j.v, x.slot);
+    for (const auto& b : p.back) rememberStock(j.v, b.first, setups::at(on, b.first)), dropChecks(j.v, b.first);
+    bool wheels = !j.slot && !j.saved;  // Back to Stock: always
+    for (const setups::Part& x : p.parts) wheels = wheels || ofWheel(x.slot);
+    for (const auto& b : p.back) wheels = wheels || ofWheel(b.first);
+    partsChange(j.v, wheels);
+    askFor(j.v, p.back);
+    if (!p.off && all && !(apiParts() && api().add(j.v, j.item)) && !(j.anyPart && gameAdd(j.v, j.item))) nativeFit(j.v, j.item);
+    askFor(j.v, p.want);
+    util::log("mod shop: %s (%08X): %zu parts%s, %zu put back first", j.name.c_str(), j.item, p.parts.size(),
+              p.off ? " go back" : "", p.off ? size_t(0) : p.back.size());
+    j.started = true;
+    j.at = now + 0.4;
+    j.until = now + 1.5;
+    return true;
+}
+
+bool lookSetup(Setup& j, double now) {  // false: it's over
+    setups::Car c;
+    const bool read = readCar(j.v, &c);
+    if (read && !c.idle() && now < j.until) {
+        j.at = now + 0.03;
+        return true;
+    }
+    const setups::Plan& p = j.plan;
+    if (read && j.looks < 2 && !(setups::wrong(p.want, c.fitted).empty() && setups::doubles(p.want, c).empty())) {
+        ++j.looks;
+        askFor(j.v, p.want);
+        j.at = now + 0.4;
+        j.until = now + 1.5;
+        return true;
+    }
+    const int all = int(p.parts.size()), on = read ? setups::countOn(p.parts, c.fitted) : 0;
+    Stock* s = stockOf(j.v, true);
+    if (read && !p.off) {
+        noteRest(j, s, c.fitted);
+        if (!on) setups::takeOff(&s->layers, j.slot, c.fitted);  // nothing of it went on
+    }
+    util::log("mod shop: %s: %d of %d parts %s after %d look%s", j.name.c_str(), on, all, p.off ? "are back" : "on", j.looks + 1,
+              j.looks ? "s" : "");
+    if (read)
+        for (const setups::Part& x : p.parts)
+            if (setups::at(c.fitted, x.slot) != x.item)
+                util::log("mod shop: %s: %s holds %08X, not %08X", j.name.c_str(), slotName(x.slot).c_str(), setups::at(c.fitted, x.slot),
+                          x.item);
+    if (j.saved) return false;
+    if (!j.slot) util::notify(i18n::tr("Back to Stock: %d of %d parts back as they were").c_str(), on, all);
+    else if (!j.batch && !p.off && on && on < all) util::notify(i18n::tr("%s: %d of %d parts on").c_str(), j.name.c_str(), on, all);
+    else if (!j.batch && !p.off && !on)
+        util::notify("The game didn't take %s on this vehicle (some parts and vehicles can't be changed)", j.name.c_str());
+    finish(j.batch, on == all);
+    return false;
+}
+
+void setupsTick(double now) {
+    if (g_setups.empty()) return;
+    freshCatalog();
+    for (size_t i = 0; i < g_setups.size();) {
+        Setup& j = g_setups[i];
+        bool waits = now < j.at;
+        for (size_t k = 0; k < i && !j.started; ++k) waits = waits || g_setups[k].v == j.v;  // the one before it first
+        if (waits) { ++i; continue; }
+        g_info.at = 0;  // the car's component found again: it can have moved
+        bool more = false;
+        if (game::exists(j.v)) more = j.started ? lookSetup(j, now) : startSetup(j, now);
+        else finish(j.batch, false);
+        readAgain();
+        if (more) { ++i; continue; }
+        g_setups.erase(g_setups.begin() + long(i));
+    }
+}
+
 // ---- Full Upgrade, Back to Stock, Random Look --------------------------------------------------------------------------
-// Performance slots Full Upgrade fills: not nitrous (a button to fire), weight, drivetrain or pro builds (whole looks).
+// Performance slots Full Upgrade fills: not nitrous (a button to fire), weight, drivetrain, pro builds (whole looks) or race
+// prep (0.15.5: how the car stands, with its tires).
 bool upgradeSlot(uint32_t slot) {
-    static const uint32_t skip[] = {util::joaat("boost"), util::joaat("weight"), util::joaat("drive"), util::joaat("probuild_presets")};
+    static const uint32_t skip[] = {util::joaat("boost"), util::joaat("weight"), util::joaat("drive"),
+                                    util::joaat("probuild_presets"), util::joaat("race_prep")};
     for (uint32_t s : skip) if (s == slot) return false;
     return groupOf(slot) == 0;
 }
-// The best of a slot's parts: the highest "Stage N" / "Level N" / "N" in its name, else the last the game lists.
-uint32_t best(const std::vector<uint32_t>& parts) {
+// The best of a slot's parts: the highest "Stage N" / "Level N" / "N" in its name (*ranked), else the last the game lists.
+uint32_t best(const std::vector<uint32_t>& parts, bool* ranked) {
     uint32_t pick = parts.empty() ? 0 : parts.back();
     int top = -1;
     for (uint32_t p : parts) {
@@ -521,6 +994,7 @@ uint32_t best(const std::vector<uint32_t>& parts) {
         }
         if (rank > top) top = rank, pick = p;
     }
+    *ranked = top >= 0;
     return pick;
 }
 
@@ -533,7 +1007,8 @@ Vehicle needCar() {
 
 // A held key or quick presses: the next Random Look or Full Upgrade waits until the last one's parts are checked.
 bool stillFitting(const Vehicle& v) {
-    if (!busyWith(v)) return false;
+    const bool setup = std::any_of(g_setups.begin(), g_setups.end(), [&v](const Setup& j) { return j.v == v && j.batch; });
+    if (!busyWith(v) && !setup) return false;
     util::notify("Still putting the last parts on: a moment");
     return true;
 }
@@ -547,7 +1022,14 @@ void fullUpgrade() {
     int n = 0, already = 0;
     for (uint32_t s : c.slots) {
         if (!upgradeSlot(s) || listed(s).empty()) continue;
-        const uint32_t item = best(listed(s));
+        bool ranked = false;
+        const uint32_t item = best(listed(s), &ranked);
+        if (!ranked && setupHolds(v, s)) {  // 0.15.5: the names say no level and a setup set this slot: its suspension stays
+            util::log("mod shop: Full Upgrade: %s (%08X): left as the setup on this car has it", slotName(s).c_str(), s);
+            ++already;
+            continue;
+        }
+        if (!item) continue;
         util::log("mod shop: Full Upgrade: %s (%08X): %s (%08X) of %zu", slotName(s).c_str(), s, partName(item).c_str(), item, listed(s).size());
         if (readSlot(v, s) == int64_t(item)) { ++already; continue; }
         fit(v, s, item, false);
@@ -557,11 +1039,75 @@ void fullUpgrade() {
     if (!n) util::notify(already ? i18n::tr("Already fully upgraded (%d slots)").c_str() : i18n::tr("The game lists no upgrade parts for this vehicle").c_str(), already);
 }
 
+// Mod Shop Anywhere's full upgrades: the parts that rate best together (vperf::allround, from the measured effect of every
+// part). A vehicle that can't be rated, or one that isn't a car or truck, gets the highest stages the game lists.
+constexpr uint32_t kSlotGrip = 0x40665BB5, kSlotHandling = 0xFB1F80FF, kSlotAero = 0xF6A0EA1C, kSlotEngine = 0x1324C9DA, kSlotTransmission = 0x03BC4FB4,
+                   kSlotAirFilter = 0x235E97C9, kSlotManifold = 0x845694EE;
+// The highest "Stage N" / "Level N" / "Tier N" of a slot's parts, 0 when none has one: the order the game lists them in says nothing,
+// so that slot is left as it is.
+uint32_t bestStage(const std::vector<uint32_t>& parts) {
+    bool ranked = false;
+    const uint32_t item = best(parts, &ranked);
+    return ranked ? item : 0;
+}
+
+// What goes in each slot. False: the parts list can't be read.
+bool upgradeParts(const Vehicle& v, bool rated, vperf::Goal goal, std::map<uint32_t, uint32_t>* out) {
+    const Car& c = car(true);
+    if (!c.readable) return false;
+    const bool measured = rated && vehicles::drivetrainSupported(c.model);
+    std::map<uint32_t, uint32_t>& put = *out;
+    std::set<uint32_t> chosen;  // the slots the figures decide
+    if (measured) {
+        const bool engine = !listed(kSlotEngine).empty();
+        std::vector<vperf::Choice> choices;
+        for (uint32_t s : vperf::slots()) {
+            const bool any = s == kSlotGrip || s == kSlotHandling || s == kSlotAero;  // nothing to see, and they fit every car
+            const bool air = s == kSlotAirFilter || s == kSlotManifold;               // the same, for a car with an engine
+            if (!any && !air && !upgradeSlot(s)) continue;                            // spoilers and windows are looks
+            std::vector<uint32_t> from;
+            if (!any)
+                for (uint32_t item : listed(s))
+                    if (vperf::measured(item) && !isSetup(item)) from.push_back(item);
+            if (any || (air && engine && from.empty())) from = vperf::partsOf(s);
+            if (from.empty()) continue;
+            choices.push_back({s, uint32_t(std::max<int64_t>(0, readSlot(v, s))), from});
+        }
+        put = vperf::allround(choices, goal);
+        for (const vperf::Choice& ch : choices) chosen.insert(ch.slot);
+        // The figures know each part alone. A tuned engine runs out of gears in the lower transmissions: with one the highest is the
+        // best for all (a Buffalo with everything else the same: 912 / 711 instead of 907 / 665).
+        if (const auto e = put.find(kSlotEngine); (e != put.end() ? int64_t(e->second) : readSlot(v, kSlotEngine)) > 0)
+            if (const uint32_t item = bestStage(listed(kSlotTransmission)); item && !isSetup(item)) put[kSlotTransmission] = item;
+    }
+    for (uint32_t s : c.slots) {
+        if (!upgradeSlot(s) || listed(s).empty() || chosen.count(s)) continue;
+        if (s == kSlotHandling) continue;              // no stages: without the figures the one it has stays
+        if (const uint32_t item = bestStage(listed(s)); item && !isSetup(item)) put[s] = item;
+    }
+    return true;
+}
+
 void backToStock() {
     const Vehicle v = needCar();
     if (!v.valid() || stillFitting(v)) return;
     Stock* s = stockOf(v, false);
     if (!s || (s->items.empty() && s->parts.empty())) return util::notify("Aerosine hasn't changed this vehicle's parts");
+    partsChange(v, true);  // 0.15.5: its wheels too when every part is back already
+    // 0.15.5: every slot as it was, each part by itself and looked at again, setups off. One put back the shop's way brings what
+    // came with it along, and one that leaves takes along what the car had. And 0.15.0's rule (vehshop_stock.h): a part the game
+    // took off by itself goes back too, when nothing is in its place. Not a tracker: No Trackers and Remove Tracker take those.
+    setups::Car c;
+    if (readCar(v, &c)) {
+        const setups::Slots on = c.soon();
+        for (uint32_t id : s->parts) {
+            const vmods::CatalogItem* p = itemInfo(id);
+            if (!p || !p->slot || p->slot == kTrackerSlot || setups::at(on, p->slot)) continue;
+            if (!s->items.emplace(p->slot, id).second) continue;  // a slot Kerosene changed: known already
+            util::log("mod shop: Back to Stock: the game had taken off %s (%08X), slot %08X", partName(id).c_str(), id, p->slot);
+        }
+        return askSetup(v, 0, 0, false, i18n::tr("Back to Stock"), s->items);
+    }
     // 0.14.2 (#363): the car's whole part list back as it was before Kerosene's first change, in the slots Kerosene
     // changed: what was added since off (the parts no slot read shows too), the factory parts on.
     std::vector<uint32_t> now;
@@ -607,6 +1153,8 @@ std::vector<uint32_t> rimChoices(const Vehicle& v) {
 // 0.14.2 (#363): not the wheels slot (975AC445: the wheel's position part; a random one there took the wheels off),
 // the rims from the rim styles; only parts that suit the model, no bash or bull bars for a bumper; and it waits while
 // the last look is still being checked.
+// 0.15.5 (#363): never two parts for one slot, which the game puts on both (a set of tires brings its own lettering, a bumper
+// its bracket): the tires first, then only what leaves their slots alone. Styling's setups are whole looks: not one of them.
 void randomLook() {
     const Vehicle v = needCar();
     if (!v.valid() || stillFitting(v)) return;
@@ -619,8 +1167,19 @@ void randomLook() {
     const bool viaHook = apiParts();
     beginBatch(i18n::tr("Random Look"));
     if (!viaHook) openBatchNoForce();
-    for (uint32_t s : c.slots) {
-        if (s == kWheelsSlot || s == kRimsSlot) continue;
+    std::set<uint32_t> taken;  // the slots the picks so far set
+    auto clash = [&](uint32_t s, uint32_t item) {
+        const std::vector<uint32_t> slots = slotsOf(v, s, item);
+        return std::any_of(slots.begin(), slots.end(), [&](uint32_t x) { return taken.count(x) > 0; });
+    };
+    auto put = [&](uint32_t s, uint32_t item, bool anyPart) {
+        for (uint32_t x : slotsOf(v, s, item)) taken.insert(x);
+        fit(v, s, item, anyPart);
+    };
+    std::vector<uint32_t> slots = c.slots;
+    std::stable_partition(slots.begin(), slots.end(), setupSlot);
+    for (uint32_t s : slots) {
+        if (s == kWheelsSlot || s == kRimsSlot || s == kStylingSlot) continue;
         const int g = groupOf(s);
         bool pick = g == 1 || g == 4;
         for (uint32_t l : looks) pick = pick || l == s;
@@ -630,15 +1189,15 @@ void randomLook() {
             if (!item || !fitsModel(v, item)) continue;
             const std::string n = util::lower(partName(item));
             if (n.find("bash bar") != std::string::npos || n.find("bull bar") != std::string::npos) continue;
-            choices.push_back(item);
+            if (!clash(s, item)) choices.push_back(item);
         }
         if (choices.size() < 2) continue;
-        fit(v, s, choices[size_t(rand()) % choices.size()], false);
+        put(s, choices[size_t(rand()) % choices.size()], false);
     }
     // Rims: only through ViceHook's add, which replaces the rim (the game's add would put a second set on).
     if (viaHook) {
         const std::vector<uint32_t> rims = rimChoices(v);
-        if (!rims.empty()) fit(v, kRimsSlot, rims[size_t(rand()) % rims.size()], true);
+        if (!rims.empty() && !taken.count(kRimsSlot)) put(kRimsSlot, rims[size_t(rand()) % rims.size()], true);
     }
     endBatch();
 }
@@ -681,6 +1240,27 @@ void fitArmour(const char* what, std::initializer_list<std::pair<uint32_t, uint3
     endBatch();
 }
 
+// Every Part in the Game for a slot (0.15.5: the sets of tires of the vehicle's own kind; *other gets how many were left out).
+std::vector<uint32_t> gameParts(const Vehicle& v, uint32_t slot, size_t* other) {
+    *other = 0;
+    const auto it = g_bySlot.find(slot);
+    if (it == g_bySlot.end()) return {};
+    if (slot != tires::kSets && slot != tires::kSetsRear) return it->second;
+    uint32_t own = 0;  // the tire it came with
+    if (const Stock* s = stockOf(v, false))
+        if (const auto i = s->items.find(tires::kModel); i != s->items.end()) own = i->second;
+    if (!own) own = uint32_t(std::max<int64_t>(0, readSlot(v, tires::kModel)));
+    std::vector<uint32_t> out;
+    for (uint32_t item : it->second) {
+        uint32_t model = 0;
+        for (const setups::Part& p : partsOf(item))
+            if (p.slot == tires::kModel || (!model && p.slot == 0xCDAD26D9u)) model = p.item;  // tyres, tyres_rear
+        if (tires::suits(model, own)) out.push_back(item);
+        else ++*other;
+    }
+    return out;
+}
+
 // ---- pages -----------------------------------------------------------------------------------------------------------
 int g_root = -1, g_groupPage = -1, g_slotPage = -1, g_moreParts = -1, g_everyPart = -1, g_wheels = -1, g_armour = -1;
 int g_group = 0;
@@ -695,7 +1275,9 @@ void partRow(ui::Menu& m, uint32_t slot, uint32_t item, bool anyPart, const char
          const Vehicle v = needCar();
          if (v.valid()) fit(v, slot, item, anyPart);
      })
-        .val([slot, item] { return current(slot) == int64_t(item) ? i18n::tr("Fitted") : std::string(); });
+        .val([slot, item, setup = isSetup(item)] {
+            return setup ? setupMark(slot, item) : current(slot) == int64_t(item) ? i18n::tr("Fitted") : std::string();
+        });
 }
 
 void buildSlot(ui::Menu& m) {
@@ -717,12 +1299,15 @@ void buildSlot(ui::Menu& m) {
                 if (v.valid()) fit(v, g_slot, own, true);
             });
         }
+    const bool ofSetups = setupSlot(g_slot);  // 0.15.5: such a slot is always empty, whatever is on
     if (!wheelSlot) m.action("Remove", "Takes the part in this slot off. Some slots (body, rims) need a part, so the game may put "
-             "one back.", [] {
+             "one back.", [ofSetups] {
          const Vehicle v = needCar();
-         if (v.valid()) fit(v, g_slot, 0, false);
+         if (!v.valid()) return;
+         if (ofSetups && !layerOn(v, g_slot)) return util::notify("Aerosine hasn't put one of these on this vehicle");
+         fit(v, g_slot, 0, false);
      })
-        .val([] { return current(g_slot) == 0 ? i18n::tr("Empty") : std::string(); });
+        .val([ofSetups] { return !ofSetups && current(g_slot) == 0 ? i18n::tr("Empty") : std::string(); });
     // Named parts first (in the game's order), then colours, then the model's own parts with no name in the game's files.
     std::vector<uint32_t> order = parts;
     std::stable_sort(order.begin(), order.end(), [](uint32_t a, uint32_t b) {
@@ -747,10 +1332,11 @@ void buildSlot(ui::Menu& m) {
             partRow(m, g_slot, item, true, "A part of one of this model's other versions. Put on with the game's own add routine.");
         if (!more) {
             readCatalog();
-            const auto it = g_bySlot.find(g_slot);
-            if (g_catalogState == 2 && it != g_bySlot.end() && !it->second.empty()) {
+            size_t other = 0;
+            const std::vector<uint32_t> all = g_catalogState == 2 && !tires::pieceOfSet(g_slot) ? gameParts(c.v, g_slot, &other) : kNoParts;
+            if (!all.empty()) {
                 std::vector<std::pair<std::string, uint32_t>> rows;
-                for (uint32_t item : it->second) rows.emplace_back(itemName(item), item);
+                for (uint32_t item : all) rows.emplace_back(itemName(item), item);
                 std::sort(rows.begin(), rows.end());
                 for (size_t i = 0; i < rows.size() && i < 300; ++i)
                     partRow(m, g_slot, rows[i].second, true, "A part from the game's catalog. Put on with the game's own add routine.");
@@ -768,6 +1354,7 @@ void buildSlot(ui::Menu& m) {
                "its police, taxi and special versions (light bars, bumpers, liveries...).")
             .val([more] { return countText(more); })
             .exp();
+    if (tires::pieceOfSet(g_slot)) return;  // 0.15.5: another tire's tread or sidewall doesn't fit this one
     m.link("Every Part in the Game", g_everyPart, "Every part the game has for this slot, from every vehicle. Parts "
            "made for other models may not show or may sit wrong. Search to narrow it.",
            [] { ui::get(g_everyPart).filter.clear(); })
@@ -804,18 +1391,23 @@ void buildEveryPart(ui::Menu& m) {
                [] { return util::fmt("%zu%%", g_catalog.empty() ? size_t(0) : g_classifyAt * 100 / g_catalog.size()); });
         return;
     }
-    const auto it = g_bySlot.find(g_slot);
-    if (it == g_bySlot.end() || it->second.empty()) { m.info("No parts", "The game's catalog has no part for this slot."); return; }
-    const std::string f = util::lower(m.filter);
+    size_t other = 0;
+    const std::vector<uint32_t> all = gameParts(c.v, g_slot, &other);
+    if (all.empty()) { m.info("No parts", "The game's catalog has no part for this slot."); return; }
+    const std::string f = searchtext::fold(m.filter);
     std::vector<std::pair<std::string, uint32_t>> rows;
-    for (uint32_t item : it->second) {
+    for (uint32_t item : all) {
         const std::string n = itemName(item);
-        if (!f.empty() && util::lower(n).find(f) == std::string::npos) continue;
+        if (!f.empty() && searchtext::fold(n).find(f) == std::string::npos) continue;
         rows.emplace_back(n, item);
     }
     std::sort(rows.begin(), rows.end());
     constexpr size_t kMax = 800;
     m.info("Parts", "In this slot, in the whole game (named ones first by name).", [n = rows.size()] { return util::fmt("%zu", n); });
+    if (other)
+        m.info("Left out", "Tires for other kinds of vehicles (bicycles, motorbikes, aircraft, cars) or for a few special rims only. "
+               "They wouldn't show on this one.",
+               [other] { return util::fmt("%zu", other); });
     for (size_t i = 0; i < rows.size() && i < kMax; ++i)
         partRow(m, g_slot, rows[i].second, true, "A part from the game's catalog. Put on with the game's own add routine.");
     if (rows.size() > kMax) m.info("More", "Search to narrow the list.", [n = rows.size() - kMax] { return util::fmt("+%zu", n); });
@@ -825,10 +1417,12 @@ void buildEveryPart(ui::Menu& m) {
 std::vector<uint32_t> groupSlots(int g) {
     std::vector<uint32_t> out;
     load();
-    for (const SlotInfo& s : g_slots)
+    for (const SlotInfo& s : g_slots) {
+        if (tires::neverOffered(s.hash) || (tires::pieceOfSet(s.hash) && listed(s.hash).empty())) continue;  // 0.15.5
         if (groupOf(s.hash) == g && (hasSlot(s.hash) || g_everything)) out.push_back(s.hash);
+    }
     for (uint32_t s : g_car.slots)  // a slot the game lists that vehicle_parts.txt doesn't know: Advanced
-        if (!g_slotIndex.count(s) && g == kAdvanced) out.push_back(s);
+        if (!g_slotIndex.count(s) && g == kAdvanced && !tires::neverOffered(s) && !tires::pieceOfSet(s)) out.push_back(s);
     // 0.14.2 (#146): Rims on every vehicle (the styles are the game's, not the car's list), at the top.
     if (g == kWheels) {
         out.erase(std::remove(out.begin(), out.end(), kRimsSlot), out.end());
@@ -842,14 +1436,13 @@ void slotLinks(ui::Menu& m, std::vector<uint32_t> slots) {
     auto first = [](uint32_t s) { return s == kRimsSlot || !listed(s).empty(); };
     std::stable_sort(slots.begin(), slots.end(), [first](uint32_t a, uint32_t b) { return first(a) && !first(b); });
     for (uint32_t s : slots) {
-        const int64_t cur = readSlot(g_car.v, s);
         const size_t n = listed(s).size();
         std::string desc = s == kRimsSlot ? i18n::tr("The game's rim styles that suit this vehicle.")
                            : hasSlot(s) ? util::fmt(i18n::tr("%zu parts listed for this vehicle.").c_str(), n)
                                         : i18n::tr("This vehicle doesn't list this slot: parts may go on without "
                                                    "showing.");
         m.link(slotName(s), g_slotPage, desc, [s] { g_slot = s; })
-            .val([cur] { return cur > 0 ? itemName(uint32_t(cur)) : cur == 0 ? i18n::tr("None") : std::string(); });
+            .val([text = slotText(s)] { return text; });
         if (!hasSlot(s) && s != kRimsSlot) m.exp();
     }
 }
@@ -876,7 +1469,7 @@ void buildWheels(ui::Menu& m) {
         .action("Fix Tires", "Repairs every tire.", [] {
             const Vehicle v = game::vehicle();
             if (!game::exists(v)) return util::notify("Get in a vehicle first");
-            for (int t = 0; t < 8; ++t) VEHICLE::SET_VEHICLE_TYRE_FIXED(v, t);
+            for (int t = 0; t < tires::kCount; ++t) VEHICLE::SET_VEHICLE_TYRE_FIXED(v, t);
             util::notify("Tires fixed");
         })
         .toggle("Show Every Slot", &g_everything, "Also the wheel and tire slots this vehicle doesn't list, and "
@@ -920,7 +1513,7 @@ void buildArmour(ui::Menu& m) {
         // 0.14.5 (#262, CodeRabbit's review): without ViceHook's part calls (a ViceHook older than 0.14.2's), an armour
         // part the game added may read 00000000 in its slot, and fit() then takes "off" as done. Each armour part comes
         // off by its item too: the remove native is a no-op for a part that isn't on the car.
-        if (!apiParts()) {
+        if (!apiParts() && !vpresets::unmoddable(v)) {
             for (uint32_t part : kBodyArmour) nativeRemove(v, part);
             nativeRemove(v, kBulletproofTyres);
         }
@@ -951,8 +1544,9 @@ void buildRoot(ui::Menu& m) {
         .markNew("0.14.5");  // D-E-N-U's #262 (#240): beside Random Look and Back to Stock, which also act on the whole car
     for (int g = 0; g < kGroupCount; ++g) {
         size_t n = 0;
-        for (uint32_t s : c.slots) n += groupOf(s) == g ? 1 : 0;
-        if (!n && !g_everything) continue;
+        bool any = false;
+        for (uint32_t s : c.slots) any = any || groupOf(s) == g, n += groupOf(s) == g && !tires::neverOffered(s) ? 1 : 0;
+        if (!any && !g_everything) continue;
         if (g == kWheels) {
             m.link(kGroups[g], g_wheels, "Rims, tires, wheel size, width, camber, ride height, tire grip, brakes and "
                    "more; Bulletproof Tires.")
@@ -1002,11 +1596,10 @@ int fitByHash(uint32_t item) {
 std::vector<std::pair<uint32_t, std::string>> findParts(const std::string& text, size_t most) {
     load();
     std::vector<std::pair<uint32_t, std::string>> out;
-    std::vector<std::string> words;
-    for (const std::string& w : util::split(util::lower(util::trim(text)), ' ')) if (!w.empty()) words.push_back(w);
+    const std::vector<std::string> words = searchtext::terms(searchtext::fold(util::trim(text)));
     if (words.empty()) return out;
     for (const auto& [item, name] : g_parts) {
-        const std::string l = util::lower(name);
+        const std::string l = searchtext::fold(name);
         bool all = true;
         for (const std::string& w : words) if (l.find(w) == std::string::npos) { all = false; break; }
         if (all) out.emplace_back(item, name);
@@ -1046,6 +1639,15 @@ int64_t readSlot(const Vehicle& v, uint32_t slot) {
     return got;
 }
 
+#ifndef _MSC_VER
+void forgetCatalog() { dropCatalog(); }  // the simulator adds items to its catalog
+#endif
+size_t partsSignature(const Vehicle& v) {
+    size_t h = 1469598103u;
+    for (uint32_t id : nowParts(v).ids) h = (h ^ id) * 1099511628211ull;
+    return h;
+}
+
 void forgetCar() {
     g_info = InfoCache{};
     forgetNowParts();
@@ -1058,14 +1660,36 @@ void endBatch() {
     g_openBatch = 0;
 }
 
+int putBack(const Vehicle& v, const std::vector<std::pair<uint32_t, uint32_t>>& slots, const std::string& name) {
+    if (!game::exists(v) || vpresets::unmoddable(v)) return 0;
+    freshCatalog();
+    g_info.at = 0;  // a car that was just made: its component looked up now
+    setups::Car c;
+    if (!readCar(v, &c)) return g_catalogState == 1 ? -1 : 0;
+    setups::Slots to;
+    for (const auto& s : slots)
+        if (!s.second || !isSetup(s.second)) to[s.first] = s.second;  // a setup is never in a slot itself, its parts are
+    askSetup(v, 0, 0, false, name, to);
+    g_setups.back().saved = true;
+    return 1;
+}
+bool changing(const Vehicle& v) { return stillChanging(v); }
+
 void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart) {
     if (!game::exists(v)) return;
+    setups::Car c;
+    if (item && isSetup(item) && readCar(v, &c)) return askSetup(v, slot, item, anyPart, itemName(item));  // 0.15.5
     const int64_t cur = readSlot(v, slot);
+    if (!item && cur <= 0)
+        if (const setups::Layer* l = layerOn(v, slot)) return askSetup(v, slot, 0, false, itemName(l->item));
     if (cur == int64_t(item)) return;
-    rememberStock(v, slot, cur);
+    pickedAlone(v, slot, item, cur);
+    partsChange(v, ofWheel(slot));  // 0.15.5
     bool added = false;
     const char* how = "removed";
-    if (apiParts()) {
+    if (vpresets::unmoddable(v)) {
+        how = "this vehicle can't hold parts: not fitted";  // 0.15.5 (#492): the natives below would fault on it
+    } else if (apiParts()) {
         // 0.14.2 (#363): ViceHook's add replaces the part in its slot and takes the ones the fit native refuses, so
         // nothing is taken off first (a part that didn't go on left the slot empty) and nothing piles up.
         if (item) {
@@ -1093,7 +1717,37 @@ void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart) {
     }
     g_pending.push_back({v, slot, item, util::now() + 0.4, added || !item, g_openBatch});
     for (Batch& b : g_batches) if (b.id == g_openBatch) ++b.total;
-    if (g_cur.v == v && g_cur.slot == slot) g_cur.at = 0;  // the page reads it again
+    readAgain();  // the page too
+}
+
+std::map<uint32_t, uint32_t> stockParts(const Vehicle& v, bool upgrades) {
+    std::map<uint32_t, uint32_t> out;
+    if (const Stock* s = stockOf(v, false))
+        for (const auto& [slot, item] : s->items) if (!upgrades || upgradeSlot(slot)) out[slot] = item;
+    return out;
+}
+// Mod Shop Anywhere's Extras tab: the parts of a full upgrade for each goal, and parts put on without a word (a preview).
+bool upgradePlan(const Vehicle& v, int goal, std::map<uint32_t, uint32_t>* out) {
+    out->clear();
+    return upgradeParts(v, vperf::ready(v), vperf::Goal(goal), out);
+}
+int putParts(const Vehicle& v, const std::map<uint32_t, uint32_t>& parts, std::vector<uint32_t>* refused) {
+    int n = 0;
+    if (!apiParts() || !game::exists(v) || vpresets::unmoddable(v)) return -1;  // (#492: no part calls on one that can't hold any)
+    for (const auto& [slot, item] : parts) {
+        const int64_t cur = readSlot(v, slot);
+        if (cur < 0 || cur == int64_t(item)) continue;
+        if (item && isSetup(item)) {  // a set of parts goes on through askSetup alone (0.15.5): not one of these
+            refused->push_back(slot);
+            continue;
+        }
+        pickedAlone(v, slot, item, cur);
+        partsChange(v, ofWheel(slot));  // the wheels are looked at afterwards, as after any other change (#363)
+        if (item ? api().add(v, item) : api().remove(v, uint32_t(cur))) ++n;
+        else refused->push_back(slot);
+    }
+    forgetNowParts();
+    return n;
 }
 
 int buildMenu() {
@@ -1129,6 +1783,7 @@ void tick(double now) {
             const uint32_t h = g_catalog[g_classifyAt].hash;
             const uint32_t s = vh::invoke<uint32_t>(kItemSlot, uint64_t(h));
             if (s && s != h) g_bySlot[s].push_back(h);
+            g_catalog[g_classifyAt].slot = s == h ? 0 : s;  // 0.15.5: setups go by it
         }
         if (g_classifyAt >= g_catalog.size()) {
             g_catalogState = 2;
@@ -1170,6 +1825,8 @@ void tick(double now) {
         g_pending.erase(g_pending.begin() + long(i));
         if (ui::isOpen()) g_cur.at = 0;
     }
+    setupsTick(now);
+    repairWheels(now);
     for (size_t i = 0; i < g_stockChecks.size();) {
         const StockCheck c = g_stockChecks[i];
         if (now < c.at) { ++i; continue; }

@@ -11,6 +11,7 @@
 #include "game_values.h"
 #include "radio_songs.h"
 #include "undo.h"
+#include "look_dress.h"
 #include "vhx.h"
 
 #include <atomic>
@@ -114,6 +115,11 @@ struct Station {
     std::wstring path;
     uint64_t icon;
 };
+// With VISE: a station's place on the radio wheel. It's there until the game is closed, also while nobody wants the station.
+struct Place {
+    uint32_t hash;
+    std::string name;
+};
 // The game's one script timecycle modifier, while one of ours is on it. The index the game gives it is known only some
 // frames later (3282 for w_mod_precip_0, read -1 at first): until then it isn't sure.
 struct Slot {
@@ -153,6 +159,8 @@ std::vector<Entry> g_list;  // oldest set first, so the last one with a key is i
 std::vector<Todo> g_todo;   // taken from the back
 std::vector<Kept> g_kept;
 std::vector<Station> g_stations;
+std::vector<Place> g_places;
+std::vector<uint32_t> g_noIcon;  // stations that VISE took no icon for: said once each
 std::vector<Grip> g_grips;
 std::vector<Siren> g_sirens;
 Radio g_radio;
@@ -521,6 +529,22 @@ void presetAgain() {
 std::vector<Station>::iterator stationOf(uint32_t hash) {
     return std::find_if(g_stations.begin(), g_stations.end(), [hash](const Station& s) { return s.hash == hash; });
 }
+// The ViceHook.dll that VISE (1.2) brings puts a station in the place of one of the game's own on the radio wheel, and removing it only takes it
+// off VISE's list. Added again it takes one more, and after a few of those the game crashes (#614). So there a station whose songs Kerosene
+// plays isn't removed: without them it's silent, and it's used again when somebody wants it.
+std::vector<Place>::iterator placeOf(uint32_t hash) {
+    return std::find_if(g_places.begin(), g_places.end(), [hash](const Place& p) { return p.hash == hash; });
+}
+// VISE only takes pictures that were loaded through it, so never one of the game's. The station is fine without.
+bool iconOn(uint32_t hash, uint64_t icon) {
+    if (vhx::calls().radioStationIcon(hash, icon)) return true;
+    if (!vhx::viseBridge()) return false;
+    if (std::find(g_noIcon.begin(), g_noIcon.end(), hash) == g_noIcon.end()) {
+        g_noIcon.push_back(hash);
+        util::log("undo: VISE took no icon for radio station 0x%08X: it stays without one", hash);
+    }
+    return true;
+}
 bool isOurs(uint32_t hash) { return std::find(g_radio.ours.begin(), g_radio.ours.end(), hash) != g_radio.ours.end(); }
 void addOurs(uint32_t hash) {
     if (isOurs(hash)) return;
@@ -539,6 +563,7 @@ void seeRadio() {
 void lookAtRadio() { g_radio.look = true, g_radio.from = util::now() + kTuneShows, g_radio.tries = kTuneTries; }
 bool tuneOn(Entry& e) {
     const uint32_t hash = uint32_t(e.value.u);
+    if (placeOf(hash) != g_places.end() && stationOf(hash) == g_stations.end()) return false;  // VISE would tune to it, but nobody has it on
     seeRadio();
     const bool was = isOurs(hash);
     addOurs(hash);
@@ -590,6 +615,15 @@ bool stationOn(Entry& e) {
     if (at != g_stations.end()) {
         const bool same = at->sure && at->name == v.name && at->path == v.path;
         if (same && at->icon == v.u) return true;
+        const auto place = placeOf(hash);
+        if (vhx::viseBridge() && (same || (place != g_places.end() && at->name == v.name))) {  // never made anew for its folder or icon
+            if (!same) songs::add(hash, v.path);
+            at->sure = true, at->path = v.path;
+            if (v.u && at->icon != v.u) iconOn(hash, v.u);
+            at->icon = v.u;
+            return true;
+        }
+        if (place != g_places.end()) g_places.erase(place);
         const bool was = at->sure;
         if (same && v.u) {  // Symphony FM's icon only comes with a new station
             at->sure = false;
@@ -609,20 +643,28 @@ bool stationOn(Entry& e) {
         g_stations.erase(at);
     }
     seeRadio();
-    room(g_stations);
+    const auto place = placeOf(hash);
+    const bool back = place != g_places.end() && place->name == v.name && songs::can();
+    if (place != g_places.end() && !back) {  // VISE still has it, under another name
+        vh.radioStationRemove(hash);
+        g_places.erase(place);
+    }
+    room(g_stations), room(g_places);
     g_stations.push_back({hash, false, v.name, v.path, 0});
     // Kerosene plays the songs itself (radio_songs.h), so ViceHook gets a folder that isn't there: a station without songs. A ViceHook that
     // refuses that gets the real one, and plays them.
-    const bool plays = songs::can() && vh.radioStationAdd(v.id.c_str(), v.name.c_str(), (v.path + L"\\(Aerosine plays these)").c_str());
+    const bool plays = back || (songs::can() && vh.radioStationAdd(v.id.c_str(), v.name.c_str(), (v.path + L"\\(Aerosine plays these)").c_str()));
     if (!plays && !vh.radioStationAdd(v.id.c_str(), v.name.c_str(), v.path.c_str())) {  // the game's own, another plugin's, or no room
         g_stations.pop_back();
         return false;
     }
-    if (v.u && !vh.radioStationIcon(hash, v.u)) {
+    if (plays && !back && vhx::viseBridge()) g_places.push_back({hash, v.name});
+    if (v.u && !back && !iconOn(hash, v.u)) {
         vh.radioStationRemove(hash);
         g_stations.pop_back();
         return false;
     }
+    if (vhx::viseBridge()) util::log("undo: radio station 0x%08X %s (VISE)", hash, back ? "is used again, in the place it had on the wheel" : "takes the place of one of the game's on the wheel until the game is closed");
     if (plays) songs::add(hash, v.path);
     g_stations.back().sure = true, g_stations.back().icon = v.u;
     if (std::find(g_radio.gone.begin(), g_radio.gone.end(), hash) != g_radio.gone.end()) {  // it's there again: a player who picked it stays on it
@@ -636,7 +678,7 @@ void stationOff(const Key& k, int) {
     songs::remove(uint32_t(k.a));
     const auto at = stationOf(uint32_t(k.a));
     if (g_down || at == g_stations.end()) return;  // ViceHook drops them itself when it unloads Kerosene
-    if (!vhx::calls().radioStationRemove(uint32_t(k.a)) && at->sure) util::log("undo: ViceHook didn't remove radio station 0x%08X", uint32_t(k.a));
+    if (placeOf(uint32_t(k.a)) == g_places.end() && !vhx::calls().radioStationRemove(uint32_t(k.a)) && at->sure) util::log("undo: ViceHook didn't remove radio station 0x%08X", uint32_t(k.a));
     g_stations.erase(at);
     if (!isOurs(uint32_t(k.a))) {
         if (g_radio.gone.size() >= kOurs) g_radio.gone.erase(g_radio.gone.begin());

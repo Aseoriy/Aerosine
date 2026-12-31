@@ -13,6 +13,7 @@
 #include "surface_grip.h"
 #include "vhx.h"
 #include "workshop.h"
+#include "fulltest.h"
 
 #include <ctime>
 
@@ -332,6 +333,7 @@ static void bindPad(ui::Hotkey h, int combo) {
         util::notify("%s: change that one first (Addon Hotkeys)", who.c_str());
         return ui::refresh();
     }
+    if (!ui::noclipSpeedKey(h) && ui::askLoneButton(combo)) return rebindHotkey(h);  // 0.15.5: once more, or another button
     ui::settings.pads[int(h)] = combo;
     save();
     if (combo & (0x0001 | 0x0002 | 0x0004 | 0x0008 | 0x1000 | 0x2000)) {
@@ -456,8 +458,7 @@ void rebindHotkey(ui::Hotkey h) {
 
 // Its key and its pad combo, short enough for the row: "F11", "F4 (auto) / RB+Left", "- / LB+Down", "-".
 std::string hotkeyValue(ui::Hotkey h) {
-    if (g_waiting == int(h) && ui::capturingKey())
-        return i18n::tr(ui::captureLonePad() ? "Hold one, press another" : "Key or 1-2 pad buttons...");
+    if (g_waiting == int(h) && ui::capturingKey()) return ui::captureText();
     const std::string name = ui::keyName(ui::hotkey(h));
     const bool own = ui::settings.keys[int(h)] > 0 || h == ui::Hotkey::ReloadPlugins;  // ViceHook's key isn't "auto"
     std::string out = name.empty() ? std::string("-") : own ? name : util::fmt("%s (auto)", name.c_str());
@@ -550,12 +551,14 @@ void load() {
     s.snow = ini.geti("snow2", s.snow) != 0;
     s.themeAnimations = ini.geti("theme_animations", s.themeAnimations ? 1 : 0) != 0;  // 0.13.5
     s.showHints = ini.geti("show_hints", s.showHints) != 0;
+    s.startupNotification = ini.geti("startup_notification", s.startupNotification) != 0;
     s.menuSounds = ini.geti("menu_sounds", s.menuSounds) != 0;
     s.menuSoundVolume = std::max(0, std::min(100, ini.geti("menu_sound_volume", s.menuSoundVolume)));
     s.warnings = ini.geti("warning_notifications", s.warnings) != 0;  // 0.13.1
     s.pictures = ini.geti("picture_previews", s.pictures) != 0;
     s.scooterPreview = ini.geti("scooterbros_preview", s.scooterPreview) != 0;  // 0.14.2 (#257)
     s.padWindow = std::clamp(ini.geti("pad_combo_window", s.padWindow), 0, 400);
+    s.loneTold = ini.geti("pad_alone_told", s.loneTold);  // 0.15.5
     s.pricedown = ini.geti("pricedown_headings", s.pricedown) != 0;
     s.textNudge = std::max(-0.3f, std::min(0.3f, ini.getf("text_nudge", s.textNudge)));
     s.experimental = ini.geti("experimental", s.experimental) != 0;
@@ -626,12 +629,14 @@ void save() {
     ini.seti("snow2", s.snow);
     ini.seti("theme_animations", s.themeAnimations);
     ini.seti("show_hints", s.showHints);
+    ini.seti("startup_notification", s.startupNotification);
     ini.seti("menu_sounds", s.menuSounds);
     ini.seti("menu_sound_volume", s.menuSoundVolume);
     ini.seti("warning_notifications", s.warnings);
     ini.seti("picture_previews", s.pictures);
     ini.seti("scooterbros_preview", s.scooterPreview);
     ini.seti("pad_combo_window", s.padWindow);
+    ini.seti("pad_alone_told", s.loneTold);
     ini.seti("pricedown_headings", s.pricedown);
     ini.set("language", s.language.empty() ? "en-US" : s.language);
     ini.setf("text_nudge", s.textNudge);
@@ -661,10 +666,14 @@ void save() {
                          "# or auto (F7/F8/F9/F11/F5; F6/F8/Home/F11/F5 under darner;\n"
                          "# F4/F3/F1/F11/F12 under larp (End for First Person under larp-more-better); F5/F8/Home/F11/F12 under\n"
                          "# Nerr (F11/Page Down/Page Up/End/F12 under Nerr 7); F4/F2/Home/F11/End under MiniXS;\n"
-                         "# F4/F3/F2/F11/F12 under Vodka; F4/F3/F2/End/F12 under SHADDER;\n"
-                         "# F9/Page Down/Home/F11/End under DarlingLucia). Not the emulator's own keys: darner\n"
+                         "# F4/F3/F2/F11/F12 under Vodka; F4/Scroll Lock/F2/Home/End under Tequila; F4/F3/F2/End/F12 under SHADDER;\n"
+                         "# F4/Delete/F2/Home/End under SHADDER Native;\n"
+                         "# F7/F8/F3/End/F5 under Coroq; F9/Page Down/Home/F11/End under DarlingLucia;\n"
+                         "# F6/F8/Home/End/F5 under Suspect Native, F4/F2/F1/Home/F12 under Suspect Classic;\n"
+                         "# F3/Scroll Lock/F2/F11/F12 under Leila; F2/Scroll Lock/End/F11/F12 under Mandy). Not the emulator's own keys: darner\n"
                          "# F1-F4/F7/F9/F10/F12, larp F2/F5-F10, Nerr F1-F4/F6/F7/F9/F10, MiniXS F1/F3/F5-F8/F10/F12, Vodka F5-F10,\n"
-                         "# SHADDER F5-F11/Insert, DarlingLucia F1/F3-F8/F10/F12/Insert.\n"
+                         "# Tequila F1/F3/F5-F12, SHADDER F5-F11/Insert (Native: F1/F3/F12/Page Up/Page Down too), Coroq F9-F12/Insert, DarlingLucia F1/F3-F8/F10/F12/Insert,\n"
+                         "# Suspect Native F1-F4/F7/F9-F12, Suspect Classic F3/F5-F11/End, Leila F1/F4-F9, Mandy F1/F3-F8.\n"
                          "# Pad combos (menu_pad, clean_pad, ...: two buttons held together): two of A B X Y LB RB LT RT LS RS\n"
                          "# View Menu Up Down Left Right, as RB+Left, or one alone (not A, B, Menu, LT or RT), as X; none (menu_pad: auto, RB+Left). Not RB+Right (ViceMenu's).\n"
                          "# Reload Plugins: its key is ViceHook's own (ViceHook.ini beside ViceHook.dll: [keys] reload_key=Insert, or\n"
@@ -729,6 +738,9 @@ int buildMenu() {
                 "and its animated pictures (GIFs). Off: none of them move, so the menu stays still.", persist)
         .markNew("0.13.5")
         .toggle("Footer Key Hints", &s.showHints, "Show the controls under the menu.", persist)
+        .toggle("Show Startup Notification", &s.startupNotification, "Show the ready message when Aerosine starts. "
+                "Turning this off keeps the log entry and game version warnings.", persist)
+        .markNew("0.15.5")
         .toggle("Warning & Error Notifications", &s.warnings, "Notifications that say why something didn't work or what to "
                 "watch out for. Off: only confirmations show, and ViceHook.log keeps every message.", persist)
         .markNew("0.13.1")
@@ -754,6 +766,7 @@ int buildMenu() {
                 ui::settings.keys[i] = keep.keys[i];
                 ui::settings.pads[i] = keep.pads[i];
             }
+            ui::settings.loneTold = keep.loneTold;
             ui::settings.newTags = keep.newTags;
             save();
             util::notify("Menu UI reset");
@@ -782,6 +795,9 @@ int buildMenu() {
             addons::event(KEROSENE_EVENT_DATA_RELOADED);
         })
         .action("Unload Aerosine", "Turns everything off and ignores the menu key until the game restarts (or ViceHook's Insert reload).", [] {
+            if (fulltest::on()) return util::notify("%s", "The 64-piece test is running: wait for its result");  // lab builds: it still has clothes to put back
+            // 0.15.5: a shop menu opened where you are is closed by Kerosene's own ticks (its camera, prices, your clothes)
+            if (nativeWardrobe::menuOpen()) return util::notify("%s", "A menu is already open");
             freecam::ghost(false);
             freecam::setActive(false);
             noclip::off();
@@ -789,6 +805,7 @@ int buildMenu() {
             firstperson::off();
             player::reset();
             world::reset();
+            mtimers::off(true);  // 0.15.5: at once, nothing ticks after this
             aerolaw::reset();
             aeroextras::reset();
             aeroroad::reset();
@@ -858,6 +875,7 @@ int buildMenu() {
             firstperson::off();
             player::reset();
             world::reset();
+            mtimers::off();
             aerolaw::reset();
             aeroextras::reset();
             aeroroad::reset();
@@ -979,6 +997,12 @@ int buildMenu() {
     ui::get(diag).rebuild = [vhxM](ui::Menu& m) {
         m.action("Export Diagnostic Log", "Save Aerosine version, paths, loaded addons, Workshop state and the recent ViceHook/VISE log to a single text file on your Desktop (or Aerosine folder) for support. It names folders on your PC, so look through it before you share it.",
                  [] { exportDiagnosticLog(); })
+#ifdef KEROSENE_LAB
+            .action("Test: 64 Pieces", "Lab builds only. Fills the character you play up to 64 pieces and tries one more every way there is, "
+                    "then puts everything back as it was. Two to three minutes: stand on foot in the open, press nothing, don't save.",
+                    [] { ui::close(); fulltest::start(); })
+            .val([] { return fulltest::status(); })
+#endif
             .info("Aerosine", "Plugin version (and the Kerosene version it is based on).", [] { return std::string("v" AEROSINE_VERSION_STRING " (Kerosene " KEROSENE_VERSION_STRING ")"); })
             .info("Game Build", "Aerosine was built and checked against " KEROSENE_GAME_BUILD_STR ".", [] {
                 uint32_t v = getGameVersion();

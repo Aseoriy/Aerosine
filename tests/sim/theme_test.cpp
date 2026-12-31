@@ -588,6 +588,28 @@ void styleTest(WsHarness& h) {
         }
         h.check(places.size() == 1, util::fmt("menu_image stays in one place while scrolling %d rows (%zu places)", rows, places.size()));
     }
+
+    // 6. Without a picture the description box fits the selected row's text (0.15.5), and a row without one has no box.
+    ui::settings.accent = 1;  // Neon Pink
+    h.frames(4);
+    for (int i = 0; i < 12 && h.title() != "Main Menu"; ++i) { h.tap(VK_BACK); h.frames(2); }
+    {
+        const bool there = h.open("World") && h.open("Time & Weather");
+        auto footer = [&](const char* row, const char* shot) {  // how far down the footer is with this row selected
+            float at = -1.f;
+            if (!h.select(row, 60)) return at;
+            h.frames(3);
+            h.shot(shot);
+            for (const auto& l : drawing(shot)) {
+                float x, y, size;
+                if (l.size() > 13 && l[0] == 'T' && l.compare(l.size() - 13, 13, "Enter: Select") == 0 && sscanf(l.c_str(), "T %f %f %f", &x, &y, &size) == 3) at = y;
+            }
+            return at;
+        };
+        const float none = footer("Morning 07:00", "theme_desc_none"), one = footer("Freeze Clock", "theme_desc_one"), more = footer("Match PC Clock", "theme_desc_more");
+        h.check(there && none > 0 && one > none + 0.01f && more > one + 0.03f,
+                util::fmt("the description box fits its text: none, one line, several (footer at %.3f, %.3f, %.3f)", none, one, more));
+    }
 }
 
 }  // namespace

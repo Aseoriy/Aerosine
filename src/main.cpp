@@ -16,6 +16,7 @@
 #include "drivetrain.h"
 #include "undo.h"
 #include "vhx.h"
+#include "fulltest.h"
 
 #include <chrono>
 
@@ -132,6 +133,7 @@ void buildMenus() {
     const int spoonerM = spooner::buildMenu();
     const int sandboxM = sandbox::buildMenu();
     const int mission = world::buildMission();
+    mtimers::addItems(mission);                   // 0.15.5: Pause Mission Timers, the page's last rows
     const int addonsM = addons::buildMenu();
     const int workshopM = workshop::buildMenu();  // 0.13.5
     hud::buildMenu();                             // 0.13.5: Settings > HUD Widgets (linked by settingsm)
@@ -259,7 +261,7 @@ void uiMain() {
     if (const uint32_t size = gameImageSize()) util::log("game image: %08X bytes (the Xbox file has 0B06D000)", size);
     if (ver != KEROSENE_GAME_BUILD)
         util::toast("Aerosine v%s: untested game build %u (made for %s)", AEROSINE_VERSION_STRING, ver, KEROSENE_GAME_BUILD_STR);
-    else
+    else if (ui::settings.startupNotification)
         util::toast("Aerosine v%s ready: %s opens the menu (pad: %s)", AEROSINE_VERSION_STRING, key.c_str(),
                     ui::padComboName(ui::padCombo(ui::Hotkey::Menu)).c_str());
     wine::startup();  // Linux (0.12.1): Wine, Proton and Gamescope; nothing on Windows
@@ -271,6 +273,9 @@ void uiMain() {
         const float dt = float(std::min(0.1, std::max(0.0, now - last)));
         last = now;
         if (!instance::heartbeat(now)) {  // another copy took this game over: stand by until it's ours again
+            mtimers::off(true);  // nothing here ends the pause any more, and the other copy can't put its own hooks in
+            world::clockOff();
+            weather::settle();
             instance::waitForTurn();
             last = util::now();
             continue;
@@ -335,6 +340,7 @@ void uiMain() {
             PERF("game::transformTick", game::transformTick(now));
             PERF("npc::tick", npc::tick(now));
             PERF("bodyguards::tick", bodyguards::tick(now));
+            PERF("mtimers::tick", mtimers::tick(now));  // Pause Mission Timers (0.15.5, #387)
             PERF("world::tick", world::tick(now));
             PERF("aeroscenes::tick", aeroscenes::tick(now));
             PERF("aeroextras::tick", aeroextras::tick(now));
@@ -350,6 +356,9 @@ void uiMain() {
             PERF("firstperson::tick", firstperson::tick(now));
             PERF("selftest::tick", selftest::tick(now));
             PERF("lab::tick", lab::tick(now));
+#ifdef KEROSENE_FULLTEST
+            PERF("fulltest::tick", fulltest::tick(now));  // the 64-piece test: lab builds only
+#endif
             PERF("bodyshape::tick", bodyshape::tick(now));
             PERF("keroradio::tick", keroradio::tick(now));  // KERO Radio (0.15.0)
             PERF("undo::tick", undo::tick(now));  // 0.15.0: before the addons, so they find what's gone already dropped
@@ -357,6 +366,9 @@ void uiMain() {
             PERF("npc::drawHud", npc::drawHud());
             PERF("freecam::drawHud", freecam::drawHud());
             PERF("noclip::drawHud", noclip::drawHud());
+#ifdef KEROSENE_FULLTEST
+            fulltest::drawHud();
+#endif
             PERF("spooner::drawHud", spooner::drawHud());
             PERF("visuals::draw", visuals::draw());
             PERF("aimassist::draw", aimassist::draw());
@@ -367,6 +379,7 @@ void uiMain() {
             wine::frame(now, ui::takeDrew());  // Gamescope: the overlay's last picture cleared (#38)
             perf::frameEnd(now);
         } else {
+            metaped::askedTick(now);  // 0.15.5 (#551): the last pieces asked for are given back
             undo::tick(now);  // 0.15.0: what the unloading couldn't undo at once (a marker the game kept); then it's one check
         }
         WAIT(0);
@@ -384,9 +397,11 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     case DLL_PROCESS_ATTACH:
         g_module = module;
         DisableThreadLibraryCalls(module);
+        clothingRoom::raise();    // room for every piece of clothing, before the game makes the pool (no natives)
         scriptRegister(module, uiMain);
         scriptRegister(module, jobs::workerMain);
         keyboardHandlerRegister(ui::onKeyboard);
+        npcClothes::start();      // the passers-by's clothes, into the item tables before a save loads (its own thread)
         break;
     case DLL_PROCESS_DETACH:
         aerofilterkits::reset();  // the kit lookup's bytes back (no natives)
@@ -394,6 +409,11 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         pads::shutdown();         // the game gets every pad button back; the HID reader ends (no natives)
         bodyshape::shutdown(reserved != nullptr);  // our pose callbacks off, once no game thread is inside them (no natives)
         restricted::shutdown(reserved != nullptr);  // No Restricted Areas: its stubs straight through, the game's bytes back (no natives)
+        clothingRoom::shutdown(); // the pool's configured size again, for a game that makes it later (no natives)
+        npcClothes::shutdown();   // the game's own clothing lookup again (no natives)
+        herePrices::restore();    // the item database's prices back (no natives)
+        modshopExtras::close();   // the mod shop's own list of tabs back in the game (no natives)
+        nhook::shutdown();        // Kerosene's jumps out of the game's native handlers (no natives)
         spooner::shutdown();      // the game window's messages stop coming to this DLL (no natives)
         ui::shutdownInput();      // the same for the text boxes' key-message guard (0.13.0)
         weatherfix::shutdown();   // Fix Game Weather's three bytes back as the game has them (0.13.0)

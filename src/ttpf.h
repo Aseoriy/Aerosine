@@ -11,6 +11,7 @@
 // Microsoft's silicon-rans (MIT). Notices in ttpf.cpp.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -37,6 +38,9 @@ bool has(uint64_t key);
 // Level 0 of one texture, decoded, optionally box-filtered down by an integer factor (1 = full size, 2 = half each
 // way, ...). Thread-safe: may run on a worker thread while other threads call has() or decode().
 bool decode(uint64_t key, Picture* out, int downscale, std::string* why);
+
+// A zlib stream's first size bytes (kitfiles.cpp). False: damaged, or shorter than that.
+bool inflate(const uint8_t* from, size_t n, uint8_t* to, size_t size);
 
 // One piece of the store's file that a texture is in, and what the game holds once it has read it (tiled, not packed).
 struct Piece {
