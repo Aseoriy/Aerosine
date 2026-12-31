@@ -30,6 +30,8 @@ nine more launchers, and ViceHook 0.38.1. Everything Aerosine adds is still ther
 
 - **Content Filter, outfit covers** work together with Kerosene's new Passers-by's Clothes (Wardrobe > Anywhere Options).
   Both use the same function of the game. The covers wait until those clothes are in, so none you own get lost.
+- **`install.bat`**: a launcher's `.exe` dragged onto it, or given as the path, works again on newer Windows 11 (build
+  26300). It was taken for a folder there, and nothing was installed.
 
 ### Known limits
 

@@ -64,9 +64,9 @@ echo  ================
 echo.
 
 set "WORK=%UTMP%\work"
-if exist "%WORK%\" rd /s /q "%WORK%" 2>nul
+if exist "%WORK%\*" rd /s /q "%WORK%" 2>nul
 mkdir "%WORK%" 2>nul
-if not exist "%WORK%\" goto no_work
+if not exist "%WORK%\*" goto no_work
 
 rem Downloads use Windows' own curl.exe.
 set "CURL=%SystemRoot%\System32\curl.exe"
@@ -256,7 +256,7 @@ if not defined NOPAUSE pause
 rem Read whole before it runs: the new update.bat (if the update brought one for this file) goes in place last.
 (
   if exist "%WORK%\update-new.bat" copy /y "%WORK%\update-new.bat" "%SELF%" >nul 2>&1
-  if exist "%WORK%\" rd /s /q "%WORK%" 2>nul
+  if exist "%WORK%\*" rd /s /q "%WORK%" 2>nul
   rd "%UTMP%" 2>nul
   endlocal
   exit /b %RC%
